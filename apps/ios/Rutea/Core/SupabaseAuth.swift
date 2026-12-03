@@ -7,7 +7,7 @@ enum AppConfig {
         #if DEBUG
         if let s = UserDefaults.standard.string(forKey: "apiBaseURL"), let u = URL(string: s), u.scheme != nil { return u }
         #endif
-        return URL(string: "https://api.rutea.app")!
+        return URL(string: "https://rutea-api.noobperdido.com")!
     }
 
     static let supabaseURL = URL(string: "https://xpdqvvinserdxgbmvjmv.supabase.co")!

@@ -57,7 +57,7 @@ class ApiClient(context: Context) {
     /** Fixed in release builds; debug builds accept an override (intent extra `apiBaseURL`, for QA). */
     var baseUrl: String
         get() = (if (BuildConfig.DEBUG) prefs.getString("apiBaseURL", null)?.takeIf { it.isNotBlank() } else null)
-            ?: BuildConfig.API_BASE_URL.ifBlank { "https://api.rutea.app" }
+            ?: BuildConfig.API_BASE_URL.ifBlank { "https://rutea-api.noobperdido.com" }
         set(value) = prefs.edit().putString("apiBaseURL", value.trim().trimEnd('/')).apply()
 
     suspend inline fun <reified T> get(path: String): T = decode(send("GET", path, null))
