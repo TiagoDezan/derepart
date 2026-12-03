@@ -1,0 +1,437 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0D3925080414FD82885C8458 /* FullMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5A601C2CFB148689956154 /* FullMapView.swift */; };
+		0FDFDFA1A72D794B3A03D3E7 /* HoyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F72842CE87B20E09D642039B /* HoyView.swift */; };
+		19D31F366BD27EEC73DB966C /* DeliveryModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF34EE85195E144A5BF2A75 /* DeliveryModeView.swift */; };
+		1F3F68F1964BFD6DDA3B44CF /* LabelParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B6305C0DC5C4E095D321D27 /* LabelParser.swift */; };
+		26235AC1A5918C8D6F85C51A /* ScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49CEFBC1F689B5A315774125 /* ScanView.swift */; };
+		3488CE5F68D9205EA17BADC6 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35408BA846A46E24A00F314 /* Store.swift */; };
+		52FC9D7790114D0A502214E3 /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78762080791C704523CE6937 /* Format.swift */; };
+		6BB78E3AEF4EC05865C43A82 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD1B3C54F6BE60A2C16CCC9 /* APIClient.swift */; };
+		75817127EBF6799BDD8F27A7 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F96372063E9975D8B8B8140 /* AppModel.swift */; };
+		7D782733DCBA5ECDE97B0214 /* RoutePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DFA1036B9DD272CD70E380 /* RoutePlanView.swift */; };
+		8C30E9FA4E955ED6317EAD39 /* RuteaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 260BCDA70800844A75F9494D /* RuteaApp.swift */; };
+		93CA15A3AC7DEF71F5445AEE /* AddAddressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8665AB9FC53DEB7880FFB4AF /* AddAddressView.swift */; };
+		9778CD95EF8F79C2168B2D98 /* DemoBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */; };
+		A6858F179E3584FC7D2464ED /* RouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = B228CDEF08F497911DE93504 /* RouteMap.swift */; };
+		A6BA731720AD063B85535771 /* ConfirmAddressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBAFA4574BEF395FE6AC83A9 /* ConfirmAddressView.swift */; };
+		AFFA71426B3F4F3261AC7630 /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */; };
+		BA2C75F980BC39A1854B56F4 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E31148F793602E88DD975AE /* Models.swift */; };
+		BD1F4799AE4CD0E265CD6A3D /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE701BEC0E76A4002E9043BB /* PaywallView.swift */; };
+		C58A84D644AD6823802D1F3C /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A71250A1C35A9525F5EB6C1 /* SplashView.swift */; };
+		DE07032740C8A020965F4CA2 /* RutasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EE6ECF3F4F6502AD48408ED /* RutasView.swift */; };
+		E6F545433F151B6CA10D0715 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FFF7B8EE6409CB789A4598 /* Theme.swift */; };
+		EDBB1A6E51A12F6673561472 /* Rutea.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 4BBE90773BE4AD4273052A84 /* Rutea.storekit */; };
+		F048E843880FD81CF458DCDA /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B800ECC618C43155CC4F26 /* WelcomeView.swift */; };
+		F1924E11A156B7AEBC52A610 /* AjustesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */; };
+		F2F5E2BACF0161629F721E68 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B550385EBCC2BDB0A5D133E5 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0E31148F793602E88DD975AE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AjustesView.swift; sourceTree = "<group>"; };
+		260BCDA70800844A75F9494D /* RuteaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuteaApp.swift; sourceTree = "<group>"; };
+		2EE6ECF3F4F6502AD48408ED /* RutasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RutasView.swift; sourceTree = "<group>"; };
+		49CEFBC1F689B5A315774125 /* ScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanView.swift; sourceTree = "<group>"; };
+		4A5A601C2CFB148689956154 /* FullMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullMapView.swift; sourceTree = "<group>"; };
+		4BBE90773BE4AD4273052A84 /* Rutea.storekit */ = {isa = PBXFileReference; path = Rutea.storekit; sourceTree = "<group>"; };
+		59FFF7B8EE6409CB789A4598 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		5F96372063E9975D8B8B8140 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoBackend.swift; sourceTree = "<group>"; };
+		78762080791C704523CE6937 /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
+		78B800ECC618C43155CC4F26 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		7A71250A1C35A9525F5EB6C1 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
+		83D4BC8CDB741DA34438431F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8665AB9FC53DEB7880FFB4AF /* AddAddressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddAddressView.swift; sourceTree = "<group>"; };
+		9B6305C0DC5C4E095D321D27 /* LabelParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelParser.swift; sourceTree = "<group>"; };
+		AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backend.swift; sourceTree = "<group>"; };
+		B228CDEF08F497911DE93504 /* RouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMap.swift; sourceTree = "<group>"; };
+		B550385EBCC2BDB0A5D133E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BDD81A4AC4C26E1DCE207790 /* Rutea.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Rutea.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CEF34EE85195E144A5BF2A75 /* DeliveryModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryModeView.swift; sourceTree = "<group>"; };
+		CFD1B3C54F6BE60A2C16CCC9 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		DBAFA4574BEF395FE6AC83A9 /* ConfirmAddressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmAddressView.swift; sourceTree = "<group>"; };
+		DE701BEC0E76A4002E9043BB /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		E35408BA846A46E24A00F314 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		F4DFA1036B9DD272CD70E380 /* RoutePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePlanView.swift; sourceTree = "<group>"; };
+		F72842CE87B20E09D642039B /* HoyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoyView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		3A3FB4A4F5620BA971FC071F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BDD81A4AC4C26E1DCE207790 /* Rutea.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		40C70845147AFD787F6780EF /* App */ = {
+			isa = PBXGroup;
+			children = (
+				260BCDA70800844A75F9494D /* RuteaApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		7209C914618F72EE227C41AB = {
+			isa = PBXGroup;
+			children = (
+				7D27B1408949F0B657920819 /* Rutea */,
+				3A3FB4A4F5620BA971FC071F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7D27B1408949F0B657920819 /* Rutea */ = {
+			isa = PBXGroup;
+			children = (
+				40C70845147AFD787F6780EF /* App */,
+				DC0F072329CC8B92993DD94E /* Core */,
+				D60D35F882FFCCF6F9495417 /* Features */,
+				B1F1C835615B6174CEF81036 /* Resources */,
+			);
+			path = Rutea;
+			sourceTree = "<group>";
+		};
+		B1F1C835615B6174CEF81036 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B550385EBCC2BDB0A5D133E5 /* Assets.xcassets */,
+				83D4BC8CDB741DA34438431F /* Info.plist */,
+				4BBE90773BE4AD4273052A84 /* Rutea.storekit */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		D60D35F882FFCCF6F9495417 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				8665AB9FC53DEB7880FFB4AF /* AddAddressView.swift */,
+				21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */,
+				DBAFA4574BEF395FE6AC83A9 /* ConfirmAddressView.swift */,
+				CEF34EE85195E144A5BF2A75 /* DeliveryModeView.swift */,
+				4A5A601C2CFB148689956154 /* FullMapView.swift */,
+				F72842CE87B20E09D642039B /* HoyView.swift */,
+				DE701BEC0E76A4002E9043BB /* PaywallView.swift */,
+				B228CDEF08F497911DE93504 /* RouteMap.swift */,
+				F4DFA1036B9DD272CD70E380 /* RoutePlanView.swift */,
+				2EE6ECF3F4F6502AD48408ED /* RutasView.swift */,
+				49CEFBC1F689B5A315774125 /* ScanView.swift */,
+				7A71250A1C35A9525F5EB6C1 /* SplashView.swift */,
+				78B800ECC618C43155CC4F26 /* WelcomeView.swift */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		DC0F072329CC8B92993DD94E /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				CFD1B3C54F6BE60A2C16CCC9 /* APIClient.swift */,
+				5F96372063E9975D8B8B8140 /* AppModel.swift */,
+				AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */,
+				6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */,
+				78762080791C704523CE6937 /* Format.swift */,
+				9B6305C0DC5C4E095D321D27 /* LabelParser.swift */,
+				0E31148F793602E88DD975AE /* Models.swift */,
+				E35408BA846A46E24A00F314 /* Store.swift */,
+				59FFF7B8EE6409CB789A4598 /* Theme.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EF2E40F0069C60739F284156 /* Rutea */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7829AB40CB0D4F08E0E419D0 /* Build configuration list for PBXNativeTarget "Rutea" */;
+			buildPhases = (
+				067C50EB487C7B2B1157FE7E /* Sources */,
+				CA61CE0A86D7BD9981835CFC /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Rutea;
+			packageProductDependencies = (
+			);
+			productName = Rutea;
+			productReference = BDD81A4AC4C26E1DCE207790 /* Rutea.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		50021B2FBA9BB88521FFD1C1 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					EF2E40F0069C60739F284156 = {
+						DevelopmentTeam = 999B6DT494;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = A43622A4E53D787DEAD710D9 /* Build configuration list for PBXProject "Rutea" */;
+			developmentRegion = es;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				es,
+			);
+			mainGroup = 7209C914618F72EE227C41AB;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3A3FB4A4F5620BA971FC071F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EF2E40F0069C60739F284156 /* Rutea */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		CA61CE0A86D7BD9981835CFC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F2F5E2BACF0161629F721E68 /* Assets.xcassets in Resources */,
+				EDBB1A6E51A12F6673561472 /* Rutea.storekit in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		067C50EB487C7B2B1157FE7E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6BB78E3AEF4EC05865C43A82 /* APIClient.swift in Sources */,
+				93CA15A3AC7DEF71F5445AEE /* AddAddressView.swift in Sources */,
+				F1924E11A156B7AEBC52A610 /* AjustesView.swift in Sources */,
+				75817127EBF6799BDD8F27A7 /* AppModel.swift in Sources */,
+				AFFA71426B3F4F3261AC7630 /* Backend.swift in Sources */,
+				A6BA731720AD063B85535771 /* ConfirmAddressView.swift in Sources */,
+				19D31F366BD27EEC73DB966C /* DeliveryModeView.swift in Sources */,
+				9778CD95EF8F79C2168B2D98 /* DemoBackend.swift in Sources */,
+				52FC9D7790114D0A502214E3 /* Format.swift in Sources */,
+				0D3925080414FD82885C8458 /* FullMapView.swift in Sources */,
+				0FDFDFA1A72D794B3A03D3E7 /* HoyView.swift in Sources */,
+				1F3F68F1964BFD6DDA3B44CF /* LabelParser.swift in Sources */,
+				BA2C75F980BC39A1854B56F4 /* Models.swift in Sources */,
+				BD1F4799AE4CD0E265CD6A3D /* PaywallView.swift in Sources */,
+				A6858F179E3584FC7D2464ED /* RouteMap.swift in Sources */,
+				7D782733DCBA5ECDE97B0214 /* RoutePlanView.swift in Sources */,
+				DE07032740C8A020965F4CA2 /* RutasView.swift in Sources */,
+				8C30E9FA4E955ED6317EAD39 /* RuteaApp.swift in Sources */,
+				26235AC1A5918C8D6F85C51A /* ScanView.swift in Sources */,
+				C58A84D644AD6823802D1F3C /* SplashView.swift in Sources */,
+				3488CE5F68D9205EA17BADC6 /* Store.swift in Sources */,
+				E6F545433F151B6CA10D0715 /* Theme.swift in Sources */,
+				F048E843880FD81CF458DCDA /* WelcomeView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		018D8CF4E924D4BA941712C0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Rutea/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.rutea.ios;
+				PRODUCT_NAME = Rutea;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		330B971A021EA362AA94E5B1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 999B6DT494;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		C8CC7BFBD2F0F44F3DA5ABED /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 999B6DT494;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		EC6E532CABA4646283A99056 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Rutea/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.rutea.ios;
+				PRODUCT_NAME = Rutea;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7829AB40CB0D4F08E0E419D0 /* Build configuration list for PBXNativeTarget "Rutea" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				018D8CF4E924D4BA941712C0 /* Debug */,
+				EC6E532CABA4646283A99056 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A43622A4E53D787DEAD710D9 /* Build configuration list for PBXProject "Rutea" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C8CC7BFBD2F0F44F3DA5ABED /* Debug */,
+				330B971A021EA362AA94E5B1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 50021B2FBA9BB88521FFD1C1 /* Project object */;
+}

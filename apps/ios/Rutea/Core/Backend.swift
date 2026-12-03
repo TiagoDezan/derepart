@@ -1,0 +1,79 @@
+import CoreLocation
+import Foundation
+
+/// What the app needs from the server. `RemoteBackend` talks to apps/api;
+/// `DemoBackend` keeps everything on the device (demo mode, App Review, previews).
+protocol Backend {
+    func me() async throws -> MeDto
+    func activeRoute() async throws -> RouteDto?
+    func routes() async throws -> [RouteSummaryDto]
+    func route(_ id: String) async throws -> RouteDto
+    func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto
+    func deleteRoute(_ id: String) async throws
+    func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
+    func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
+    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto
+    func start(_ routeId: String) async throws -> RouteDto
+    func sendEvents(_ routeId: String, _ events: [ClientEvent]) async throws -> RouteDto
+    func complete(_ routeId: String) async throws -> RouteDto
+    func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult
+    func geocode(query: String) async throws -> GeocodeResponse
+    func stats() async throws -> StatsDto
+    func updateSettings(_ s: SettingsDto) async throws
+    func deleteAccount() async throws
+    /// Sends a verified Rutea Pro transaction (JWS) so the server knows the plan.
+    func syncPurchase(signedTransaction: String) async throws
+}
+
+struct RemoteBackend: Backend {
+    let api = APIClient.shared
+
+    private struct ActiveWrapper: Decodable { var route: RouteDto? }
+    private struct EventsResult: Decodable { var route: RouteDto }
+    private struct CreateRoute: Encodable {
+        var name: String?
+        var start: Start
+        var optimizationMode = "balanced"
+        struct Start: Encodable { var lat: Double; var lng: Double; var label: String }
+    }
+    private struct Optimize: Encodable { var position: LatLng?; var optimizationMode: OptimizationMode }
+    private struct Events: Encodable { var events: [ClientEvent] }
+    private struct Complete: Encodable { var skipRemaining = true }
+    private struct Recognize: Encodable { var text: String; var ocrConfidence: Double?; var allowAi: Bool }
+    private struct Geocode: Encodable { var query: String }
+    private struct Nothing: Encodable {}
+
+    func me() async throws -> MeDto { try await api.get("/api/me") }
+    func activeRoute() async throws -> RouteDto? { (try await api.get("/api/routes/active") as ActiveWrapper).route }
+    func routes() async throws -> [RouteSummaryDto] { try await api.get("/api/routes") }
+    func route(_ id: String) async throws -> RouteDto { try await api.get("/api/routes/\(id)") }
+    func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto {
+        try await api.post("/api/routes", CreateRoute(name: name, start: .init(lat: start.lat, lng: start.lng, label: label)))
+    }
+    func deleteRoute(_ id: String) async throws { try await api.delete("/api/routes/\(id)") }
+    func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/deliveries", d) }
+    func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto {
+        try await api.deleteReturning("/api/routes/\(routeId)/deliveries/\(deliveryId)")
+    }
+    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto {
+        try await api.post("/api/routes/\(routeId)/optimize", Optimize(position: position, optimizationMode: mode))
+    }
+    func start(_ routeId: String) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/start", Nothing()) }
+    func sendEvents(_ routeId: String, _ events: [ClientEvent]) async throws -> RouteDto {
+        (try await api.post("/api/routes/\(routeId)/events", Events(events: events)) as EventsResult).route
+    }
+    func complete(_ routeId: String) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/complete", Complete()) }
+    func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult {
+        try await api.post("/api/recognition/text", Recognize(text: text, ocrConfidence: confidence, allowAi: allowAi))
+    }
+    func geocode(query: String) async throws -> GeocodeResponse { try await api.post("/api/geocode", Geocode(query: query)) }
+    func stats() async throws -> StatsDto { try await api.get("/api/stats") }
+    func updateSettings(_ s: SettingsDto) async throws { let _: APIClient.Empty = try await api.put("/api/me/settings", s) }
+    func deleteAccount() async throws { try await api.delete("/api/me") }
+
+    private struct PurchaseBody: Encodable { var signedTransaction: String }
+    private struct PurchaseResult: Decodable { var pro: Bool }
+    func syncPurchase(signedTransaction: String) async throws {
+        let _: PurchaseResult = try await api.post("/api/billing/appstore", PurchaseBody(signedTransaction: signedTransaction))
+    }
+}

@@ -1,0 +1,294 @@
+import CoreLocation
+import Foundation
+import SwiftUI
+import UIKit
+
+/// App state: session, the route of the day, the offline event queue and preferences.
+@MainActor
+final class AppModel: ObservableObject {
+    enum Session: Equatable { case signedOut, demo, signedIn }
+
+    @Published var session: Session = .signedOut
+    @Published var me: MeDto?
+    @Published var route: RouteDto?
+    @Published var lastSavings: Savings?
+    @Published var busy = false
+    @Published var error: String?
+    @Published var paywall: PaywallReason?
+    @Published var pendingEvents: [ClientEvent] = []
+    @Published var hideTabBar = false
+    @AppStorage("appearance") var appearance: String = "system"
+    @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
+
+    let location = LocationService()
+
+    var backend: Backend { session == .demo ? DemoBackend.shared : RemoteBackend() }
+    var navApp: NavApp { NavApp(rawValue: navAppRaw) ?? .apple }
+
+    private let outboxURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("outbox.json")
+    private let routeCacheURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("route.json")
+
+    init() {
+        try? FileManager.default.createDirectory(at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? Data(contentsOf: outboxURL), let saved = try? JSONDecoder().decode([ClientEvent].self, from: data) {
+            pendingEvents = saved
+        }
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-demo") || UserDefaults.standard.bool(forKey: "demoMode") {
+            session = .demo
+        } else if APIClient.shared.token != nil {
+            session = .signedIn
+            if let data = try? Data(contentsOf: routeCacheURL) { route = try? JSONDecoder().decode(RouteDto.self, from: data) }
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
+
+    // MARK: - Session
+
+    func startDemo() {
+        UserDefaults.standard.set(true, forKey: "demoMode")
+        session = .demo
+        Task { await refresh() }
+    }
+
+    func signIn(email: String, password: String) async {
+        struct Login: Encodable { var email: String; var password: String }
+        busy = true
+        defer { busy = false }
+        do {
+            let me: MeDto = try await APIClient.shared.post("/api/auth/login", Login(email: email, password: password))
+            guard let token = me.token else { throw APIError(code: "INTERNAL") }
+            APIClient.shared.token = token
+            self.me = me
+            session = .signedIn
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func signOut() {
+        if session == .signedIn {
+            Task { let _: APIClient.Empty? = try? await APIClient.shared.post("/api/auth/logout", [String: String]()) }
+        }
+        APIClient.shared.token = nil
+        UserDefaults.standard.set(false, forKey: "demoMode")
+        try? FileManager.default.removeItem(at: routeCacheURL)
+        route = nil
+        me = nil
+        session = .signedOut
+    }
+
+    /// Server-side Pro (AI label reading is checked there). Only signed-in accounts have a server plan.
+    func syncPro(_ signedTransaction: String) async {
+        guard session == .signedIn else { return }
+        try? await backend.syncPurchase(signedTransaction: signedTransaction)
+    }
+
+    func deleteAccount() async {
+        do {
+            try await backend.deleteAccount()
+            signOut()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - Route
+
+    func refresh() async {
+        await flushOutbox()
+        do {
+            if me == nil { me = try await backend.me() }
+            if let id = route?.id, let fresh = try? await backend.route(id), fresh.status != .completed {
+                setRoute(fresh)
+            } else {
+                setRoute(try await backend.activeRoute())
+            }
+        } catch let e as APIError where e.code == "UNAUTHENTICATED" {
+            signOut()
+        } catch let e as APIError where e.code == "OFFLINE" {
+            // Keep the cached route.
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func setRoute(_ r: RouteDto?) {
+        route = r
+        if let r, let data = try? JSONEncoder().encode(r) { try? data.write(to: routeCacheURL, options: .completeFileProtection) }
+        else { try? FileManager.default.removeItem(at: routeCacheURL) }
+    }
+
+    /// Creates today's route if there is none, starting where the driver is.
+    func ensureRoute() async throws -> RouteDto {
+        if let route, route.status != .completed { return route }
+        let here = await location.current()
+        let start = here.map { LatLng(lat: $0.latitude, lng: $0.longitude) } ?? LatLng(lat: 36.62226, lng: -4.49986)
+        let r = try await backend.createRoute(name: "Ruta del \(Fmt.day(ISO8601DateFormatter().string(from: Date())))", start: start, label: "Mi ubicación")
+        setRoute(r)
+        return r
+    }
+
+    /// Adds a stop. Returns false when the free plan is full (the paywall is shown instead).
+    @discardableResult
+    func addDelivery(_ d: NewDelivery, isPro: Bool) async -> Bool {
+        do {
+            let r = try await ensureRoute()
+            if !isPro && r.deliveries.count >= PlanLimits.freeStops {
+                paywall = .stops
+                return false
+            }
+            setRoute(try await backend.addDelivery(r.id, d))
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func removeDelivery(_ d: DeliveryDto) async {
+        guard let r = route else { return }
+        do { setRoute(try await backend.removeDelivery(r.id, d.id)) } catch { self.error = error.localizedDescription }
+    }
+
+    func optimize(mode: OptimizationMode, isPro: Bool, fromHere: Bool = false) async {
+        guard let r = route else { return }
+        if !isPro {
+            if r.openCount > PlanLimits.freeStops { paywall = .stops; return }
+            if !PlanLimits.freeModes.contains(mode) { paywall = .mode; return }
+            if fromHere { paywall = .recalc; return }
+        }
+        busy = true
+        defer { busy = false }
+        do {
+            let pos = fromHere ? await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) } : nil
+            let res = try await backend.optimize(r.id, mode: mode, position: pos)
+            lastSavings = res.savings
+            setRoute(res.route)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func startRoute() async {
+        guard let r = route else { return }
+        if r.status == .in_progress { return }
+        do { setRoute(try await backend.start(r.id)) } catch { self.error = error.localizedDescription }
+    }
+
+    func complete() async {
+        guard let r = route else { return }
+        await flushOutbox()
+        do { setRoute(try await backend.complete(r.id)) } catch { self.error = error.localizedDescription }
+    }
+
+    /// Marks a stop. Applied locally at once, queued, and sent when there is network.
+    func mark(_ d: DeliveryDto, _ kind: ClientEvent.Kind, reason: FailureReason? = nil) {
+        guard var r = route, let i = r.deliveries.firstIndex(where: { $0.id == d.id }) else { return }
+        switch kind {
+        case .delivery_completed: r.deliveries[i].status = .delivered
+        case .delivery_failed: r.deliveries[i].status = .failed; r.deliveries[i].failureReason = reason
+        case .delivery_skipped: r.deliveries[i].status = .skipped
+        case .delivery_reset: r.deliveries[i].status = .pending
+        case .off_route_detected: break
+        }
+        r.deliveriesDone = r.deliveries.filter { $0.status == .delivered }.count
+        setRoute(r)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        pendingEvents.append(ClientEvent(type: kind, deliveryId: d.id, reason: reason))
+        saveOutbox()
+        Task { await flushOutbox() }
+    }
+
+    func flushOutbox() async {
+        guard let r = route, !pendingEvents.isEmpty else { return }
+        let batch = pendingEvents
+        do {
+            let fresh = try await backend.sendEvents(r.id, batch)
+            pendingEvents.removeAll { e in batch.contains { $0.id == e.id } }
+            saveOutbox()
+            setRoute(fresh)
+        } catch {
+            // Offline or server error: keep the queue for the next attempt.
+        }
+    }
+
+    private func saveOutbox() {
+        if let data = try? JSONEncoder().encode(pendingEvents) { try? data.write(to: outboxURL, options: .completeFileProtection) }
+    }
+
+    // MARK: - Navigation
+
+    func navigate(to d: DeliveryDto) {
+        guard let c = d.coordinate else { return }
+        let urls: [URL?]
+        switch navApp {
+        case .google:
+            urls = [URL(string: "comgooglemaps://?daddr=\(c.latitude),\(c.longitude)&directionsmode=driving"),
+                    URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(c.latitude),\(c.longitude)")]
+        case .waze:
+            urls = [URL(string: "waze://?ll=\(c.latitude),\(c.longitude)&navigate=yes"),
+                    URL(string: "https://waze.com/ul?ll=\(c.latitude),\(c.longitude)&navigate=yes")]
+        case .apple, .geo:
+            urls = [URL(string: "http://maps.apple.com/?daddr=\(c.latitude),\(c.longitude)&dirflg=d")]
+        }
+        for case let url? in urls where UIApplication.shared.canOpenURL(url) || url.scheme?.hasPrefix("http") == true {
+            UIApplication.shared.open(url)
+            return
+        }
+    }
+}
+
+/// One-shot and continuous location, used for "start here", recalculation and the GPS map.
+final class LocationService: NSObject, ObservableObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var waiters: [CheckedContinuation<CLLocationCoordinate2D?, Never>] = []
+    @Published var last: CLLocation?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+    }
+
+    @MainActor
+    func current() async -> CLLocationCoordinate2D? {
+        if let last, last.timestamp.timeIntervalSinceNow > -30 { return last.coordinate }
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        guard manager.authorizationStatus != .denied, manager.authorizationStatus != .restricted else { return nil }
+        return await withCheckedContinuation { c in
+            waiters.append(c)
+            manager.requestLocation()
+        }
+    }
+
+    func startUpdating() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        manager.startUpdatingLocation()
+    }
+
+    func stopUpdating() { manager.stopUpdatingLocation() }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        last = locations.last
+        let w = waiters
+        waiters = []
+        w.forEach { $0.resume(returning: locations.last?.coordinate) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let w = waiters
+        waiters = []
+        w.forEach { $0.resume(returning: nil) }
+    }
+}

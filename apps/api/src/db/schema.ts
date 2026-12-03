@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -89,8 +90,28 @@ export const userSettings = pgTable('user_settings', {
   serviceTimeS: integer('service_time_s').notNull().default(180),
   allowAiImages: boolean('allow_ai_images').notNull().default(false),
   retentionDays: integer('retention_days').notNull().default(90),
+  /** Rutea Pro (App Store subscription) — set only from a verified Apple transaction. */
+  proUntil: timestamp('pro_until', { withTimezone: true }),
+  proProductId: text('pro_product_id'),
+  proOriginalTransactionId: text('pro_original_transaction_id'),
   updatedAt: updatedAt(),
 });
+
+/** AI label readings and their cost per user and UTC day ('YYYY-MM-DD'); the spend cap sums a month. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    period: text('period').notNull(),
+    reads: integer('reads').notNull().default(0),
+    /** Millionths of a dollar, from the token usage the API reports. */
+    costMicroUsd: integer('cost_micro_usd').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.period] }), index('ai_usage_period_idx').on(t.period)],
+);
 
 export const vehicles = pgTable(
   'vehicles',

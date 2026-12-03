@@ -2,8 +2,9 @@ import type { GeocodeResponse, OptimizeResultDto, RecognitionResult, RouteDto, R
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
-import { deliveries, routes } from '../db/schema';
+import { aiUsage, deliveries, routes, users, userSettings } from '../db/schema';
 import type { AiProvider } from '../providers/ai/types';
+import { PlayTokenInvalid, type PlaySubscription, type PlayVerifier } from '../modules/googlePlay';
 import { purgeExpiredPersonalData } from '../services/retention';
 import { eq, sql } from 'drizzle-orm';
 import { FIXTURE_ADDRESSES, testDeps } from './fakes';
@@ -113,7 +114,7 @@ describe('full delivery flow (API)', () => {
   it('has row level security enabled on every table (closes Supabase REST access)', async () => {
     const res = await deps.db.execute(sql`select relname, relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and relkind = 'r'`);
     const rows = ((res as unknown as { rows: { relname: string; relrowsecurity: boolean }[] }).rows ?? res) as { relname: string; relrowsecurity: boolean }[];
-    expect(rows.length).toBe(10);
+    expect(rows.length).toBe(11);
     expect(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname)).toEqual([]);
   });
 
@@ -273,11 +274,83 @@ describe('label recognition (API)', () => {
     const app = await buildApp(deps);
     const c = new Client(app);
     await c.req('POST', '/api/auth/register', { name: 'Dan', email: 'dan@example.com', password: 'segredo-000' });
-    const r = await c.req<RecognitionResult>('POST', '/api/recognition/text', { text: 'ana silva sn mgl quince torremolinos', ocrConfidence: 40 });
+    const label = { text: 'ana silva sn mgl quince torremolinos', ocrConfidence: 40 };
+
+    // Free plan: no AI.
+    const free = await c.req<RecognitionResult>('POST', '/api/recognition/text', label);
+    expect(calls).toHaveLength(0);
+    expect(free.body.usedAi).toBe(false);
+
+    // Rutea Pro: AI, and the reading and its cost are counted.
+    const [dan] = await deps.db.select().from(users).where(eq(users.email, 'dan@example.com'));
+    await deps.db.update(userSettings).set({ proUntil: new Date(Date.now() + 86_400_000) }).where(eq(userSettings.userId, dan.id));
+    const r = await c.req<RecognitionResult>('POST', '/api/recognition/text', label);
     expect(calls).toHaveLength(1);
     expect(r.body.usedAi).toBe(true);
     expect(r.body.aiProvider).toBe('fake-ai');
     expect(r.body.fields.street).toBe('Calle San Miguel');
+    const [usage] = await deps.db.select().from(aiUsage).where(eq(aiUsage.userId, dan.id));
+    expect(usage.reads).toBe(1);
+    expect(usage.costMicroUsd).toBeGreaterThan(0);
+
+    // Daily quota reached: no AI call, the app shows "AI unavailable".
+    await deps.db.update(aiUsage).set({ reads: deps.config.AI_DAILY_READS_PER_USER }).where(eq(aiUsage.userId, dan.id));
+    const capped = await c.req<RecognitionResult>('POST', '/api/recognition/text', label);
+    expect(calls).toHaveLength(1);
+    expect(capped.body.usedAi).toBe(false);
+    expect(capped.body.aiUnavailable).toBe(true);
+
+    // A new day resets the quota, but spend from earlier days of the month counts toward the cap.
+    const today = new Date().toISOString().slice(0, 10);
+    const otherDay = `${today.slice(0, 8)}${today.endsWith('-01') ? '02' : '01'}`;
+    await deps.db.update(aiUsage).set({ reads: 0, costMicroUsd: 0 }).where(eq(aiUsage.userId, dan.id));
+    await deps.db.insert(aiUsage).values({ userId: dan.id, period: otherDay, reads: 5, costMicroUsd: deps.config.AI_MONTHLY_BUDGET_USD * 1_000_000 });
+    const broke = await c.req<RecognitionResult>('POST', '/api/recognition/text', label);
+    expect(calls).toHaveLength(1);
+    expect(broke.body.aiUnavailable).toBe(true);
+    await app.close();
+    await deps.close();
+  });
+});
+
+describe('Google Play billing (API)', () => {
+  it('grants Pro only for a verified subscription of this account', async () => {
+    const subs: Record<string, PlaySubscription> = {};
+    const playVerifier: PlayVerifier = {
+      async subscription(token) {
+        const s = subs[token];
+        if (!s) throw new PlayTokenInvalid();
+        return s;
+      },
+    };
+    const deps = { ...(await testDeps()), playVerifier };
+    const app = await buildApp(deps);
+    const c = new Client(app);
+    await c.req('POST', '/api/auth/register', { name: 'Eva', email: 'eva@example.com', password: 'segredo-555' });
+    const [eva] = await deps.db.select().from(users).where(eq(users.email, 'eva@example.com'));
+    const inAMonth = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    subs['token-eva-0001'] = {
+      subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+      lineItems: [{ productId: 'rutea_pro', expiryTime: inAMonth }],
+      externalAccountIdentifiers: { obfuscatedExternalAccountId: eva.id },
+      latestOrderId: 'GPA.0000-0000',
+    };
+    subs['token-other-001'] = { ...subs['token-eva-0001'], externalAccountIdentifiers: { obfuscatedExternalAccountId: 'someone-else' } };
+    subs['token-expired1'] = { ...subs['token-eva-0001'], subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED' };
+
+    const bad = await c.req('POST', '/api/billing/play', { productId: 'rutea_pro', purchaseToken: 'token-forged-01' });
+    expect(bad.status).toBe(403);
+    expect((await c.req('POST', '/api/billing/play', { productId: 'other_app', purchaseToken: 'token-eva-0001' })).status).toBe(403);
+    expect((await c.req('POST', '/api/billing/play', { productId: 'rutea_pro', purchaseToken: 'token-other-001' })).status).toBe(403);
+
+    const ok = await c.req<{ pro: boolean; proUntil: string }>('POST', '/api/billing/play', { productId: 'rutea_pro', purchaseToken: 'token-eva-0001' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ pro: true, proUntil: inAMonth });
+
+    const expired = await c.req<{ pro: boolean }>('POST', '/api/billing/play', { productId: 'rutea_pro', purchaseToken: 'token-expired1' });
+    expect(expired.body.pro).toBe(false);
+    const [s] = await deps.db.select().from(userSettings).where(eq(userSettings.userId, eva.id));
+    expect(s.proUntil).toBeNull();
     await app.close();
     await deps.close();
   });

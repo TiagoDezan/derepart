@@ -11,6 +11,7 @@ import { createSupabaseVerifier } from './auth/supabase';
 import type { AppDeps } from './context';
 import { AppError, errorHandler } from './lib/errors';
 import { accountHttp } from './modules/account.http';
+import { billingHttp } from './modules/billing.http';
 import { geoHttp } from './modules/geo.http';
 import { recognitionHttp } from './modules/recognition/recognition.http';
 import { routesHttp } from './modules/routes/routes.http';
@@ -71,6 +72,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean | object 
   geoHttp(app, deps);
   recognitionHttp(app, deps);
   statsHttp(app, deps);
+  billingHttp(app, deps);
 
   const webDist = deps.config.SERVE_WEB_DIST ? path.resolve(deps.config.SERVE_WEB_DIST) : null;
   if (webDist && existsSync(webDist)) {

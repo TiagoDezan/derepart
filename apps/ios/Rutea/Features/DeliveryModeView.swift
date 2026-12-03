@@ -1,0 +1,163 @@
+import MapKit
+import SwiftUI
+
+/// Driving mode: one stop at a time, big buttons, map preview that opens the full-screen GPS map.
+struct DeliveryModeView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State private var fullMap = false
+    @State private var failing: DeliveryDto?
+    @State private var camera: MapCameraPosition = .automatic
+    @State private var confirmFinish = false
+    @Environment(\.verticalSizeClass) private var vSize
+
+    var body: some View {
+        Group {
+            if let route = model.route {
+                if route.current != nil && vSize == .compact {
+                    // Landscape: the GPS map with the stop in a side panel.
+                    FullMapView(embedded: true)
+                } else if let d = route.current {
+                    content(route, d)
+                } else {
+                    finished(route)
+                }
+            }
+        }
+        .background(Theme.background)
+        .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $fullMap) { FullMapView() }
+        .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
+            ForEach(FailureReason.allCases) { reason in
+                Button(reason.label) { if let f = failing { model.mark(f, .delivery_failed, reason: reason) } }
+            }
+            Button("Cancelar", role: .cancel) {}
+        }
+        .confirmationDialog("¿Terminar la ruta? Las paradas pendientes se marcarán como saltadas.", isPresented: $confirmFinish, titleVisibility: .visible) {
+            Button("Terminar ruta", role: .destructive) { Task { await model.complete(); dismiss() } }
+        }
+    }
+
+    private func content(_ route: RouteDto, _ d: DeliveryDto) -> some View {
+        let done = route.deliveries.filter { !$0.status.isOpen }.count
+        let index = (route.ordered.firstIndex { $0.id == d.id } ?? 0) + 1
+        return ScrollView {
+            VStack(spacing: 14) {
+                HStack(spacing: 12) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "list.bullet").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
+                            .frame(width: 44, height: 44).background(Theme.surface, in: Circle()).overlay(Circle().stroke(Theme.line))
+                    }
+                    .accessibilityLabel("Lista de paradas")
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Parada \(index) de \(route.deliveries.count)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Text("\(done) hechas").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                        }
+                        ProgressView(value: Double(done), total: Double(max(route.deliveries.count, 1))).tint(Theme.mint)
+                    }
+                    Menu {
+                        Button { Task { await model.optimize(mode: route.optimizationMode, isPro: store.isPro, fromHere: true) } } label: {
+                            Label("Recalcular desde aquí", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        Button(role: .destructive) { confirmFinish = true } label: { Label("Terminar ruta", systemImage: "flag.checkered") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
+                            .frame(width: 44, height: 44).background(Theme.surface, in: Circle()).overlay(Circle().stroke(Theme.line))
+                    }
+                    .accessibilityLabel("Más opciones")
+                }
+
+                Button { fullMap = true } label: {
+                    RouteMap(route: route, highlight: d.id, position: $camera, interactive: false)
+                        .frame(height: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(alignment: .bottomTrailing) {
+                            Label("Ver mapa", systemImage: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .background(Color(hex: 0x0E1A1F), in: Capsule())
+                                .padding(12)
+                        }
+                }
+                .accessibilityLabel("Ver mapa a pantalla completa")
+
+                Card(padding: 18) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            if d.priority != .normal || d.timeWindowEnd != nil {
+                                Pill(text: [d.priority != .normal ? d.priority.label : nil, d.timeWindowEnd.map { "hasta las \($0)" }].compactMap { $0 }.joined(separator: " · "),
+                                     background: Theme.warnBg, foreground: Theme.warnInk)
+                            }
+                            Spacer()
+                            if d.etaAt != nil { Text("llegada ≈ \(Fmt.time(d.etaAt))").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted) }
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            if let name = d.recipientName { Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink) }
+                            Text(d.line1).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.ink)
+                            Text(d.line2).font(.system(size: 16)).foregroundStyle(Theme.muted)
+                            if let notes = d.notes { Text(notes).font(.system(size: 14)).foregroundStyle(Theme.muted).padding(.top, 4) }
+                        }
+                        Button { model.navigate(to: d) } label: {
+                            Label(d.legDistanceM.map { "Navegar · \(Fmt.distance($0))" } ?? "Navegar", systemImage: "location.north.fill")
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Button { model.mark(d, .delivery_completed) } label: {
+                        VStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 28, weight: .heavy)); Text("Entregado") }
+                            .font(.system(size: 18, weight: .heavy))
+                            .frame(maxWidth: .infinity, minHeight: 104)
+                            .foregroundStyle(Theme.onSuccess)
+                            .background(Theme.success, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    }
+                    Button { failing = d } label: {
+                        VStack(spacing: 6) { Image(systemName: "xmark").font(.system(size: 28, weight: .heavy)); Text("No entregado") }
+                            .font(.system(size: 18, weight: .heavy))
+                            .frame(maxWidth: .infinity, minHeight: 104)
+                            .foregroundStyle(Theme.danger)
+                            .background(Theme.dangerSoft, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.danger, lineWidth: 2))
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    if let phone = d.phone, let url = URL(string: "tel:\(phone)") {
+                        Link(destination: url) { Text("Llamar").frame(maxWidth: .infinity, minHeight: 44) }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    Button("Saltar") { model.mark(d, .delivery_skipped) }.buttonStyle(SecondaryButtonStyle())
+                }
+
+                if !model.pendingEvents.isEmpty {
+                    Label("\(model.pendingEvents.count) cambios pendientes de enviar", systemImage: "icloud.and.arrow.up")
+                        .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(16)
+        }
+        .onAppear { camera = .automatic }
+    }
+
+    private func finished(_ route: RouteDto) -> some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: "checkmark.seal.fill").font(.system(size: 64)).foregroundStyle(Theme.mint)
+            Text("¡Ruta terminada!").font(.system(size: 28, weight: .heavy)).foregroundStyle(Theme.ink)
+            Text("\(route.deliveries.filter { $0.status == .delivered }.count) entregadas de \(route.deliveries.count)")
+                .font(.system(size: 17)).foregroundStyle(Theme.muted)
+            if let c = route.plan?.comparison, c.baseline.distanceM > c.optimized.distanceM {
+                Text("Has ahorrado ≈ \(Fmt.distance(c.baseline.distanceM - c.optimized.distanceM)) frente al orden original.")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.softInk).multilineTextAlignment(.center)
+            }
+            Spacer()
+            Button("Cerrar la ruta") { Task { await model.complete(); dismiss() } }
+                .buttonStyle(PrimaryButtonStyle())
+        }
+        .padding(24)
+    }
+}

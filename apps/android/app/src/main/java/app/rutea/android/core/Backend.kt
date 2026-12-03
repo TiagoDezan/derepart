@@ -1,0 +1,69 @@
+package app.rutea.android.core
+
+import kotlinx.serialization.Serializable
+
+/**
+ * What the app needs from the server. [RemoteBackend] talks to apps/api;
+ * [DemoBackend] keeps everything on the device (demo mode, store review, previews).
+ */
+interface Backend {
+    suspend fun me(): MeDto
+    suspend fun activeRoute(): RouteDto?
+    suspend fun routes(): List<RouteSummaryDto>
+    suspend fun route(id: String): RouteDto
+    suspend fun createRoute(name: String?, start: LatLng, label: String): RouteDto
+    suspend fun deleteRoute(id: String)
+    suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto
+    suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto
+    suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?): OptimizeResultDto
+    suspend fun start(routeId: String): RouteDto
+    suspend fun sendEvents(routeId: String, events: List<ClientEvent>): RouteDto
+    suspend fun complete(routeId: String): RouteDto
+    suspend fun recognize(text: String, confidence: Double?, allowAi: Boolean): RecognitionResult
+    suspend fun geocode(query: String): GeocodeResponse
+    suspend fun stats(): StatsDto
+    suspend fun deleteAccount()
+    /** Sends a Google Play purchase so the server can verify Rutea Pro (AI label reading is checked there). */
+    suspend fun syncPurchase(productId: String, purchaseToken: String)
+}
+
+class RemoteBackend(private val api: ApiClient) : Backend {
+    @Serializable private class ActiveWrapper(val route: RouteDto? = null)
+    @Serializable private class EventsResult(val route: RouteDto)
+    @Serializable private class CreateRoute(val name: String?, val start: Start, val optimizationMode: String = "balanced") {
+        @Serializable class Start(val lat: Double, val lng: Double, val label: String)
+    }
+    @Serializable private class Optimize(val position: LatLng?, val optimizationMode: OptimizationMode)
+    @Serializable private class Events(val events: List<ClientEvent>)
+    @Serializable private class Complete(val skipRemaining: Boolean = true)
+    @Serializable private class Recognize(val text: String, val ocrConfidence: Double?, val allowAi: Boolean)
+    @Serializable private class Geocode(val query: String)
+    @Serializable private class Empty
+    @Serializable private class Purchase(val productId: String, val purchaseToken: String)
+    @Serializable private class PurchaseResult(val pro: Boolean)
+
+    override suspend fun me(): MeDto = api.get("/api/me")
+    override suspend fun activeRoute(): RouteDto? = api.get<ActiveWrapper>("/api/routes/active").route
+    override suspend fun routes(): List<RouteSummaryDto> = api.get("/api/routes")
+    override suspend fun route(id: String): RouteDto = api.get("/api/routes/$id")
+    override suspend fun createRoute(name: String?, start: LatLng, label: String): RouteDto =
+        api.post("/api/routes", CreateRoute(name, CreateRoute.Start(start.lat, start.lng, label)))
+    override suspend fun deleteRoute(id: String) = api.delete("/api/routes/$id")
+    override suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto = api.post("/api/routes/$routeId/deliveries", d)
+    override suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto =
+        api.deleteReturning("/api/routes/$routeId/deliveries/$deliveryId")
+    override suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?): OptimizeResultDto =
+        api.post("/api/routes/$routeId/optimize", Optimize(position, mode))
+    override suspend fun start(routeId: String): RouteDto = api.post("/api/routes/$routeId/start", Empty())
+    override suspend fun sendEvents(routeId: String, events: List<ClientEvent>): RouteDto =
+        api.post<EventsResult, Events>("/api/routes/$routeId/events", Events(events)).route
+    override suspend fun complete(routeId: String): RouteDto = api.post("/api/routes/$routeId/complete", Complete())
+    override suspend fun recognize(text: String, confidence: Double?, allowAi: Boolean): RecognitionResult =
+        api.post("/api/recognition/text", Recognize(text, confidence, allowAi))
+    override suspend fun geocode(query: String): GeocodeResponse = api.post("/api/geocode", Geocode(query))
+    override suspend fun stats(): StatsDto = api.get("/api/stats")
+    override suspend fun deleteAccount() = api.delete("/api/me")
+    override suspend fun syncPurchase(productId: String, purchaseToken: String) {
+        api.post<PurchaseResult, Purchase>("/api/billing/play", Purchase(productId, purchaseToken))
+    }
+}

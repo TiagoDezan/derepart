@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marca Rutea: o pin do Derepart com o pacote dentro (mesmo desenho do iOS, AppMark). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="24" android:translateY="24">
+        <path android:fillColor="#0E1A1F"
+            android:pathData="M50,8 C31,8 17,22 17,40 C17,63 50,92 50,92 C50,92 83,63 83,40 C83,22 69,8 50,8 Z" />
+        <path android:fillColor="#3DDC97"
+            android:pathData="M35,32 L50,24.5 L65,32 L65,48 L50,55.5 L35,48 Z" />
+    </group>
+</vector>

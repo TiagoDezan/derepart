@@ -10,8 +10,8 @@ export function recognitionHttp(app: FastifyInstance, deps: AppDeps) {
 
   /** OCR text produced on the device → structured, geocoded address. */
   app.post('/api/recognition/text', { config: limit }, async (req) => {
-    requireAuth(req);
-    return service.parseText(parseLabelSchema.parse(req.body));
+    const ctx = requireAuth(req);
+    return service.parseText(ctx, parseLabelSchema.parse(req.body));
   });
 
   /** Label photo → AI vision. Only with the user's consent (settings.allowAiImages). */
