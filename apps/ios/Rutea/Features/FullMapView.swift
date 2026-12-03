@@ -131,7 +131,7 @@ struct FullMapView: View {
             closeButton
             if let d = model.route?.current {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(["SIGUIENTE", d.legDistanceM.map { Fmt.distance($0).uppercased() }, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
+                    Text([String(localized: "SIGUIENTE"), d.legDistanceM.map { Fmt.distance($0).uppercased() }, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.mint)
                     Text(d.line1).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                 }
