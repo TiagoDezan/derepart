@@ -1,0 +1,20 @@
+# Komodo stack "rutea-api" (run directory deploy/rutea-api). Secrets come from Komodo variables
+# through the .env file Komodo writes next to this file.
+services:
+  rutea-api:
+    container_name: rutea-api
+    build:
+      context: ../..
+      dockerfile: deploy/rutea-api/Dockerfile
+    image: rutea-api:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8787
+      # Plesk nginx reaches the container through the Docker bridge.
+      TRUST_PROXY: 127.0.0.1,::1,172.16.0.0/12
+      APPLE_ROOT_CA_PATHS: ./certs/AppleRootCA-G3.cer
+    ports:
+      - 127.0.0.1:8407:8787

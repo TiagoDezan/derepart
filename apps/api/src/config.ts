@@ -19,6 +19,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().default(8787),
+  /**
+   * Proxies whose X-Forwarded-For is trusted (comma-separated IPs/CIDRs). Only the reverse proxy
+   * in front of the API: trusting everyone lets clients spoof their IP and dodge rate limits.
+   */
+  TRUST_PROXY: z.string().default('127.0.0.1,::1'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
   /** Postgres connection string. Empty → embedded PGlite in PGLITE_DIR (development). */
