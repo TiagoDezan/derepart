@@ -56,6 +56,7 @@ import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RecognitionResult
 import app.rutea.android.core.nilIfEmpty
+import app.rutea.android.core.notes
 import kotlinx.coroutines.launch
 
 /** Shows what was read and corrected; the driver confirms or edits before the stop is added. */
@@ -155,7 +156,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
                 )
             }
 
-            (result.warnings + (result.geocode?.messages ?: emptyList())).forEach { w -> Note(Icons.Filled.WarningAmber, w, R.warnInk) }
+            result.notes().forEach { w -> Note(Icons.Filled.WarningAmber, w, R.warnInk) }
             if (result.aiUnavailable == true) {
                 Note(Icons.Filled.AutoAwesome, "La lectura con IA no está disponible en este momento. Revisa la dirección antes de guardarla.", R.muted)
             }

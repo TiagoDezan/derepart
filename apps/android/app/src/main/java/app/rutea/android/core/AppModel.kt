@@ -57,7 +57,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         runCatching { pendingEvents.addAll(json.decodeFromString<List<ClientEvent>>(outboxFile.readText())) }
         when {
             demoFlag || prefs.getBoolean("demoMode", false) -> session = Session.DEMO
-            api.token != null -> {
+            api.auth.isSignedIn -> {
                 session = Session.SIGNED_IN
                 route = runCatching { json.decodeFromString<RouteDto>(routeCacheFile.readText()) }.getOrNull()
             }
@@ -77,30 +77,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { refresh() }
     }
 
-    @Serializable private class Login(val email: String, val password: String)
-
-    suspend fun signIn(email: String, password: String, server: String) {
+    /** Called once Supabase has a session (sign-in, confirmed sign-up or password reset). */
+    suspend fun didSignIn() {
         busy = true
         try {
-            if (server.isNotBlank()) api.baseUrl = server
-            val res: MeDto = api.post("/api/auth/login", Login(email.trim(), password))
-            api.token = res.token ?: throw ApiError("INTERNAL")
-            me = res
-            session = Session.SIGNED_IN
-            store.refreshEntitlements()
-            refresh()
+            me = remote.me()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            api.auth.signOut()
             error = e.message
+            return
         } finally {
             busy = false
         }
+        session = Session.SIGNED_IN
+        // The welcome screen (and its coroutine scope) goes away now: keep loading in the model's scope.
+        viewModelScope.launch {
+            store.refreshEntitlements()
+            refresh()
+        }
     }
 
-    @Serializable private class Empty
-
     fun signOut() {
-        if (session == Session.SIGNED_IN) viewModelScope.launch { runCatching { api.send("POST", "/api/auth/logout", "{}") } }
-        api.token = null
+        viewModelScope.launch { api.auth.signOut() }
         prefs.edit().putBoolean("demoMode", false).apply()
         routeCacheFile.delete()
         route = null

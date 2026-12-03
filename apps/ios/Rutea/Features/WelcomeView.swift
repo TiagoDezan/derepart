@@ -2,64 +2,178 @@ import SwiftUI
 
 struct WelcomeView: View {
     @EnvironmentObject var model: AppModel
+
+    enum Step: Equatable { case intro, login, signup, verify, forgot, reset }
+    @State private var step: Step = .intro
+    @State private var name = ""
     @State private var email = ""
     @State private var password = ""
-    @State private var showLogin = false
-    @State private var server = UserDefaults.standard.string(forKey: "apiBaseURL") ?? ""
+    @State private var code = ""
+    @State private var working = false
+    @State private var info: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 Spacer(minLength: 40)
                 AppMark(size: 88)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Fotografía las etiquetas.\nRutea calcula el mejor orden.")
-                        .font(.system(size: 32, weight: .heavy))
-                        .foregroundStyle(Theme.ink)
-                    Text("Para repartidores: lee las direcciones con la cámara, ordena las paradas y te lleva con Google Maps, Waze o Apple Maps.")
-                        .font(.system(size: 17))
-                        .foregroundStyle(Theme.muted)
-                }
-                VStack(spacing: 12) {
-                    feature("viewfinder", "Escanea etiquetas seguidas", "La lectura se hace en el iPhone.")
-                    feature("point.topleft.down.to.point.bottomright.curvepath", "La mejor ruta de verdad", "Prioridades, horarios y tres perfiles.")
-                    feature("wifi.slash", "Funciona sin conexión", "Las entregas se envían cuando vuelve la red.")
-                }
-
-                if showLogin {
+                if step == .intro {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Fotografía las etiquetas.\nRutea calcula el mejor orden.")
+                            .font(.system(size: 32, weight: .heavy))
+                            .foregroundStyle(Theme.ink)
+                        Text("Para repartidores: lee las direcciones con la cámara, ordena las paradas y te lleva con Google Maps, Waze o Apple Maps.")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Theme.muted)
+                    }
                     VStack(spacing: 12) {
-                        TextField("Correo electrónico", text: $email)
-                            .textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                            .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                        SecureField("Contraseña", text: $password)
-                            .textContentType(.password)
-                            .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                        TextField("Servidor (https://…)", text: $server)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .font(.system(size: 14))
-                            .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                        Button {
-                            UserDefaults.standard.set(server.trimmingCharacters(in: .whitespaces), forKey: "apiBaseURL")
-                            Task { await model.signIn(email: email, password: password) }
-                        } label: {
-                            if model.busy { ProgressView().tint(Theme.onPrimary) } else { Text("Entrar") }
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(email.isEmpty || password.isEmpty || model.busy)
+                        feature("viewfinder", "Escanea etiquetas seguidas", "La lectura se hace en el iPhone.")
+                        feature("point.topleft.down.to.point.bottomright.curvepath", "La mejor ruta de verdad", "Prioridades, horarios y tres perfiles.")
+                        feature("wifi.slash", "Funciona sin conexión", "Las entregas se envían cuando vuelve la red.")
+                    }
+                    VStack(spacing: 12) {
+                        Button("Crear cuenta gratis") { go(.signup) }.buttonStyle(PrimaryButtonStyle())
+                        Button("Ya tengo cuenta") { go(.login) }.buttonStyle(SecondaryButtonStyle(height: 52))
+                        Button("Probar sin cuenta") { model.startDemo() }
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 } else {
-                    VStack(spacing: 12) {
-                        Button("Probar sin cuenta") { model.startDemo() }
-                            .buttonStyle(PrimaryButtonStyle())
-                        Button("Ya tengo cuenta") { withAnimation { showLogin = true } }
-                            .buttonStyle(SecondaryButtonStyle(height: 52))
-                    }
+                    form
                 }
             }
             .padding(24)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
     }
+
+    @ViewBuilder private var form: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 28, weight: .heavy)).foregroundStyle(Theme.ink)
+            if let subtitle { Text(subtitle).font(.system(size: 15)).foregroundStyle(Theme.muted) }
+        }
+        VStack(spacing: 12) {
+            switch step {
+            case .login:
+                emailField
+                passwordField("Contraseña", new: false)
+                action("Entrar", enabled: valid(email) && !password.isEmpty) { try await SupabaseAuth.shared.signIn(email: mail, password: password); await model.didSignIn() }
+                link("He olvidado la contraseña") { go(.forgot) }
+                link("Crear cuenta") { go(.signup) }
+            case .signup:
+                field("Nombre", $name).textContentType(.name)
+                emailField
+                passwordField("Contraseña (mín. 8 caracteres)", new: true)
+                action("Crear cuenta", enabled: !name.trimmed.isEmpty && valid(email) && password.count >= 8) {
+                    if try await SupabaseAuth.shared.signUp(name: name.trimmed, email: email, password: password) { await model.didSignIn() } else { step = .verify }
+                }
+                Text("Al crear la cuenta aceptas la [política de privacidad](https://studio.noobperdido.com/rutea/privacidad).")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted).tint(Theme.primary)
+                link("Ya tengo cuenta") { go(.login) }
+            case .verify:
+                codeField
+                action("Confirmar", enabled: code.count >= 6) { try await SupabaseAuth.shared.verify(email: mail, code: code, type: .signup); await model.didSignIn() }
+                link("Reenviar el código") { try await SupabaseAuth.shared.resendSignupCode(email: mail); info = "Te hemos enviado un código nuevo." }
+            case .forgot:
+                emailField
+                action("Enviar código", enabled: valid(email)) { try await SupabaseAuth.shared.sendRecoveryCode(email: mail); code = ""; password = ""; step = .reset }
+            case .reset:
+                codeField
+                passwordField("Nueva contraseña (mín. 8 caracteres)", new: true)
+                action("Cambiar contraseña", enabled: code.count >= 6 && password.count >= 8) {
+                    try await SupabaseAuth.shared.verify(email: mail, code: code, type: .recovery)
+                    try await SupabaseAuth.shared.updatePassword(password)
+                    await model.didSignIn()
+                }
+            case .intro: EmptyView()
+            }
+            if let info { Text(info).font(.system(size: 14)).foregroundStyle(Theme.softInk) }
+            link("Volver") { go(.intro) }
+        }
+    }
+
+    private var title: String {
+        switch step {
+        case .login: "Entrar"
+        case .signup: "Crea tu cuenta"
+        case .verify: "Revisa tu correo"
+        case .forgot: "Recuperar contraseña"
+        case .reset: "Nueva contraseña"
+        case .intro: ""
+        }
+    }
+
+    private var subtitle: String? {
+        switch step {
+        case .verify, .reset: "Escribe el código que te hemos enviado a \(email)."
+        case .forgot: "Te enviaremos un código a tu correo."
+        case .signup: "Gratis hasta 10 paradas por ruta."
+        default: nil
+        }
+    }
+
+    private var emailField: some View {
+        field("Correo electrónico", $email).textContentType(.username).keyboardType(.emailAddress)
+    }
+
+    private var codeField: some View {
+        field("Código", $code).textContentType(.oneTimeCode).keyboardType(.numberPad).font(.system(size: 22, weight: .bold).monospacedDigit())
+    }
+
+    private func passwordField(_ label: String, new: Bool) -> some View {
+        SecureField(label, text: $password)
+            .textContentType(new ? .newPassword : .password)
+            .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func field(_ label: String, _ text: Binding<String>) -> some View {
+        TextField(label, text: text)
+            .textInputAutocapitalization(label == "Nombre" ? .words : .never).autocorrectionDisabled()
+            .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func action(_ title: String, enabled: Bool, _ work: @escaping () async throws -> Void) -> some View {
+        Button { run(work) } label: {
+            if working || model.busy { ProgressView().tint(Theme.onPrimary) } else { Text(title) }
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(!enabled || working)
+    }
+
+    private func link(_ title: String, _ work: @escaping () async throws -> Void) -> some View {
+        Button(title) { run(work) }
+            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .disabled(working)
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task {
+            working = true
+            info = nil
+            defer { working = false }
+            do {
+                try await work()
+            } catch let e as APIError where e.code == "EMAIL_NOT_CONFIRMED" {
+                try? await SupabaseAuth.shared.resendSignupCode(email: mail)
+                code = ""
+                step = .verify
+            } catch {
+                model.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func go(_ s: Step) {
+        info = nil
+        if s != .reset { code = "" }
+        withAnimation { step = s }
+    }
+
+    private var mail: String { email.trimmed.lowercased() }
+
+    private func valid(_ e: String) -> Bool { e.contains("@") && e.contains(".") && e.count >= 5 }
 
     private func feature(_ icon: String, _ title: String, _ text: String) -> some View {
         HStack(spacing: 14) {
@@ -76,6 +190,8 @@ struct WelcomeView: View {
         }
     }
 }
+
+private extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
 
 /// The Rutea mark: Derepart's pin with a parcel inside, on mint.
 struct AppMark: View {

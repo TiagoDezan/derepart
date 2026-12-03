@@ -4,7 +4,7 @@ import Security
 struct APIError: LocalizedError, Equatable {
     var code: String
     var message: String?
-    var errorDescription: String? { message ?? APIError.messages[code] ?? "Algo ha fallado. Inténtalo de nuevo." }
+    var errorDescription: String? { APIError.messages[code] ?? message ?? "Algo ha fallado. Inténtalo de nuevo." }
 
     static let offline = APIError(code: "OFFLINE")
     static let messages: [String: String] = [
@@ -25,19 +25,12 @@ struct APIError: LocalizedError, Equatable {
     ]
 }
 
-/// Talks to the Derepart API (apps/api). Native clients send `X-Derepart-Client: native`
-/// and a Bearer token, so no cookies are involved.
+/// Talks to the Rutea API (apps/api). Native clients send `X-Derepart-Client: native` and the
+/// Supabase access token as Bearer, so no cookies are involved.
 final class APIClient {
     static let shared = APIClient()
 
-    var baseURL: URL {
-        URL(string: UserDefaults.standard.string(forKey: "apiBaseURL") ?? "") ?? URL(string: "http://localhost:8787")!
-    }
-
-    var token: String? {
-        get { Keychain.read("session") }
-        set { if let newValue { Keychain.save(newValue, for: "session") } else { Keychain.delete("session") } }
-    }
+    var baseURL: URL { AppConfig.apiURL }
 
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
@@ -52,7 +45,8 @@ final class APIClient {
     struct Empty: Decodable {}
     private struct ErrorWrapper: Decodable { struct E: Decodable { var code: String; var message: String? }; var error: E }
 
-    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B?) async throws -> T {
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B?, retried: Bool = false) async throws -> T {
+        let token = SupabaseAuth.shared.isSignedIn ? try await SupabaseAuth.shared.accessToken() : nil
         var req = URLRequest(url: baseURL.appendingPathComponent(path))
         req.httpMethod = method
         req.timeoutInterval = 30
@@ -71,6 +65,11 @@ final class APIClient {
             throw APIError.offline
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 && token != nil && !retried {
+            // The token may have been revoked or expired early: refresh once and retry.
+            try await SupabaseAuth.shared.refresh()
+            return try await send(method, path, body: body, retried: true)
+        }
         guard (200..<300).contains(status) else {
             if let w = try? decoder.decode(ErrorWrapper.self, from: data) { throw APIError(code: w.error.code, message: w.error.message) }
             throw APIError(code: status == 401 ? "UNAUTHENTICATED" : "INTERNAL")

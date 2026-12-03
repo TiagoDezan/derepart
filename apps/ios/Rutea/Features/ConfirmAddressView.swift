@@ -53,7 +53,7 @@ struct ConfirmAddressView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
 
-                ForEach(result.warnings + (result.geocode?.messages ?? []), id: \.self) { w in
+                ForEach(result.notes, id: \.self) { w in
                     Label(w, systemImage: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(Theme.warnInk)
                 }
                 if result.aiUnavailable == true {

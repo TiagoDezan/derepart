@@ -253,6 +253,7 @@ struct GeocodeCandidate: Codable, Hashable {
     var lat: Double
     var lng: Double
     var score: Double
+    var issues: [String]? = nil
     var corrections: [AddressCorrection]
 }
 
@@ -305,4 +306,42 @@ struct ClientEvent: Codable, Identifiable, Hashable {
     var occurredAt: String = ISO8601DateFormatter().string(from: Date())
     var reason: FailureReason?
     var note: String?
+}
+
+extension RecognitionResult {
+    /// Spanish notes for the confirmation sheet, built from the structured result (the API's own
+    /// messages are in Portuguese, for the web app). Same rules as the Android app.
+    var notes: [String] {
+        var out = warnings.filter { $0.hasPrefix("Sin conexión") }
+        let q = fields
+        if out.isEmpty && geocode == nil && q.street != nil { out.append("No hemos podido localizar la dirección ahora. Puedes confirmarla en el mapa.") }
+        if confidence < 0.75 && out.isEmpty { out.append("Revisa esta dirección: puede que algún dato no se haya leído bien.") }
+        if let g = geocode {
+            switch g.status {
+            case "not_found": out.append("No hemos encontrado esta dirección. Revisa el número y el código postal.")
+            case "ambiguous": out.append("Hay más de una dirección posible. Revisa que sea la correcta.")
+            default: break
+            }
+            if let c = g.best {
+                for i in c.issues ?? [] {
+                    switch i {
+                    case "number_mismatch": out.append("No hemos encontrado el número \(q.number ?? ""); el punto más cercano es el nº \(c.number ?? ""). Revísalo en el mapa.")
+                    case "number_missing": out.append("No hemos encontrado el número \(q.number ?? ""); el punto marca la calle.")
+                    case "postal_code_mismatch": out.append("El código postal de la etiqueta (\(q.postalCode ?? "")) no coincide con el encontrado (\(c.postalCode ?? "")).")
+                    case "postal_code_invalid": out.append("El código postal parece incorrecto (en España tiene 5 cifras, p. ej. 29620).")
+                    case "province_mismatch": out.append("La dirección encontrada está en otra provincia. Revisa el código postal y la localidad.")
+                    case "city_mismatch": out.append("La localidad «\(q.city ?? "")» no coincide con «\(c.city ?? "")».")
+                    case "street_mismatch": out.append("El nombre de la calle encontrada es bastante distinto del de la etiqueta.")
+                    case "low_precision": out.append("Ubicación aproximada: confirma el punto en el mapa.")
+                    default: break
+                    }
+                }
+                if g.status == "ok" && c.corrections.contains(where: { $0.field != "number" }) {
+                    out.append("Hemos corregido algunos datos de la dirección. Revísala antes de confirmar.")
+                }
+            }
+        }
+        var seen = Set<String>()
+        return out.filter { seen.insert($0).inserted }
+    }
 }

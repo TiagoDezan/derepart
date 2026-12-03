@@ -31,6 +31,7 @@
 		EDBB1A6E51A12F6673561472 /* Rutea.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 4BBE90773BE4AD4273052A84 /* Rutea.storekit */; };
 		F048E843880FD81CF458DCDA /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B800ECC618C43155CC4F26 /* WelcomeView.swift */; };
 		F1924E11A156B7AEBC52A610 /* AjustesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */; };
+		F26EE7CF8C2CD867F859E2CE /* SupabaseAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53308C6300106EBE3D5D7DE2 /* SupabaseAuth.swift */; };
 		F2F5E2BACF0161629F721E68 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B550385EBCC2BDB0A5D133E5 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -42,6 +43,7 @@
 		49CEFBC1F689B5A315774125 /* ScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanView.swift; sourceTree = "<group>"; };
 		4A5A601C2CFB148689956154 /* FullMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullMapView.swift; sourceTree = "<group>"; };
 		4BBE90773BE4AD4273052A84 /* Rutea.storekit */ = {isa = PBXFileReference; path = Rutea.storekit; sourceTree = "<group>"; };
+		53308C6300106EBE3D5D7DE2 /* SupabaseAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAuth.swift; sourceTree = "<group>"; };
 		59FFF7B8EE6409CB789A4598 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		5F96372063E9975D8B8B8140 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoBackend.swift; sourceTree = "<group>"; };
@@ -141,6 +143,7 @@
 				9B6305C0DC5C4E095D321D27 /* LabelParser.swift */,
 				0E31148F793602E88DD975AE /* Models.swift */,
 				E35408BA846A46E24A00F314 /* Store.swift */,
+				53308C6300106EBE3D5D7DE2 /* SupabaseAuth.swift */,
 				59FFF7B8EE6409CB789A4598 /* Theme.swift */,
 			);
 			path = Core;
@@ -239,6 +242,7 @@
 				26235AC1A5918C8D6F85C51A /* ScanView.swift in Sources */,
 				C58A84D644AD6823802D1F3C /* SplashView.swift in Sources */,
 				3488CE5F68D9205EA17BADC6 /* Store.swift in Sources */,
+				F26EE7CF8C2CD867F859E2CE /* SupabaseAuth.swift in Sources */,
 				E6F545433F151B6CA10D0715 /* Theme.swift in Sources */,
 				F048E843880FD81CF458DCDA /* WelcomeView.swift in Sources */,
 			);

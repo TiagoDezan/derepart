@@ -38,7 +38,7 @@ final class AppModel: ObservableObject {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") || UserDefaults.standard.bool(forKey: "demoMode") {
             session = .demo
-        } else if APIClient.shared.token != nil {
+        } else if SupabaseAuth.shared.isSignedIn {
             session = .signedIn
             if let data = try? Data(contentsOf: routeCacheURL) { route = try? JSONDecoder().decode(RouteDto.self, from: data) }
         }
@@ -60,27 +60,20 @@ final class AppModel: ObservableObject {
         Task { await refresh() }
     }
 
-    func signIn(email: String, password: String) async {
-        struct Login: Encodable { var email: String; var password: String }
-        busy = true
-        defer { busy = false }
+    /// Called once Supabase has a session (sign-in, confirmed sign-up or password reset).
+    func didSignIn() async {
         do {
-            let me: MeDto = try await APIClient.shared.post("/api/auth/login", Login(email: email, password: password))
-            guard let token = me.token else { throw APIError(code: "INTERNAL") }
-            APIClient.shared.token = token
-            self.me = me
+            me = try await RemoteBackend().me()
             session = .signedIn
             await refresh()
         } catch {
+            await SupabaseAuth.shared.signOut()
             self.error = error.localizedDescription
         }
     }
 
     func signOut() {
-        if session == .signedIn {
-            Task { let _: APIClient.Empty? = try? await APIClient.shared.post("/api/auth/logout", [String: String]()) }
-        }
-        APIClient.shared.token = nil
+        Task { await SupabaseAuth.shared.signOut() }
         UserDefaults.standard.set(false, forKey: "demoMode")
         try? FileManager.default.removeItem(at: routeCacheURL)
         route = nil
