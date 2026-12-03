@@ -10,6 +10,7 @@ struct RoutePlanView: View {
     var openScanner: () -> Void
     @State private var mode: OptimizationMode = .balanced
     @State private var camera: MapCameraPosition = .automatic
+    @State private var editing: DeliveryDto?
 
     var body: some View {
         if let route = model.route {
@@ -41,6 +42,7 @@ struct RoutePlanView: View {
             .ignoresSafeArea(edges: .top)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) { bottomBar(route) }
+            .sheet(item: $editing) { d in StopDetailsView(delivery: d) }
             .onAppear {
                 mode = route.optimizationMode
                 camera = RouteMap.overview(route)
@@ -108,14 +110,17 @@ struct RoutePlanView: View {
                     StopDot(number: d.sequence ?? idx + 1, status: d.status, priority: d.priority)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(d.line1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text([d.city, d.priority != .normal ? d.priority.label : nil, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
+                        Text([d.city, d.priority != .normal ? d.priority.label : nil, d.packageSize?.short, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 13)).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     if !d.status.isOpen { Text(d.status.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
+                .contentShape(Rectangle())
+                .onTapGesture { editing = d }
                 .contextMenu {
+                    Button { editing = d } label: { Label("Notas y tamaño", systemImage: "square.and.pencil") }
                     Button(role: .destructive) { Task { await model.removeDelivery(d) } } label: { Label("Quitar parada", systemImage: "trash") }
                 }
                 if idx < r.deliveries.count - 1 { Divider().overlay(Theme.line).padding(.leading, 52) }

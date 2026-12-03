@@ -17,6 +17,8 @@ struct ConfirmAddressView: View {
     @State private var city = ""
     @State private var phone = ""
     @State private var priority: Priority = .normal
+    @State private var notes = ""
+    @State private var packageSize: PackageSize?
     @State private var hasDeadline = false
     @State private var deadline = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: Date()) ?? Date()
     @State private var candidate: GeocodeCandidate?
@@ -81,6 +83,8 @@ struct ConfirmAddressView: View {
                 if hasDeadline {
                     DatePicker("Hasta las", selection: $deadline, displayedComponents: .hourAndMinute)
                 }
+                PackageSizePicker(size: $packageSize)
+                StopNotesFields(phone: $phone, notes: $notes)
 
                 HStack(spacing: 10) {
                     Button(editing ? "Buscar" : "Editar") {
@@ -107,7 +111,6 @@ struct ConfirmAddressView: View {
             HStack { field(String(localized: "Calle"), $street); field(String(localized: "Nº"), $number).frame(width: 80) }
             HStack { field(String(localized: "Piso, puerta"), $complement); field(String(localized: "C. P."), $postalCode).frame(width: 100).keyboardType(.numberPad) }
             field(String(localized: "Localidad"), $city)
-            field(String(localized: "Teléfono"), $phone).keyboardType(.phonePad)
         }
     }
 
@@ -128,6 +131,7 @@ struct ConfirmAddressView: View {
         city = f.city ?? ""
         phone = f.phone ?? ""
         if f.notes?.lowercased().contains("urgente") == true { priority = .urgent }
+        notes = f.notes ?? ""
         candidate = result.geocode?.best
         editing = candidate == nil
         if let c = candidate {
@@ -156,7 +160,8 @@ struct ConfirmAddressView: View {
         let d = NewDelivery(recipientName: name.nilIfEmpty, phone: phone.nilIfEmpty, street: c.street ?? street,
                             number: c.number ?? number.nilIfEmpty, complement: complement.nilIfEmpty,
                             postalCode: c.postalCode ?? postalCode.nilIfEmpty, city: c.city ?? city.nilIfEmpty, province: c.province,
-                            country: c.country, formattedAddress: c.formattedAddress, lat: c.lat, lng: c.lng, priority: priority,
+                            country: c.country, formattedAddress: c.formattedAddress, lat: c.lat, lng: c.lng, notes: notes.nilIfEmpty,
+                            priority: priority, packageSize: packageSize,
                             timeWindowEnd: hasDeadline ? f.string(from: deadline) : nil,
                             source: result.usedAi ? "ai" : "ocr", confidence: min(1, max(0, result.confidence)))
         if await model.addDelivery(d, isPro: store.isPro) {

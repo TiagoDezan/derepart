@@ -5,6 +5,7 @@ import type {
   FailureReason,
   NavApp,
   OptimizationMode,
+  PackageSize,
   Priority,
   RouteEventType,
   RouteStatus,
@@ -71,6 +72,7 @@ export interface DeliveryDto {
   lng: number | null;
   notes: string | null;
   priority: Priority;
+  packageSize: PackageSize | null;
   timeWindowStart: string | null;
   timeWindowEnd: string | null;
   status: DeliveryStatus;

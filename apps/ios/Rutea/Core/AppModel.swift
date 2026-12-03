@@ -137,6 +137,13 @@ final class AppModel: ObservableObject {
         return r
     }
 
+    /// Phone, notes and parcel size of a stop.
+    func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async -> Bool {
+        guard let r = route else { return false }
+        do { setRoute(try await backend.updateDetails(r.id, d.id, phone: phone, notes: notes, size: size)); return true }
+        catch { self.error = error.localizedDescription; return false }
+    }
+
     /// Changes where the route starts: an address, or nil for the current location.
     func setStart(_ place: GeocodeCandidate?) async {
         do {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CLIENT_EVENT_TYPES,
   DELIVERY_SOURCES,
+  PACKAGE_SIZES,
   FAILURE_REASONS,
   NAV_APPS,
   OPTIMIZATION_MODES,
@@ -81,6 +82,7 @@ const deliveryBase = addressFieldsSchema.extend({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   priority: z.enum(PRIORITIES).default('normal'),
+  packageSize: z.enum(PACKAGE_SIZES).nullish().transform((v) => v ?? null),
   timeWindowStart: timeOfDaySchema.nullish().transform((v) => v ?? null),
   timeWindowEnd: timeOfDaySchema.nullish().transform((v) => v ?? null),
   source: z.enum(DELIVERY_SOURCES).default('manual'),

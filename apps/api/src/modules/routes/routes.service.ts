@@ -192,6 +192,7 @@ export class RoutesService {
         lat: input.lat,
         lng: input.lng,
         priority: input.priority ?? 'normal',
+        packageSize: input.packageSize ?? null,
         timeWindowStart: input.timeWindowStart ?? null,
         timeWindowEnd: input.timeWindowEnd ?? null,
         source: input.source ?? 'manual',
@@ -213,7 +214,7 @@ export class RoutesService {
     if (input.phone !== undefined) patch.phoneEnc = cipher.encrypt(input.phone);
     if (input.complement !== undefined) patch.complementEnc = cipher.encrypt(input.complement);
     if (input.notes !== undefined) patch.notesEnc = cipher.encrypt(input.notes);
-    for (const k of ['street', 'number', 'postalCode', 'city', 'province', 'country', 'formattedAddress', 'priority', 'timeWindowStart', 'timeWindowEnd', 'source', 'confidence'] as const) {
+    for (const k of ['street', 'number', 'postalCode', 'city', 'province', 'country', 'formattedAddress', 'priority', 'packageSize', 'timeWindowStart', 'timeWindowEnd', 'source', 'confidence'] as const) {
       if (input[k] !== undefined) (patch as Record<string, unknown>)[k] = input[k];
     }
     const moved = (input.lat !== undefined && input.lat !== existing.lat) || (input.lng !== undefined && input.lng !== existing.lng);

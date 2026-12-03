@@ -13,6 +13,7 @@
 		1F3F68F1964BFD6DDA3B44CF /* LabelParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B6305C0DC5C4E095D321D27 /* LabelParser.swift */; };
 		26235AC1A5918C8D6F85C51A /* ScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49CEFBC1F689B5A315774125 /* ScanView.swift */; };
 		3488CE5F68D9205EA17BADC6 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35408BA846A46E24A00F314 /* Store.swift */; };
+		3E7691D93F8920A4445A4060 /* StopDetailsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08BAA8338E10D8BEB1550439 /* StopDetailsView.swift */; };
 		52FC9D7790114D0A502214E3 /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78762080791C704523CE6937 /* Format.swift */; };
 		5CBC0C82BAD1B1C49F71DB93 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9B441E00FA596FC93EC7BC52 /* Localizable.xcstrings */; };
 		6B67F903E8E68E54E84F819B /* VoiceAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67BBD8E0F8767A1377611B2 /* VoiceAddView.swift */; };
@@ -52,6 +53,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		08BAA8338E10D8BEB1550439 /* StopDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopDetailsView.swift; sourceTree = "<group>"; };
 		0E31148F793602E88DD975AE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AjustesView.swift; sourceTree = "<group>"; };
 		260BCDA70800844A75F9494D /* RuteaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuteaApp.swift; sourceTree = "<group>"; };
@@ -166,6 +168,7 @@
 				49CEFBC1F689B5A315774125 /* ScanView.swift */,
 				7A71250A1C35A9525F5EB6C1 /* SplashView.swift */,
 				8177ADE430BA8B693B44C82E /* StartPointCard.swift */,
+				08BAA8338E10D8BEB1550439 /* StopDetailsView.swift */,
 				D67BBD8E0F8767A1377611B2 /* VoiceAddView.swift */,
 				78B800ECC618C43155CC4F26 /* WelcomeView.swift */,
 			);
@@ -314,6 +317,7 @@
 				26235AC1A5918C8D6F85C51A /* ScanView.swift in Sources */,
 				C58A84D644AD6823802D1F3C /* SplashView.swift in Sources */,
 				A2E0ECDBF3BCBC3BCD803F51 /* StartPointCard.swift in Sources */,
+				3E7691D93F8920A4445A4060 /* StopDetailsView.swift in Sources */,
 				3488CE5F68D9205EA17BADC6 /* Store.swift in Sources */,
 				F26EE7CF8C2CD867F859E2CE /* SupabaseAuth.swift in Sources */,
 				E6F545433F151B6CA10D0715 /* Theme.swift in Sources */,

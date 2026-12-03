@@ -60,6 +60,36 @@ enum Priority: String, Codable, CaseIterable {
     }
 }
 
+/// Parcel size, so the driver knows what to look for in the van.
+enum PackageSize: String, Codable, CaseIterable, Identifiable {
+    case letter, small, medium, large, xl
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .letter: String(localized: "Carta")
+        case .small: String(localized: "Pequeño")
+        case .medium: String(localized: "Mediano")
+        case .large: String(localized: "Grande")
+        case .xl: String(localized: "Extra grande")
+        }
+    }
+    var short: String {
+        switch self {
+        case .letter: String(localized: "Carta")
+        case .small: "S"
+        case .medium: "M"
+        case .large: "L"
+        case .xl: "XL"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .letter: "envelope.fill"
+        default: "shippingbox.fill"
+        }
+    }
+}
+
 enum FailureReason: String, Codable, CaseIterable, Identifiable {
     case absent, wrong_address, refused, closed, other
     var id: String { rawValue }
@@ -126,6 +156,7 @@ struct DeliveryDto: Codable, Identifiable, Hashable {
     var lng: Double?
     var notes: String?
     var priority: Priority
+    var packageSize: PackageSize? = nil
     var timeWindowStart: String?
     var timeWindowEnd: String?
     var status: DeliveryStatus
@@ -291,6 +322,7 @@ struct NewDelivery: Codable, Hashable {
     var lng: Double
     var notes: String?
     var priority: Priority = .normal
+    var packageSize: PackageSize?
     var timeWindowStart: String?
     var timeWindowEnd: String?
     var source: String = "manual"

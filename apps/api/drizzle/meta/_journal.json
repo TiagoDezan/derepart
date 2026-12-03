@@ -36,6 +36,13 @@
       "when": 1796303003754,
       "tag": "0004_ai_usage_and_pro",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796318155743,
+      "tag": "0005_package_size",
+      "breakpoints": true
     }
   ]
 }

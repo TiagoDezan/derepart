@@ -7,6 +7,7 @@ struct DeliveryModeView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var fullMap = false
+    @State private var editing: DeliveryDto?
     @State private var failing: DeliveryDto?
     @State private var camera: MapCameraPosition = .automatic
     @State private var confirmFinish = false
@@ -28,6 +29,7 @@ struct DeliveryModeView: View {
         .background(Theme.background)
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $fullMap) { FullMapView() }
+        .sheet(item: $editing) { d in StopDetailsView(delivery: d) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
                 Button(reason.label) { if let f = failing { model.mark(f, .delivery_failed, reason: reason) } }
@@ -100,7 +102,16 @@ struct DeliveryModeView: View {
                             if let name = d.recipientName { Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink) }
                             Text(d.line1).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.ink)
                             Text(d.line2).font(.system(size: 16)).foregroundStyle(Theme.muted)
-                            if let notes = d.notes { Text(notes).font(.system(size: 14)).foregroundStyle(Theme.muted).padding(.top, 4) }
+                            if let size = d.packageSize {
+                                Label(size.label, systemImage: size.icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.softInk)
+                                    .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.soft, in: Capsule()).padding(.top, 4)
+                            }
+                            if let notes = d.notes { Label(notes, systemImage: "note.text").font(.system(size: 15)).foregroundStyle(Theme.ink).padding(.top, 4) }
+                            Button { editing = d } label: {
+                                Label(d.notes == nil && d.phone == nil && d.packageSize == nil ? String(localized: "Añadir notas") : String(localized: "Editar notas"), systemImage: "square.and.pencil")
+                                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary)
+                            }
+                            .padding(.top, 4)
                         }
                         Button { model.navigate(to: d) } label: {
                             Label(d.legDistanceM.map { String(localized: "Navegar · \(Fmt.distance($0))") } ?? String(localized: "Navegar"), systemImage: "location.north.fill")

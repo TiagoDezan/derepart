@@ -52,6 +52,13 @@ actor DemoBackend: Backend {
 
     func deleteRoute(_ id: String) async throws { store[id] = nil }
 
+    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
+        guard var r = store[routeId], let i = r.deliveries.firstIndex(where: { $0.id == deliveryId }) else { throw APIError(code: "NOT_FOUND") }
+        r.deliveries[i].phone = phone; r.deliveries[i].notes = notes; r.deliveries[i].packageSize = size
+        store[routeId] = r
+        return r
+    }
+
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
         guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
         r.start = .init(label: label, lat: start.lat, lng: start.lng)
@@ -232,7 +239,7 @@ actor DemoBackend: Backend {
         DeliveryDto(id: UUID().uuidString.lowercased(), routeId: routeId, recipientName: d.recipientName, phone: d.phone, street: d.street,
                     number: d.number, complement: d.complement, postalCode: d.postalCode, city: d.city, province: d.province,
                     country: d.country, formattedAddress: d.formattedAddress, lat: d.lat, lng: d.lng, notes: d.notes,
-                    priority: d.priority, timeWindowStart: d.timeWindowStart, timeWindowEnd: d.timeWindowEnd, status: .pending,
+                    priority: d.priority, packageSize: d.packageSize, timeWindowStart: d.timeWindowStart, timeWindowEnd: d.timeWindowEnd, status: .pending,
                     failureReason: nil, sequence: nil, legDistanceM: nil, legDurationS: nil, etaAt: nil, windowViolated: false, deliveredAt: nil)
     }
 

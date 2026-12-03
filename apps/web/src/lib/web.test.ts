@@ -20,6 +20,7 @@ const delivery = (id: string, sequence: number, status: DeliveryDto['status'] = 
   lng: -4.5,
   notes: null,
   priority: 'normal',
+  packageSize: null,
   timeWindowStart: null,
   timeWindowEnd: null,
   status,
