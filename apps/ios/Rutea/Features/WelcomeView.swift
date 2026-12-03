@@ -1,7 +1,10 @@
+import AuthenticationServices
 import SwiftUI
 
 struct WelcomeView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var appleNonce = ""
 
     enum Step: Equatable { case intro, login, signup, verify, forgot, reset }
     @State private var step: Step = .intro
@@ -32,6 +35,7 @@ struct WelcomeView: View {
                         feature("wifi.slash", "Funciona sin conexión", "Las entregas se envían cuando vuelve la red.")
                     }
                     VStack(spacing: 12) {
+                        appleButton
                         Button("Crear cuenta gratis") { go(.signup) }.buttonStyle(PrimaryButtonStyle())
                         Button("Ya tengo cuenta") { go(.login) }.buttonStyle(SecondaryButtonStyle(height: 52))
                         Button("Probar sin cuenta") { model.startDemo() }
@@ -111,6 +115,38 @@ struct WelcomeView: View {
         case .signup: "Gratis hasta 10 paradas por ruta."
         default: nil
         }
+    }
+
+    private var appleButton: some View {
+        SignInWithAppleButton(.continue) { request in
+            let nonce = SupabaseAuth.makeNonce()
+            appleNonce = nonce.raw
+            request.requestedScopes = [.fullName, .email]
+            request.nonce = nonce.hashed
+        } onCompletion: { result in
+            switch result {
+            case .success(let auth):
+                guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+                      let data = credential.identityToken, let token = String(data: data, encoding: .utf8) else {
+                    model.error = "No se ha podido entrar con Apple. Inténtalo de nuevo."
+                    return
+                }
+                let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) }?.trimmed
+                let nonce = appleNonce
+                run {
+                    try await SupabaseAuth.shared.signInWithApple(idToken: token, nonce: nonce, fullName: name)
+                    await model.didSignIn()
+                }
+            case .failure(let error):
+                if (error as? ASAuthorizationError)?.code != .canceled {
+                    model.error = "No se ha podido entrar con Apple. Inténtalo de nuevo."
+                }
+            }
+        }
+        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        .frame(height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .disabled(working)
     }
 
     private var emailField: some View {

@@ -25,6 +25,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Rutea/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Rutea/Resources/Rutea.entitlements
         ENABLE_PREVIEWS: YES
 schemes:
   Rutea:

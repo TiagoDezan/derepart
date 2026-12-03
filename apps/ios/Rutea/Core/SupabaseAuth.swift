@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Public settings of the Rutea backend (no secrets: the publishable key is meant to ship in apps).
@@ -52,6 +53,26 @@ actor SupabaseAuth {
         let data = try await post("signup", Body(email: email, password: password, data: ["name": name]))
         if let s = try? decodeSession(data) { stored = s; return true }
         return false
+    }
+
+    /// Sign in with Apple: the identity token is exchanged for a Supabase session. Apple only
+    /// sends the name on the first sign-in, so it is saved in the account right away.
+    func signInWithApple(idToken: String, nonce: String, fullName: String?) async throws {
+        try await store(post("token?grant_type=id_token", ["provider": "apple", "id_token": idToken, "nonce": nonce]))
+        guard let fullName, !fullName.isEmpty else { return }
+        struct Body: Encodable { var data: [String: String] }
+        if (try? await request("PUT", "user", Body(data: ["name": fullName]), bearer: try await accessToken())) != nil {
+            _ = try? await refresh() // new access token carries the name for the API profile
+        }
+    }
+
+    /// Random nonce for Sign in with Apple: Apple gets its SHA-256, Supabase the raw value.
+    nonisolated static func makeNonce() -> (raw: String, hashed: String) {
+        let chars = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var rng = SystemRandomNumberGenerator()
+        let raw = String((0..<32).map { _ in chars.randomElement(using: &rng)! })
+        let hashed = SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+        return (raw, hashed)
     }
 
     func verify(email: String, code: String, type: OtpType) async throws {
