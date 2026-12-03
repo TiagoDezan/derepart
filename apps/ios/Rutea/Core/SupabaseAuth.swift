@@ -173,15 +173,15 @@ actor SupabaseAuth {
         let msg: String
         switch code {
         case "invalid_credentials", "invalid_grant": msg = "Correo o contraseña incorrectos."
-        case "email_not_confirmed": return APIError(code: "EMAIL_NOT_CONFIRMED", message: "Confirma tu correo con el código que te hemos enviado.")
-        case "user_already_exists", "email_exists": msg = "Ya hay una cuenta con ese correo. Entra o recupera la contraseña."
-        case "weak_password": msg = "La contraseña es demasiado débil. Usa al menos 8 caracteres."
-        case "otp_expired": msg = "El código no es correcto o ha caducado. Pide uno nuevo."
-        case "validation_failed", "email_address_invalid": msg = "Revisa el correo electrónico."
-        case "over_email_send_rate_limit", "over_request_rate_limit": msg = "Demasiados intentos. Espera un momento."
-        case "same_password": msg = "La nueva contraseña debe ser distinta de la anterior."
-        case "signup_disabled": msg = "Ahora mismo no se pueden crear cuentas."
-        default: msg = "Algo ha fallado. Inténtalo de nuevo."
+        case "email_not_confirmed": return APIError(code: "EMAIL_NOT_CONFIRMED", message: String(localized: "Confirma tu correo con el código que te hemos enviado."))
+        case "user_already_exists", "email_exists": msg = String(localized: "Ya hay una cuenta con ese correo. Entra o recupera la contraseña.")
+        case "weak_password": msg = String(localized: "La contraseña es demasiado débil. Usa al menos 8 caracteres.")
+        case "otp_expired": msg = String(localized: "El código no es correcto o ha caducado. Pide uno nuevo.")
+        case "validation_failed", "email_address_invalid": msg = String(localized: "Revisa el correo electrónico.")
+        case "over_email_send_rate_limit", "over_request_rate_limit": msg = String(localized: "Demasiados intentos. Espera un momento.")
+        case "same_password": msg = String(localized: "La nueva contraseña debe ser distinta de la anterior.")
+        case "signup_disabled": msg = String(localized: "Ahora mismo no se pueden crear cuentas.")
+        default: msg = String(localized: "Algo ha fallado. Inténtalo de nuevo.")
         }
         return APIError(code: code.uppercased(), message: msg)
     }

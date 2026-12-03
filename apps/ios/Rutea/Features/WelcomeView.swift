@@ -22,7 +22,7 @@ struct WelcomeView: View {
                 AppMark(size: 88)
                 if step == .intro {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Fotografía las etiquetas.\nRutea calcula el mejor orden.")
+                        Text(String(localized: "Fotografía las etiquetas.\nRutea calcula el mejor orden."))
                             .font(.system(size: 32, weight: .heavy))
                             .foregroundStyle(Theme.ink)
                         Text("Para repartidores: lee las direcciones con la cámara, ordena las paradas y te lleva con Google Maps, Waze o Apple Maps.")
@@ -30,9 +30,9 @@ struct WelcomeView: View {
                             .foregroundStyle(Theme.muted)
                     }
                     VStack(spacing: 12) {
-                        feature("viewfinder", "Escanea etiquetas seguidas", "La lectura se hace en el iPhone.")
-                        feature("point.topleft.down.to.point.bottomright.curvepath", "La mejor ruta de verdad", "Prioridades, horarios y tres perfiles.")
-                        feature("wifi.slash", "Funciona sin conexión", "Las entregas se envían cuando vuelve la red.")
+                        feature("viewfinder", String(localized: "Escanea etiquetas seguidas"), String(localized: "La lectura se hace en el iPhone."))
+                        feature("point.topleft.down.to.point.bottomright.curvepath", String(localized: "La mejor ruta de verdad"), String(localized: "Prioridades, horarios y tres perfiles."))
+                        feature("wifi.slash", String(localized: "Funciona sin conexión"), String(localized: "Las entregas se envían cuando vuelve la red."))
                     }
                     VStack(spacing: 12) {
                         appleButton
@@ -61,31 +61,31 @@ struct WelcomeView: View {
             switch step {
             case .login:
                 emailField
-                passwordField("Contraseña", new: false)
-                action("Entrar", enabled: valid(email) && !password.isEmpty) { try await SupabaseAuth.shared.signIn(email: mail, password: password); await model.didSignIn() }
-                link("He olvidado la contraseña") { go(.forgot) }
-                link("Crear cuenta") { go(.signup) }
+                passwordField(String(localized: "Contraseña"), new: false)
+                action(String(localized: "Entrar"), enabled: valid(email) && !password.isEmpty) { try await SupabaseAuth.shared.signIn(email: mail, password: password); await model.didSignIn() }
+                link(String(localized: "He olvidado la contraseña")) { go(.forgot) }
+                link(String(localized: "Crear cuenta")) { go(.signup) }
             case .signup:
-                field("Nombre", $name).textContentType(.name)
+                field(String(localized: "Nombre"), $name).textContentType(.name)
                 emailField
-                passwordField("Contraseña (mín. 8 caracteres)", new: true)
-                action("Crear cuenta", enabled: !name.trimmed.isEmpty && valid(email) && password.count >= 8) {
+                passwordField(String(localized: "Contraseña (mín. 8 caracteres)"), new: true)
+                action(String(localized: "Crear cuenta"), enabled: !name.trimmed.isEmpty && valid(email) && password.count >= 8) {
                     if try await SupabaseAuth.shared.signUp(name: name.trimmed, email: email, password: password) { await model.didSignIn() } else { step = .verify }
                 }
-                Text("Al crear la cuenta aceptas la [política de privacidad](https://studio.noobperdido.com/rutea/privacidad).")
+                Text("Al crear la cuenta aceptas la [política de privacidad](https://studio.noobperdido.com/policies/rutea).")
                     .font(.system(size: 12)).foregroundStyle(Theme.muted).tint(Theme.primary)
-                link("Ya tengo cuenta") { go(.login) }
+                link(String(localized: "Ya tengo cuenta")) { go(.login) }
             case .verify:
                 codeField
-                action("Confirmar", enabled: code.count >= 6) { try await SupabaseAuth.shared.verify(email: mail, code: code, type: .signup); await model.didSignIn() }
-                link("Reenviar el código") { try await SupabaseAuth.shared.resendSignupCode(email: mail); info = "Te hemos enviado un código nuevo." }
+                action(String(localized: "Confirmar"), enabled: code.count >= 6) { try await SupabaseAuth.shared.verify(email: mail, code: code, type: .signup); await model.didSignIn() }
+                link(String(localized: "Reenviar el código")) { try await SupabaseAuth.shared.resendSignupCode(email: mail); info = String(localized: "Te hemos enviado un código nuevo.") }
             case .forgot:
                 emailField
-                action("Enviar código", enabled: valid(email)) { try await SupabaseAuth.shared.sendRecoveryCode(email: mail); code = ""; password = ""; step = .reset }
+                action(String(localized: "Enviar código"), enabled: valid(email)) { try await SupabaseAuth.shared.sendRecoveryCode(email: mail); code = ""; password = ""; step = .reset }
             case .reset:
                 codeField
-                passwordField("Nueva contraseña (mín. 8 caracteres)", new: true)
-                action("Cambiar contraseña", enabled: code.count >= 6 && password.count >= 8) {
+                passwordField(String(localized: "Nueva contraseña (mín. 8 caracteres)"), new: true)
+                action(String(localized: "Cambiar contraseña"), enabled: code.count >= 6 && password.count >= 8) {
                     try await SupabaseAuth.shared.verify(email: mail, code: code, type: .recovery)
                     try await SupabaseAuth.shared.updatePassword(password)
                     await model.didSignIn()
@@ -93,26 +93,26 @@ struct WelcomeView: View {
             case .intro: EmptyView()
             }
             if let info { Text(info).font(.system(size: 14)).foregroundStyle(Theme.softInk) }
-            link("Volver") { go(.intro) }
+            link(String(localized: "Volver")) { go(.intro) }
         }
     }
 
     private var title: String {
         switch step {
-        case .login: "Entrar"
-        case .signup: "Crea tu cuenta"
-        case .verify: "Revisa tu correo"
-        case .forgot: "Recuperar contraseña"
-        case .reset: "Nueva contraseña"
+        case .login: String(localized: "Entrar")
+        case .signup: String(localized: "Crea tu cuenta")
+        case .verify: String(localized: "Revisa tu correo")
+        case .forgot: String(localized: "Recuperar contraseña")
+        case .reset: String(localized: "Nueva contraseña")
         case .intro: ""
         }
     }
 
     private var subtitle: String? {
         switch step {
-        case .verify, .reset: "Escribe el código que te hemos enviado a \(email)."
-        case .forgot: "Te enviaremos un código a tu correo."
-        case .signup: "Gratis hasta 10 paradas por ruta."
+        case .verify, .reset: String(localized: "Escribe el código que te hemos enviado a \(email).")
+        case .forgot: String(localized: "Te enviaremos un código a tu correo.")
+        case .signup: String(localized: "Gratis hasta 10 paradas por ruta.")
         default: nil
         }
     }
@@ -128,7 +128,7 @@ struct WelcomeView: View {
             case .success(let auth):
                 guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
                       let data = credential.identityToken, let token = String(data: data, encoding: .utf8) else {
-                    model.error = "No se ha podido entrar con Apple. Inténtalo de nuevo."
+                    model.error = String(localized: "No se ha podido entrar con Apple. Inténtalo de nuevo.")
                     return
                 }
                 let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) }?.trimmed
@@ -139,7 +139,7 @@ struct WelcomeView: View {
                 }
             case .failure(let error):
                 if (error as? ASAuthorizationError)?.code != .canceled {
-                    model.error = "No se ha podido entrar con Apple. Inténtalo de nuevo."
+                    model.error = String(localized: "No se ha podido entrar con Apple. Inténtalo de nuevo.")
                 }
             }
         }
@@ -150,11 +150,11 @@ struct WelcomeView: View {
     }
 
     private var emailField: some View {
-        field("Correo electrónico", $email).textContentType(.username).keyboardType(.emailAddress)
+        field(String(localized: "Correo electrónico"), $email).textContentType(.username).keyboardType(.emailAddress)
     }
 
     private var codeField: some View {
-        field("Código", $code).textContentType(.oneTimeCode).keyboardType(.numberPad).font(.system(size: 22, weight: .bold).monospacedDigit())
+        field(String(localized: "Código"), $code).textContentType(.oneTimeCode).keyboardType(.numberPad).font(.system(size: 22, weight: .bold).monospacedDigit())
     }
 
     private func passwordField(_ label: String, new: Bool) -> some View {
@@ -165,7 +165,7 @@ struct WelcomeView: View {
 
     private func field(_ label: String, _ text: Binding<String>) -> some View {
         TextField(label, text: text)
-            .textInputAutocapitalization(label == "Nombre" ? .words : .never).autocorrectionDisabled()
+            .textInputAutocapitalization(label == String(localized: "Nombre") ? .words : .never).autocorrectionDisabled()
             .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
     }
 

@@ -10,3 +10,6 @@ coverage/
 *.tsbuildinfo
 dev-dist/
 .DS_Store
+
+# App Store assets (local)
+apps/ios/to_app_store/

@@ -111,7 +111,7 @@ fun AjustesScreen(model: AppModel) {
             )
             Divider()
             Item("Política de privacidad", color = R.primary) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.noobperdido.com/rutea/privacidad"))) }
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.noobperdido.com/policies/rutea"))) }
             }
         }
 

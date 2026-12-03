@@ -285,7 +285,7 @@ fun WelcomeScreen(model: AppModel) {
                         Text(
                             "Al crear la cuenta aceptas la política de privacidad.", style = ts(12, color = R.muted),
                             modifier = Modifier.clickable {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.noobperdido.com/rutea/privacidad"))) }
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.noobperdido.com/policies/rutea"))) }
                             },
                         )
                         AuthLink("Ya tengo cuenta") { go(AuthStep.LOGIN) }

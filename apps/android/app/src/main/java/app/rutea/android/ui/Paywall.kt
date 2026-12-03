@@ -126,7 +126,7 @@ fun PaywallSheet(model: AppModel, reason: PaywallReason, onDismiss: () -> Unit) 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)) {
                 Link("Restaurar compras") { scope.launch { store.restore() } }
                 Link("Términos") { open(context, "https://play.google.com/about/play-terms/") }
-                Link("Privacidad") { open(context, "https://studio.noobperdido.com/rutea/privacidad") }
+                Link("Privacidad") { open(context, "https://studio.noobperdido.com/policies/rutea") }
             }
         }
     }

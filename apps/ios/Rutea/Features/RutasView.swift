@@ -28,7 +28,7 @@ struct RutasView: View {
                             Pill(text: r.status.label, background: r.status == .completed ? Theme.soft : Theme.surface2,
                                  foreground: r.status == .completed ? Theme.softInk : Theme.ink)
                         }
-                        Text("\(Fmt.day(r.createdAt)) · \(r.deliveriesDone)/\(r.deliveriesTotal) entregas · \(Fmt.distance(r.plannedDistanceM))")
+                        Text(String(localized: "\(Fmt.day(r.createdAt)) · \(r.deliveriesDone)/\(r.deliveriesTotal) entregas · \(Fmt.distance(r.plannedDistanceM))"))
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                     }
                     .padding(.vertical, 4)
@@ -81,9 +81,9 @@ struct ResumenView: View {
                         Card {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("Ahorro por optimizar").font(.system(size: 17, weight: .heavy)).foregroundStyle(Theme.ink)
-                                saving("Distancia", "≈ \(Fmt.distance(s.savedDistanceKm * 1000))")
-                                saving("Tiempo", "≈ \(Fmt.duration(s.savedDurationS))")
-                                if let fuel = s.savedFuelL { saving("Combustible", "≈ \(fuel.formatted(.number.precision(.fractionLength(1)).locale(Fmt.es))) l") }
+                                saving(String(localized: "Distancia"), "≈ \(Fmt.distance(s.savedDistanceKm * 1000))")
+                                saving(String(localized: "Tiempo"), "≈ \(Fmt.duration(s.savedDurationS))")
+                                if let fuel = s.savedFuelL { saving(String(localized: "Combustible"), "≈ \(fuel.formatted(.number.precision(.fractionLength(1)).locale(Fmt.es))) l") }
                                 Text("Comparado con el orden en que añadiste las paradas, con el mismo motor de rutas.")
                                     .font(.system(size: 12)).foregroundStyle(Theme.muted)
                             }
@@ -111,7 +111,7 @@ struct ResumenView: View {
         }
     }
 
-    private func tile(_ value: String, _ label: String) -> some View {
+    private func tile(_ value: String, _ label: LocalizedStringKey) -> some View {
         Card {
             VStack(alignment: .leading, spacing: 2) {
                 Text(value).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)

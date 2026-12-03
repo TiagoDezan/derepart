@@ -103,11 +103,11 @@ struct ConfirmAddressView: View {
 
     private var form: some View {
         VStack(spacing: 10) {
-            field("Destinatario", $name)
-            HStack { field("Calle", $street); field("Nº", $number).frame(width: 80) }
-            HStack { field("Piso, puerta", $complement); field("C. P.", $postalCode).frame(width: 100).keyboardType(.numberPad) }
-            field("Localidad", $city)
-            field("Teléfono", $phone).keyboardType(.phonePad)
+            field(String(localized: "Destinatario"), $name)
+            HStack { field(String(localized: "Calle"), $street); field(String(localized: "Nº"), $number).frame(width: 80) }
+            HStack { field(String(localized: "Piso, puerta"), $complement); field(String(localized: "C. P."), $postalCode).frame(width: 100).keyboardType(.numberPad) }
+            field(String(localized: "Localidad"), $city)
+            field(String(localized: "Teléfono"), $phone).keyboardType(.phonePad)
         }
     }
 

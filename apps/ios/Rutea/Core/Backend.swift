@@ -10,6 +10,7 @@ protocol Backend {
     func route(_ id: String) async throws -> RouteDto
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto
     func deleteRoute(_ id: String) async throws
+    func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
     func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto
@@ -51,6 +52,10 @@ struct RemoteBackend: Backend {
         try await api.post("/api/routes", CreateRoute(name: name, start: .init(lat: start.lat, lng: start.lng, label: label)))
     }
     func deleteRoute(_ id: String) async throws { try await api.delete("/api/routes/\(id)") }
+    private struct UpdateStart: Encodable { var start: CreateRoute.Start }
+    func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
+        try await api.patch("/api/routes/\(routeId)", UpdateStart(start: .init(lat: start.lat, lng: start.lng, label: label)))
+    }
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/deliveries", d) }
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto {
         try await api.deleteReturning("/api/routes/\(routeId)/deliveries/\(deliveryId)")

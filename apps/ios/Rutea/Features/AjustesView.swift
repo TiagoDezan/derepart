@@ -18,7 +18,7 @@ struct AjustesView: View {
                         Button { model.paywall = .settings } label: {
                             Label("Pásate a Rutea Pro", systemImage: "sparkles")
                         }
-                        Text("Plan gratuito: hasta \(PlanLimits.freeStops) paradas por ruta y perfil Equilibrado.")
+                        Text(String(localized: "Plan gratuito: hasta \(PlanLimits.freeStops) paradas por ruta y perfil Equilibrado."))
                             .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Button("Restaurar compras") { Task { await store.restore() } }

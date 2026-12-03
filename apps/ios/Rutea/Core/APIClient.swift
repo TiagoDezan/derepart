@@ -4,24 +4,25 @@ import Security
 struct APIError: LocalizedError, Equatable {
     var code: String
     var message: String?
-    var errorDescription: String? { APIError.messages[code] ?? message ?? "Algo ha fallado. Inténtalo de nuevo." }
+    var errorDescription: String? { APIError.messages[code] ?? message ?? String(localized: "Algo ha fallado. Inténtalo de nuevo.") }
 
     static let offline = APIError(code: "OFFLINE")
     static let messages: [String: String] = [
-        "VALIDATION": "Hay campos que no son correctos. Revísalos e inténtalo de nuevo.",
-        "UNAUTHENTICATED": "Tu sesión ha caducado. Vuelve a entrar.",
-        "INVALID_CREDENTIALS": "Correo o contraseña incorrectos.",
-        "EMAIL_TAKEN": "No se ha podido crear la cuenta con ese correo.",
-        "RATE_LIMITED": "Demasiados intentos. Espera un momento.",
-        "ADDRESS_NOT_FOUND": "No hemos encontrado esa dirección. Revisa la calle, el número y el código postal.",
-        "ADDRESS_AMBIGUOUS": "Hay varias direcciones posibles. Elige la correcta.",
-        "PROVIDER_UNAVAILABLE": "El servicio de mapas no responde. Inténtalo en unos minutos.",
-        "ROUTE_TOO_LARGE": "La ruta tiene demasiadas paradas.",
-        "NO_DELIVERIES": "Añade al menos una entrega.",
-        "ROUTE_NOT_EDITABLE": "Esta ruta ya no se puede editar.",
-        "OCR_FAILED": "No hemos podido leer la etiqueta. Prueba con más luz o escribe la dirección.",
-        "OFFLINE": "Sin conexión. Lo guardamos y lo enviamos cuando vuelva la red.",
-        "PLAN_LIMIT": "Has llegado al límite del plan gratuito.",
+        "VALIDATION": String(localized: "Hay campos que no son correctos. Revísalos e inténtalo de nuevo."),
+        "UNAUTHENTICATED": String(localized: "Tu sesión ha caducado. Vuelve a entrar."),
+        "INVALID_CREDENTIALS": String(localized: "Correo o contraseña incorrectos."),
+        "EMAIL_TAKEN": String(localized: "No se ha podido crear la cuenta con ese correo."),
+        "RATE_LIMITED": String(localized: "Demasiados intentos. Espera un momento."),
+        "ADDRESS_NOT_FOUND": String(localized: "No hemos encontrado esa dirección. Revisa la calle, el número y el código postal."),
+        "ADDRESS_AMBIGUOUS": String(localized: "Hay varias direcciones posibles. Elige la correcta."),
+        "PROVIDER_UNAVAILABLE": String(localized: "El servicio de mapas no responde. Inténtalo en unos minutos."),
+        "ROUTE_TOO_LARGE": String(localized: "La ruta tiene demasiadas paradas."),
+        "NO_DELIVERIES": String(localized: "Añade al menos una entrega."),
+        "ROUTE_NOT_EDITABLE": String(localized: "Esta ruta ya no se puede editar."),
+        "OCR_FAILED": String(localized: "No hemos podido leer la etiqueta. Prueba con más luz o escribe la dirección."),
+        "OFFLINE": String(localized: "Sin conexión. Lo guardamos y lo enviamos cuando vuelva la red."),
+        "PLAN_LIMIT": String(localized: "Has llegado al límite del plan gratuito."),
+        "LOCATION_UNAVAILABLE": String(localized: "No sabemos dónde estás. Activa la ubicación o elige una dirección de salida."),
     ]
 }
 

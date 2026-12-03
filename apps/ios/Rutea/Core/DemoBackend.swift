@@ -12,12 +12,15 @@ actor DemoBackend: Backend {
     private let iso = ISO8601DateFormatter()
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-emptyDemo") { return }  // screenshots of an empty day
+        #endif
         let route = Self.sampleRoute(start: LatLng(lat: 36.62226, lng: -4.49986))
         store[route.id] = route
     }
 
     func me() async throws -> MeDto {
-        MeDto(user: UserDto(id: "demo", name: "Repartidor", email: "demo@rutea.app", orgId: "demo"), settings: settings, token: nil)
+        MeDto(user: UserDto(id: "demo", name: String(localized: "Repartidor"), email: String(localized: "demo@rutea.app"), orgId: "demo"), settings: settings, token: nil)
     }
 
     func activeRoute() async throws -> RouteDto? {
@@ -40,7 +43,7 @@ actor DemoBackend: Backend {
     }
 
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto {
-        let r = RouteDto(id: UUID().uuidString.lowercased(), name: name ?? "Ruta de hoy", status: .draft, optimizationMode: settings.defaultMode,
+        let r = RouteDto(id: UUID().uuidString.lowercased(), name: name ?? String(localized: "Ruta de hoy"), status: .draft, optimizationMode: settings.defaultMode,
                          returnToStart: false, start: .init(label: label, lat: start.lat, lng: start.lng),
                          deliveriesTotal: 0, deliveriesDone: 0, deliveriesFailed: 0, createdAt: iso.string(from: Date()), deliveries: [])
         store[r.id] = r
@@ -48,6 +51,14 @@ actor DemoBackend: Backend {
     }
 
     func deleteRoute(_ id: String) async throws { store[id] = nil }
+
+    func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        r.start = .init(label: label, lat: start.lat, lng: start.lng)
+        r.plan?.stale = true
+        store[routeId] = r
+        return r
+    }
 
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto {
         guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }

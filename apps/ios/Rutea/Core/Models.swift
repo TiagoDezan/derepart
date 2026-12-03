@@ -8,16 +8,16 @@ enum OptimizationMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .fastest: "Rápida"
-        case .economic: "Económica"
-        case .balanced: "Equilibrada"
+        case .fastest: String(localized: "Rápida")
+        case .economic: String(localized: "Económica")
+        case .balanced: String(localized: "Equilibrada")
         }
     }
     var detail: String {
         switch self {
-        case .fastest: "Menos tiempo total"
-        case .economic: "Menos km y combustible"
-        case .balanced: "Evita rutas complicadas que ahorran solo un minuto"
+        case .fastest: String(localized: "Menos tiempo total")
+        case .economic: String(localized: "Menos km y combustible")
+        case .balanced: String(localized: "Evita rutas complicadas que ahorran solo un minuto")
         }
     }
 }
@@ -26,11 +26,11 @@ enum RouteStatus: String, Codable {
     case draft, planned, in_progress, completed, cancelled
     var label: String {
         switch self {
-        case .draft: "Borrador"
-        case .planned: "Planificada"
-        case .in_progress: "En curso"
-        case .completed: "Terminada"
-        case .cancelled: "Cancelada"
+        case .draft: String(localized: "Borrador")
+        case .planned: String(localized: "Planificada")
+        case .in_progress: String(localized: "En curso")
+        case .completed: String(localized: "Terminada")
+        case .cancelled: String(localized: "Cancelada")
         }
     }
 }
@@ -40,11 +40,11 @@ enum DeliveryStatus: String, Codable {
     var isOpen: Bool { self == .pending || self == .en_route }
     var label: String {
         switch self {
-        case .pending: "Pendiente"
-        case .en_route: "En camino"
+        case .pending: String(localized: "Pendiente")
+        case .en_route: String(localized: "En camino")
         case .delivered: "Entregado"
         case .failed: "No entregado"
-        case .skipped: "Saltado"
+        case .skipped: String(localized: "Saltado")
         }
     }
 }
@@ -53,9 +53,9 @@ enum Priority: String, Codable, CaseIterable {
     case normal, high, urgent
     var label: String {
         switch self {
-        case .normal: "Normal"
-        case .high: "Alta"
-        case .urgent: "Urgente"
+        case .normal: String(localized: "Normal")
+        case .high: String(localized: "Alta")
+        case .urgent: String(localized: "Urgente")
         }
     }
 }
@@ -65,11 +65,11 @@ enum FailureReason: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .absent: "Cliente ausente"
-        case .wrong_address: "Dirección incorrecta"
-        case .refused: "Rechazado"
-        case .closed: "Establecimiento cerrado"
-        case .other: "Otro motivo"
+        case .absent: String(localized: "Cliente ausente")
+        case .wrong_address: String(localized: "Dirección incorrecta")
+        case .refused: String(localized: "Rechazado")
+        case .closed: String(localized: "Establecimiento cerrado")
+        case .other: String(localized: "Otro motivo")
         }
     }
 }
@@ -312,32 +312,32 @@ extension RecognitionResult {
     /// Spanish notes for the confirmation sheet, built from the structured result (the API's own
     /// messages are in Portuguese, for the web app). Same rules as the Android app.
     var notes: [String] {
-        var out = warnings.filter { $0.hasPrefix("Sin conexión") }
+        var out = warnings.filter { $0.hasPrefix(String(localized: "Sin conexión")) }
         let q = fields
-        if out.isEmpty && geocode == nil && q.street != nil { out.append("No hemos podido localizar la dirección ahora. Puedes confirmarla en el mapa.") }
-        if confidence < 0.75 && out.isEmpty { out.append("Revisa esta dirección: puede que algún dato no se haya leído bien.") }
+        if out.isEmpty && geocode == nil && q.street != nil { out.append(String(localized: "No hemos podido localizar la dirección ahora. Puedes confirmarla en el mapa.")) }
+        if confidence < 0.75 && out.isEmpty { out.append(String(localized: "Revisa esta dirección: puede que algún dato no se haya leído bien.")) }
         if let g = geocode {
             switch g.status {
-            case "not_found": out.append("No hemos encontrado esta dirección. Revisa el número y el código postal.")
-            case "ambiguous": out.append("Hay más de una dirección posible. Revisa que sea la correcta.")
+            case "not_found": out.append(String(localized: "No hemos encontrado esta dirección. Revisa el número y el código postal."))
+            case "ambiguous": out.append(String(localized: "Hay más de una dirección posible. Revisa que sea la correcta."))
             default: break
             }
             if let c = g.best {
                 for i in c.issues ?? [] {
                     switch i {
-                    case "number_mismatch": out.append("No hemos encontrado el número \(q.number ?? ""); el punto más cercano es el nº \(c.number ?? ""). Revísalo en el mapa.")
-                    case "number_missing": out.append("No hemos encontrado el número \(q.number ?? ""); el punto marca la calle.")
-                    case "postal_code_mismatch": out.append("El código postal de la etiqueta (\(q.postalCode ?? "")) no coincide con el encontrado (\(c.postalCode ?? "")).")
-                    case "postal_code_invalid": out.append("El código postal parece incorrecto (en España tiene 5 cifras, p. ej. 29620).")
-                    case "province_mismatch": out.append("La dirección encontrada está en otra provincia. Revisa el código postal y la localidad.")
-                    case "city_mismatch": out.append("La localidad «\(q.city ?? "")» no coincide con «\(c.city ?? "")».")
-                    case "street_mismatch": out.append("El nombre de la calle encontrada es bastante distinto del de la etiqueta.")
-                    case "low_precision": out.append("Ubicación aproximada: confirma el punto en el mapa.")
+                    case "number_mismatch": out.append(String(localized: "No hemos encontrado el número \(q.number ?? ""); el punto más cercano es el nº \(c.number ?? ""). Revísalo en el mapa."))
+                    case "number_missing": out.append(String(localized: "No hemos encontrado el número \(q.number ?? ""); el punto marca la calle."))
+                    case "postal_code_mismatch": out.append(String(localized: "El código postal de la etiqueta (\(q.postalCode ?? "")) no coincide con el encontrado (\(c.postalCode ?? ""))."))
+                    case "postal_code_invalid": out.append(String(localized: "El código postal parece incorrecto (en España tiene 5 cifras, p. ej. 29620)."))
+                    case "province_mismatch": out.append(String(localized: "La dirección encontrada está en otra provincia. Revisa el código postal y la localidad."))
+                    case "city_mismatch": out.append(String(localized: "La localidad «\(q.city ?? "")» no coincide con «\(c.city ?? "")»."))
+                    case "street_mismatch": out.append(String(localized: "El nombre de la calle encontrada es bastante distinto del de la etiqueta."))
+                    case "low_precision": out.append(String(localized: "Ubicación aproximada: confirma el punto en el mapa."))
                     default: break
                     }
                 }
                 if g.status == "ok" && c.corrections.contains(where: { $0.field != "number" }) {
-                    out.append("Hemos corregido algunos datos de la dirección. Revísala antes de confirmar.")
+                    out.append(String(localized: "Hemos corregido algunos datos de la dirección. Revísala antes de confirmar."))
                 }
             }
         }

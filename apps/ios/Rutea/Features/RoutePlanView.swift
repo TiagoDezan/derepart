@@ -65,7 +65,7 @@ struct RoutePlanView: View {
                     .background(mode == m ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
                     .shadow(color: mode == m ? .black.opacity(0.1) : .clear, radius: 2, y: 1)
                 }
-                .accessibilityLabel(locked ? "\(m.label), Pro" : m.label)
+                .accessibilityLabel(locked ? String(localized: "\(m.label), Pro") : m.label)
                 .accessibilityAddTraits(mode == m ? .isSelected : [])
             }
         }
@@ -86,14 +86,14 @@ struct RoutePlanView: View {
             } else {
                 HStack {
                     Image(systemName: "sparkles").foregroundStyle(Theme.softInk)
-                    Text(r.isOptimized ? "Hay cambios: vuelve a optimizar." : "Pulsa «Optimizar» para ordenar las \(r.deliveries.count) paradas.")
+                    Text(r.isOptimized ? String(localized: "Hay cambios: vuelve a optimizar.") : String(localized: "Pulsa «Optimizar» para ordenar las \(r.deliveries.count) paradas."))
                         .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink)
                 }
             }
         }
     }
 
-    private func metric(_ value: String, _ label: String, color: Color = Theme.ink) -> some View {
+    private func metric(_ value: String, _ label: LocalizedStringKey, color: Color = Theme.ink) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.system(size: 20, weight: .heavy)).foregroundStyle(color).minimumScaleFactor(0.7).lineLimit(1)
             Text(label).font(.system(size: 12)).foregroundStyle(Theme.muted)
@@ -145,6 +145,7 @@ struct RoutePlanView: View {
             if model.busy { ProgressView().tint(Theme.onPrimary) } else { Text(needsOptimize ? "Optimizar ruta" : "Empezar ruta") }
         }
         .buttonStyle(PrimaryButtonStyle())
+        .accessibilityIdentifier("plan.main")
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
         .background { Theme.background.ignoresSafeArea() }
     }

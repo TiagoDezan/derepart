@@ -12,6 +12,15 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>es</string>
+		<string>pt-BR</string>
+		<string>en</string>
+		<string>fr</string>
+		<string>it</string>
+		<string>de</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -20,32 +29,32 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>CFBundleLocalizations</key>
-	<array>
-		<string>es</string>
-	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>comgooglemaps</string>
 		<string>waze</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Rutea usa la cámara para leer las direcciones de las etiquetas de los paquetes. Las fotos no salen del iPhone.</string>
+	<string>Rutea usa la cámara para leer las direcciones de las etiquetas de los paquetes. Las fotos solo se envían si activas la lectura con IA.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Rutea usa tu ubicación para calcular la ruta desde donde estás y avisarte si te sales de ella. No se guarda.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Rutea usa el micrófono para que dictes las direcciones de entrega.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Rutea puede leer direcciones de fotos de etiquetas que ya tengas.</string>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
-	<key>UILaunchScreen</key>
-	<dict>
-		<key>UIColorName</key>
-		<string>LaunchBackground</string>
-	</dict>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Rutea convierte tu voz en texto para añadir las direcciones que dictas.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
 	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
