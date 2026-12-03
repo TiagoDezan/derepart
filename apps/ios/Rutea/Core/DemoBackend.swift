@@ -1,0 +1,253 @@
+import CoreLocation
+import Foundation
+
+/// Everything on the device: no server needed. Used for "Probar sin cuenta" and App Review.
+/// Distances are straight lines × 1,3 at 38 km/h, so numbers are estimates.
+actor DemoBackend: Backend {
+    static let shared = DemoBackend()
+
+    private var store: [String: RouteDto] = [:]
+    private var settings = SettingsDto(defaultMode: .balanced, navApp: .apple, serviceTimeS: 120, allowAiImages: false, retentionDays: 90)
+    private let startPoint = LatLng(lat: 36.62226, lng: -4.49986)
+    private let iso = ISO8601DateFormatter()
+
+    init() {
+        let route = Self.sampleRoute(start: LatLng(lat: 36.62226, lng: -4.49986))
+        store[route.id] = route
+    }
+
+    func me() async throws -> MeDto {
+        MeDto(user: UserDto(id: "demo", name: "Repartidor", email: "demo@rutea.app", orgId: "demo"), settings: settings, token: nil)
+    }
+
+    func activeRoute() async throws -> RouteDto? {
+        store.values.filter { $0.status != .completed && $0.status != .cancelled }.max { $0.createdAt < $1.createdAt }
+    }
+
+    func routes() async throws -> [RouteSummaryDto] {
+        store.values.sorted { $0.createdAt > $1.createdAt }.map {
+            RouteSummaryDto(id: $0.id, name: $0.name, status: $0.status, optimizationMode: $0.optimizationMode,
+                            deliveriesTotal: $0.deliveries.count, deliveriesDone: $0.deliveries.filter { $0.status == .delivered }.count,
+                            deliveriesFailed: $0.deliveries.filter { $0.status == .failed }.count,
+                            plannedDistanceM: $0.plannedDistanceM, plannedDurationS: $0.plannedDurationS,
+                            baselineDistanceM: $0.baselineDistanceM, createdAt: $0.createdAt, completedAt: nil)
+        }
+    }
+
+    func route(_ id: String) async throws -> RouteDto {
+        guard let r = store[id] else { throw APIError(code: "NOT_FOUND") }
+        return r
+    }
+
+    func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto {
+        let r = RouteDto(id: UUID().uuidString.lowercased(), name: name ?? "Ruta de hoy", status: .draft, optimizationMode: settings.defaultMode,
+                         returnToStart: false, start: .init(label: label, lat: start.lat, lng: start.lng),
+                         deliveriesTotal: 0, deliveriesDone: 0, deliveriesFailed: 0, createdAt: iso.string(from: Date()), deliveries: [])
+        store[r.id] = r
+        return r
+    }
+
+    func deleteRoute(_ id: String) async throws { store[id] = nil }
+
+    func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        r.deliveries.append(Self.delivery(routeId: routeId, d))
+        r.deliveries = r.deliveries.map { var x = $0; x.sequence = nil; return x }
+        r.plan?.stale = true
+        r.deliveriesTotal = r.deliveries.count
+        store[routeId] = r
+        return r
+    }
+
+    func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        r.deliveries.removeAll { $0.id == deliveryId }
+        r.deliveriesTotal = r.deliveries.count
+        store[routeId] = r
+        return r
+    }
+
+    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        let open = r.deliveries.filter { $0.status.isOpen && $0.coordinate != nil }
+        guard !open.isEmpty else { throw APIError(code: "NO_DELIVERIES") }
+        let origin = position ?? LatLng(lat: r.start.lat ?? startPoint.lat, lng: r.start.lng ?? startPoint.lng)
+        let pts = open.map { LatLng(lat: $0.lat!, lng: $0.lng!) }
+
+        let baseline = Self.length(origin, Array(pts.indices), pts)
+        var order = Self.nearestNeighbour(origin, pts)
+        // Urgent first, like the server solver's priority handling.
+        order.sort { (open[$0].priority == .urgent ? 0 : 1) < (open[$1].priority == .urgent ? 0 : 1) }
+        order = Self.twoOpt(origin, order, pts)
+        let optimized = Self.length(origin, order, pts)
+
+        let doneCount = r.deliveries.filter { !$0.status.isOpen }.count
+        var clock = Date()
+        var prev = origin
+        for (rank, idx) in order.enumerated() {
+            let dist = Self.roadM(prev, pts[idx])
+            let secs = dist / (38_000.0 / 3600)
+            clock = clock.addingTimeInterval(secs)
+            if let i = r.deliveries.firstIndex(where: { $0.id == open[idx].id }) {
+                r.deliveries[i].sequence = doneCount + rank + 1
+                r.deliveries[i].legDistanceM = dist
+                r.deliveries[i].legDurationS = secs
+                r.deliveries[i].etaAt = iso.string(from: clock)
+            }
+            clock = clock.addingTimeInterval(Double(settings.serviceTimeS))
+            prev = pts[idx]
+        }
+        let speed = 38_000.0 / 3600
+        let tot = PlanTotals(distanceM: optimized, drivingS: optimized / speed, durationS: optimized / speed + Double(order.count * settings.serviceTimeS))
+        let base = PlanTotals(distanceM: baseline, drivingS: baseline / speed, durationS: baseline / speed + Double(order.count * settings.serviceTimeS))
+        r.plan = RoutePlanDto(geometry: nil, totals: tot, remaining: tot, comparison: .init(baseline: base, optimized: tot), stale: false)
+        r.plannedDistanceM = optimized
+        r.plannedDurationS = tot.durationS
+        r.baselineDistanceM = baseline
+        r.optimizationMode = mode
+        if r.status == .draft { r.status = .planned }
+        store[routeId] = r
+        return OptimizeResultDto(route: r, savings: Savings(distanceM: max(0, baseline - optimized), durationS: max(0, (baseline - optimized) / speed)))
+    }
+
+    func start(_ routeId: String) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        r.status = .in_progress
+        store[routeId] = r
+        return r
+    }
+
+    func sendEvents(_ routeId: String, _ events: [ClientEvent]) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        for e in events {
+            guard let i = r.deliveries.firstIndex(where: { $0.id == e.deliveryId }) else { continue }
+            switch e.type {
+            case .delivery_completed: r.deliveries[i].status = .delivered; r.deliveries[i].deliveredAt = e.occurredAt
+            case .delivery_failed: r.deliveries[i].status = .failed; r.deliveries[i].failureReason = e.reason
+            case .delivery_skipped: r.deliveries[i].status = .skipped
+            case .delivery_reset: r.deliveries[i].status = .pending
+            case .off_route_detected: break
+            }
+        }
+        r.deliveriesDone = r.deliveries.filter { $0.status == .delivered }.count
+        r.deliveriesFailed = r.deliveries.filter { $0.status == .failed }.count
+        store[routeId] = r
+        return r
+    }
+
+    func complete(_ routeId: String) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        for i in r.deliveries.indices where r.deliveries[i].status.isOpen { r.deliveries[i].status = .skipped }
+        r.status = .completed
+        store[routeId] = r
+        return r
+    }
+
+    func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult {
+        let (fields, conf) = LabelParser.parse(text)
+        let query = [fields.street, fields.number, fields.postalCode, fields.city, "España"].compactMap { $0 }.joined(separator: " ")
+        let geo = try? await geocode(query: query)
+        return RecognitionResult(fields: fields, confidence: conf, usedAi: false, aiSuggested: conf < 0.6, geocode: geo, warnings: [])
+    }
+
+    func geocode(query: String) async throws -> GeocodeResponse {
+        let marks = (try? await CLGeocoder().geocodeAddressString(query, in: nil, preferredLocale: Locale(identifier: "es_ES"))) ?? []
+        let cands = marks.compactMap { m -> GeocodeCandidate? in
+            guard let loc = m.location else { return nil }
+            let street = m.thoroughfare
+            let formatted = [street.map { s in [s, m.subThoroughfare].compactMap { $0 }.joined(separator: ", ") }, [m.postalCode, m.locality].compactMap { $0 }.joined(separator: " ")]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+            return GeocodeCandidate(formattedAddress: formatted.isEmpty ? query : formatted, street: street, number: m.subThoroughfare,
+                                    postalCode: m.postalCode, city: m.locality, province: m.subAdministrativeArea, country: m.isoCountryCode ?? "ES",
+                                    lat: loc.coordinate.latitude, lng: loc.coordinate.longitude, score: m.subThoroughfare != nil ? 0.9 : 0.6, corrections: [])
+        }
+        return GeocodeResponse(status: cands.isEmpty ? "not_found" : "ok", best: cands.first, candidates: cands, messages: [])
+    }
+
+    func stats() async throws -> StatsDto {
+        let all = store.values.flatMap(\.deliveries)
+        let done = all.filter { $0.status == .delivered }.count
+        let failed = all.filter { $0.status == .failed }.count
+        let saved = store.values.reduce(0.0) { $0 + max(0, ($1.baselineDistanceM ?? 0) - ($1.plannedDistanceM ?? 0)) } / 1000
+        return StatsDto(routes: store.count, deliveriesDone: done, deliveriesFailed: failed, deliveriesSkipped: all.filter { $0.status == .skipped }.count,
+                        successRate: done + failed > 0 ? Double(done) / Double(done + failed) : nil,
+                        distanceKm: store.values.reduce(0.0) { $0 + ($1.plannedDistanceM ?? 0) } / 1000, timeOnRouteS: 0,
+                        kmPerDelivery: nil, savedDistanceKm: saved, savedDurationS: saved / 38 * 3600, savedFuelL: saved * 0.065)
+    }
+
+    func updateSettings(_ s: SettingsDto) async throws { settings = s }
+    func deleteAccount() async throws { store = [:] }
+    func syncPurchase(signedTransaction: String) async throws {}
+
+    // MARK: - helpers
+
+    static func haversine(_ a: LatLng, _ b: LatLng) -> Double {
+        let r = 6_371_000.0, dLat = (b.lat - a.lat) * .pi / 180, dLng = (b.lng - a.lng) * .pi / 180
+        let h = sin(dLat / 2) * sin(dLat / 2) + cos(a.lat * .pi / 180) * cos(b.lat * .pi / 180) * sin(dLng / 2) * sin(dLng / 2)
+        return 2 * r * asin(min(1, sqrt(h)))
+    }
+    static func roadM(_ a: LatLng, _ b: LatLng) -> Double { haversine(a, b) * 1.3 }
+
+    static func length(_ origin: LatLng, _ order: [Int], _ pts: [LatLng]) -> Double {
+        var prev = origin, total = 0.0
+        for i in order { total += roadM(prev, pts[i]); prev = pts[i] }
+        return total
+    }
+
+    static func nearestNeighbour(_ origin: LatLng, _ pts: [LatLng]) -> [Int] {
+        var left = Set(pts.indices), order: [Int] = [], cur = origin
+        while let next = left.min(by: { roadM(cur, pts[$0]) < roadM(cur, pts[$1]) }) {
+            order.append(next); left.remove(next); cur = pts[next]
+        }
+        return order
+    }
+
+    static func twoOpt(_ origin: LatLng, _ order: [Int], _ pts: [LatLng]) -> [Int] {
+        var best = order, improved = true
+        while improved {
+            improved = false
+            for i in 0..<max(0, best.count - 1) {
+                for j in (i + 1)..<best.count {
+                    var cand = best
+                    cand[i...j].reverse()
+                    if length(origin, cand, pts) + 1 < length(origin, best, pts) { best = cand; improved = true }
+                }
+            }
+        }
+        return best
+    }
+
+    static func delivery(routeId: String, _ d: NewDelivery) -> DeliveryDto {
+        DeliveryDto(id: UUID().uuidString.lowercased(), routeId: routeId, recipientName: d.recipientName, phone: d.phone, street: d.street,
+                    number: d.number, complement: d.complement, postalCode: d.postalCode, city: d.city, province: d.province,
+                    country: d.country, formattedAddress: d.formattedAddress, lat: d.lat, lng: d.lng, notes: d.notes,
+                    priority: d.priority, timeWindowStart: d.timeWindowStart, timeWindowEnd: d.timeWindowEnd, status: .pending,
+                    failureReason: nil, sequence: nil, legDistanceM: nil, legDurationS: nil, etaAt: nil, windowViolated: false, deliveredAt: nil)
+    }
+
+    static func sampleRoute(start: LatLng) -> RouteDto {
+        let id = "demo-route"
+        let rows: [(String, String, String, String?, String, String, Double, Double, Priority)] = [
+            ("Juan García", "Calle San Miguel", "15", "2ºB", "29620", "Torremolinos", 36.6237, -4.5003, .normal),
+            ("María López", "Avenida de Andalucía", "12", nil, "29007", "Málaga", 36.7177, -4.4296, .normal),
+            ("Pedro Fernández", "Calle Carretería", "50", nil, "29008", "Málaga", 36.7230, -4.4232, .normal),
+            ("Ana Silva", "Avenida Antonio Machado", "30", "Local 2", "29630", "Benalmádena", 36.5960, -4.5170, .normal),
+            ("Lucía Romero", "Calle Real", "40", nil, "29130", "Alhaurín de la Torre", 36.6630, -4.5610, .urgent),
+            ("Carlos Ruiz", "Paseo Marítimo Rey de España", "1", nil, "29640", "Fuengirola", 36.5420, -4.6200, .normal),
+            ("Elena Torres", "Avenida Palma de Mallorca", "20", "1ºA", "29620", "Torremolinos", 36.6205, -4.4990, .normal),
+            ("Javier Moreno", "Calle Cauce", "10", nil, "29620", "Torremolinos", 36.6290, -4.4990, .normal),
+            ("Sofía Navarro", "Avenida Jesús Santos Rein", "2", nil, "29640", "Fuengirola", 36.5400, -4.6230, .high),
+            ("Diego Castillo", "Calle Hilera", "8", nil, "29007", "Málaga", 36.7125, -4.4330, .normal),
+            ("Marta Gil", "Avenida Gamonal", "5", nil, "29631", "Benalmádena", 36.5990, -4.5270, .normal),
+            ("Pablo Ortega", "Calle Mauricio Moro Pareto", "2", nil, "29006", "Málaga", 36.7140, -4.4380, .normal),
+        ]
+        let deliveries = rows.map { r in
+            delivery(routeId: id, NewDelivery(recipientName: r.0, street: r.1, number: r.2, complement: r.3, postalCode: r.4, city: r.5,
+                                              formattedAddress: "\(r.1), \(r.2), \(r.4) \(r.5)", lat: r.6, lng: r.7, priority: r.8))
+        }
+        return RouteDto(id: id, name: "Costa del Sol", status: .draft, optimizationMode: .balanced, returnToStart: false,
+                        start: .init(label: "Plaza Costa del Sol, Torremolinos", lat: start.lat, lng: start.lng),
+                        deliveriesTotal: deliveries.count, deliveriesDone: 0, deliveriesFailed: 0,
+                        createdAt: ISO8601DateFormatter().string(from: Date()), deliveries: deliveries)
+    }
+}

@@ -1,0 +1,74 @@
+import StoreKit
+import SwiftUI
+
+struct AjustesView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var store: Store
+    @State private var confirmDelete = false
+    @State private var manage = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if store.isPro {
+                        Label("Rutea Pro activo", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.softInk)
+                        Button("Gestionar suscripción") { manage = true }
+                    } else {
+                        Button { model.paywall = .settings } label: {
+                            Label("Pásate a Rutea Pro", systemImage: "sparkles")
+                        }
+                        Text("Plan gratuito: hasta \(PlanLimits.freeStops) paradas por ruta y perfil Equilibrado.")
+                            .font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    Button("Restaurar compras") { Task { await store.restore() } }
+                } header: { Text("Plan") }
+
+                Section("Navegación") {
+                    Picker("Abrir destinos con", selection: $model.navAppRaw) {
+                        ForEach([NavApp.apple, .google, .waze]) { Text($0.label).tag($0.rawValue) }
+                    }
+                }
+
+                Section("Apariencia") {
+                    Picker("Tema", selection: $model.appearance) {
+                        Text("Automático").tag("system")
+                        Text("Claro").tag("light")
+                        Text("Oscuro").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section {
+                    Text("La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte si te sales de ella.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                } header: { Text("Privacidad") }
+
+                Section("Cuenta") {
+                    if let me = model.me { LabeledContent("Correo", value: me.user.email) }
+                    Button(model.session == .demo ? "Salir del modo demo" : "Cerrar sesión") { model.signOut() }
+                    if model.session == .signedIn {
+                        Button("Eliminar mi cuenta", role: .destructive) { confirmDelete = true }
+                    }
+                }
+
+                Section {
+                    LabeledContent("Versión", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle("Ajustes")
+            .manageSubscriptionsSheet(isPresented: $manage)
+            .alert("¿Eliminar tu cuenta?", isPresented: $confirmDelete) {
+                Button("Eliminar", role: .destructive) { Task { await model.deleteAccount() } }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("Se borrarán tus rutas y datos. Esta acción no se puede deshacer. Si tienes Pro, cancela también la suscripción en Ajustes del iPhone.")
+            }
+            .alert("Aviso", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
+                Button("Vale", role: .cancel) {}
+            } message: { Text(store.lastError ?? "") }
+        }
+    }
+}

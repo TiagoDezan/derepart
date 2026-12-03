@@ -1,0 +1,9 @@
+<resources>
+    <!-- Fundo igual ao do ecrã de abertura animado (Compose), para não haver flash. -->
+    <style name="Theme.Rutea" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

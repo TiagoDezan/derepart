@@ -254,11 +254,17 @@ derepart/
 │   │       ├── providers/    maps (CartoCiudad, Nominatim, OSRM, Valhalla, Google) · ai (Gemini, Claude, OpenAI)
 │   │       ├── modules/      rotas, entregas, reconhecimento de etiquetas, estatísticas
 │   │       └── auth/ db/ services/
-│   └── web/                  React 19 + Vite + Tailwind (PWA)
-│       └── src/
-│           ├── pages/        Nova rota, Rota, Escanear, Modo entrega, Histórico, Estatísticas, Configurações
-│           ├── components/   mapa (MapLibre), editor e confirmação de endereço
-│           └── lib/          API, offline (IndexedDB), OCR, GPS e navegação
+│   ├── web/                  React 19 + Vite + Tailwind (PWA)
+│   │   └── src/
+│   │       ├── pages/        Nova rota, Rota, Escanear, Modo entrega, Histórico, Estatísticas, Configurações
+│   │       ├── components/   mapa (MapLibre), editor e confirmação de endereço
+│   │       └── lib/          API, offline (IndexedDB), OCR, GPS e navegação
+│   ├── ios/                  Rutea para iPhone (SwiftUI, XcodeGen: project.yml)
+│   │   └── Rutea/            App/ Core/ Features/ Resources/
+│   └── android/              Rutea para Android (Kotlin + Jetpack Compose, Gradle)
+│       └── app/src/main/java/app/rutea/android/
+│           ├── core/         modelos, API, modo demo, OCR→campos, Google Play Billing, GPS
+│           └── ui/           ecrãs (Hoy, plano, condução, leitura, rotas, ajustes, paywall)
 ├── packages/shared/          tipos, validação (Zod), mensagens de erro, utilitários geográficos
 └── docs/                     arquitetura e capturas de tela
 ```
@@ -283,10 +289,34 @@ derepart/
 | **Interface** | Teste ponta a ponta num navegador real, em tela de celular, incluindo OCR de uma etiqueta e o modo offline |
 | **Provedores** | CartoCiudad, Nominatim, OSRM e Valhalla testados ao vivo (`npm run check:providers`) |
 
+## 📱 Apps nativos: Rutea
+
+O **Rutea** é o app nativo para o entregador, em espanhol (Espanha), que usa esta mesma API. Freemium:
+grátis até 10 paradas por rota e perfil Equilibrado; **Rutea Pro** (2,99 €/mês ou 19,99 €/ano, 3 dias
+grátis) com paradas ilimitadas, os três perfis, IA para etiquetas difíceis (até 110 leituras por dia),
+recálculo a meio da rota e histórico completo. A compra é sempre verificada no servidor.
+
+| | iOS (`apps/ios`) | Android (`apps/android`) |
+|---|---|---|
+| Interface | SwiftUI | Kotlin + Jetpack Compose (Material 3) |
+| Mapa | MapKit | MapLibre + OpenFreeMap (sem chave) |
+| Leitura da etiqueta | Vision, no aparelho | ML Kit, no aparelho |
+| Assinatura | StoreKit 2 → `POST /api/billing/appstore` | Play Billing → `POST /api/billing/play` |
+| Identificador | `app.rutea.ios` | `app.rutea.android` |
+
+```bash
+# iOS (precisa do XcodeGen)
+cd apps/ios && xcodegen && open Rutea.xcodeproj
+
+# Android (JDK 17+; o Android Studio já traz um)
+cd apps/android && cp local.properties.example local.properties   # ajuste sdk.dir e RUTEA_API_BASE_URL
+./gradlew :app:assembleDebug testDebugUnitTest
+# modo demo, sem servidor: adb shell am start -n app.rutea.android/.MainActivity --ez demo true
+```
+
 ## 🗺️ Próximos passos
 
 - [ ] Servidor OSRM próprio com o mapa da Espanha (os servidores públicos servem só para desenvolvimento)
-- [ ] App nativo com Capacitor, para GPS em segundo plano durante a navegação
 - [ ] Distribuição automática de entregas entre vários motoristas (VRP multiveículo)
 - [ ] Trânsito em tempo real (já suportado via `MAP_PROVIDER=google`, mas é pago)
 

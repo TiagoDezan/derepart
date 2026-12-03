@@ -1,0 +1,158 @@
+import SwiftUI
+
+enum HoyRoute: Hashable { case plan, drive }
+
+struct HoyView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var store: Store
+    var openScanner: () -> Void
+    @State private var path: [HoyRoute] = []
+    @State private var addingAddress = false
+    @State private var stats: StatsDto?
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    routeCard
+                    VStack(spacing: 0) {
+                        row(icon: "plus", title: "Añadir dirección", detail: "Escribir o buscar una dirección") { addingAddress = true }
+                        Divider().overlay(Theme.line)
+                        row(icon: "chart.line.uptrend.xyaxis", title: "Ahorro acumulado",
+                            detail: stats.flatMap { $0.savedDistanceKm > 0 ? "≈ \(Fmt.distance($0.savedDistanceKm * 1000)) menos · \($0.deliveriesDone) entregas" : nil } ?? "Se calcula al optimizar tu primera ruta")
+                    }
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.line))
+                    if !store.isPro { proBanner }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+            }
+            .background(Theme.background)
+            .refreshable { await model.refresh(); stats = try? await model.backend.stats() }
+            .navigationDestination(for: HoyRoute.self) { dest in
+                switch dest {
+                case .plan: RoutePlanView(onStart: { path = [.drive] }, openScanner: openScanner)
+                case .drive: DeliveryModeView()
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $addingAddress) { AddAddressView() }
+            .task { stats = try? await model.backend.stats() }
+        }
+        // The menu and the rotation follow the navigation path: plan and driving hide the menu,
+        // only driving mode can turn to landscape.
+        .onChange(of: path) { _, p in
+            model.hideTabBar = !p.isEmpty
+            Orientation.allow(p.last == .drive ? .allButUpsideDown : .portrait)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Fmt.today()).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                Text("Hoy").font(.system(size: 34, weight: .heavy)).foregroundStyle(Theme.ink)
+            }
+            Spacer()
+            if store.isPro {
+                Pill(text: "PRO", background: Theme.soft, foreground: Theme.softInk)
+            } else if model.session == .demo {
+                Pill(text: "DEMO")
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder private var routeCard: some View {
+        let r = model.route
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("RUTA DE HOY").font(.system(size: 13, weight: .bold)).opacity(0.85)
+                    Text(r?.name ?? "Sin ruta todavía").font(.system(size: 22, weight: .bold)).lineLimit(1)
+                }
+                Spacer()
+                if let r { Text(r.status.label).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.2), in: Capsule()) }
+            }
+            HStack(alignment: .top) {
+                stat(r.map { "\($0.deliveries.count)" } ?? "0", "paradas")
+                stat(r?.plan.map { "≈ \(Fmt.distance($0.totals.distanceM))" } ?? "—", "estimado")
+                stat(r?.plan.map { "≈ \(Fmt.duration($0.totals.durationS))" } ?? "—", "en ruta")
+            }
+            Button { mainAction() } label: {
+                Label(mainTitle, systemImage: mainIcon)
+                    .font(.system(size: 17, weight: .bold))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .foregroundStyle(Theme.primary)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+        }
+        .padding(20)
+        .foregroundStyle(Theme.onPrimary)
+        .background(Theme.primary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private var mainTitle: String {
+        guard let r = model.route, !r.deliveries.isEmpty else { return "Escanear etiquetas" }
+        if r.status == .in_progress { return "Seguir repartiendo" }
+        return "Optimizar y empezar"
+    }
+
+    private var mainIcon: String {
+        guard let r = model.route, !r.deliveries.isEmpty else { return "viewfinder" }
+        return r.status == .in_progress ? "play.fill" : "location.north.fill"
+    }
+
+    private func mainAction() {
+        guard let r = model.route, !r.deliveries.isEmpty else { return openScanner() }
+        path = [r.status == .in_progress ? .drive : .plan]
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.system(size: 22, weight: .heavy)).minimumScaleFactor(0.7).lineLimit(1)
+            Text(label).font(.system(size: 13)).opacity(0.85)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(icon: String, title: String, detail: String, action: (() -> Void)? = nil) -> some View {
+        Button { action?() } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Theme.softInk)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.soft, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                if action != nil { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted) }
+            }
+            .padding(14)
+        }
+        .disabled(action == nil)
+    }
+
+    private var proBanner: some View {
+        Button { model.paywall = .settings } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.onMint)
+                    .frame(width: 40, height: 40).background(Theme.mint, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Plan gratuito: hasta \(PlanLimits.freeStops) paradas").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Con Rutea Pro, paradas ilimitadas").font(.system(size: 13)).foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
+            }
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.line))
+        }
+    }
+}

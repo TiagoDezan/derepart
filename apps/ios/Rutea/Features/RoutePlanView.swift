@@ -1,0 +1,151 @@
+import MapKit
+import SwiftUI
+
+/// Plan screen: map, route profile, totals vs. original order, list of stops and "Empezar".
+struct RoutePlanView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    var onStart: () -> Void
+    var openScanner: () -> Void
+    @State private var mode: OptimizationMode = .balanced
+    @State private var camera: MapCameraPosition = .automatic
+
+    var body: some View {
+        if let route = model.route {
+            ScrollView {
+                VStack(spacing: 0) {
+                    RouteMap(route: route, position: $camera)
+                        .frame(height: 300)
+                        .overlay(alignment: .topLeading) {
+                            Button { dismiss() } label: {
+                                Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
+                                    .frame(width: 44, height: 44).background(Theme.surface, in: Circle()).shadow(radius: 4)
+                            }
+                            .accessibilityLabel("Volver")
+                            .padding(.leading, 16).padding(.top, 58)
+                        }
+
+                    VStack(spacing: 14) {
+                        modePicker
+                        totals(route)
+                        stopList(route)
+                    }
+                    .padding(16)
+                    .background(Theme.background, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+                    .offset(y: -28)
+                    .padding(.bottom, 70)
+                }
+            }
+            .background(Theme.background)
+            .ignoresSafeArea(edges: .top)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom) { bottomBar(route) }
+            .onAppear {
+                mode = route.optimizationMode
+                camera = RouteMap.overview(route)
+            }
+        }
+    }
+
+    private var modePicker: some View {
+        HStack(spacing: 4) {
+            ForEach(OptimizationMode.allCases.reversed()) { m in
+                let locked = !store.isPro && !PlanLimits.freeModes.contains(m)
+                Button {
+                    if locked { model.paywall = .mode } else { mode = m }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(m.label)
+                        if locked { Image(systemName: "lock.fill").font(.system(size: 10)) }
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(mode == m ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
+                    .shadow(color: mode == m ? .black.opacity(0.1) : .clear, radius: 2, y: 1)
+                }
+                .accessibilityLabel(locked ? "\(m.label), Pro" : m.label)
+                .accessibilityAddTraits(mode == m ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder private func totals(_ r: RouteDto) -> some View {
+        Card(padding: 14) {
+            if let plan = r.plan, !plan.stale {
+                HStack(alignment: .top) {
+                    metric(Fmt.distance(plan.totals.distanceM), "distancia")
+                    metric(Fmt.duration(plan.totals.durationS), "en ruta")
+                    if let c = plan.comparison, c.baseline.distanceM > c.optimized.distanceM {
+                        metric("−\(Fmt.distance(c.baseline.distanceM - c.optimized.distanceM))", "ahorrados", color: Theme.success)
+                    }
+                }
+            } else {
+                HStack {
+                    Image(systemName: "sparkles").foregroundStyle(Theme.softInk)
+                    Text(r.isOptimized ? "Hay cambios: vuelve a optimizar." : "Pulsa «Optimizar» para ordenar las \(r.deliveries.count) paradas.")
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink)
+                }
+            }
+        }
+    }
+
+    private func metric(_ value: String, _ label: String, color: Color = Theme.ink) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.system(size: 20, weight: .heavy)).foregroundStyle(color).minimumScaleFactor(0.7).lineLimit(1)
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func stopList(_ r: RouteDto) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(r.ordered.enumerated()), id: \.element.id) { idx, d in
+                HStack(spacing: 12) {
+                    StopDot(number: d.sequence ?? idx + 1, status: d.status, priority: d.priority)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(d.line1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text([d.city, d.priority != .normal ? d.priority.label : nil, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    if !d.status.isOpen { Text(d.status.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted) }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .contextMenu {
+                    Button(role: .destructive) { Task { await model.removeDelivery(d) } } label: { Label("Quitar parada", systemImage: "trash") }
+                }
+                if idx < r.deliveries.count - 1 { Divider().overlay(Theme.line).padding(.leading, 52) }
+            }
+            Button(action: openScanner) {
+                Label("Añadir paradas", systemImage: "plus").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .foregroundStyle(Theme.primary)
+        }
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
+    }
+
+    private func bottomBar(_ r: RouteDto) -> some View {
+        let needsOptimize = !r.isOptimized || r.plan?.stale == true || r.plan == nil || r.optimizationMode != mode
+        return Button {
+            Task {
+                if needsOptimize {
+                    await model.optimize(mode: mode, isPro: store.isPro)
+                    if let route = model.route { withAnimation { camera = RouteMap.overview(route) } }
+                } else {
+                    await model.startRoute()
+                    onStart()
+                }
+            }
+        } label: {
+            if model.busy { ProgressView().tint(Theme.onPrimary) } else { Text(needsOptimize ? "Optimizar ruta" : "Empezar ruta") }
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+        .background { Theme.background.ignoresSafeArea() }
+    }
+}

@@ -3,6 +3,8 @@ import { eq } from 'drizzle-orm';
 import type { AppDeps, AuthContext } from '../../context';
 import { userSettings } from '../../db/schema';
 import { AppError } from '../../lib/errors';
+import { AiBudget } from '../../services/aiBudget';
+import { isPro } from '../billing.http';
 import { parseLabel } from './labelParser';
 
 const LOW_CONFIDENCE_MESSAGE = 'Verifique este endereço. Algumas informações podem não ter sido identificadas corretamente.';
@@ -18,9 +20,25 @@ const GEOCODE_FACTOR: Record<GeocodeResponse['status'], number> = { ok: 1, needs
  * and are never stored.
  */
 export class AddressRecognitionService {
-  constructor(private readonly deps: AppDeps) {}
+  private readonly budget: AiBudget;
 
-  async parseText(input: { text: string; ocrConfidence: number | null; allowAi: boolean }): Promise<RecognitionResult> {
+  constructor(private readonly deps: AppDeps) {
+    this.budget = new AiBudget(deps.db, deps.config);
+  }
+
+  /**
+   * AI is a Rutea Pro feature, limited per user and month and by the monthly spend cap.
+   * 'unavailable' is shown to the user as a temporary unavailability, without the reason.
+   */
+  private async aiAccess(ctx: AuthContext): Promise<'ok' | 'not_pro' | 'unavailable'> {
+    if (!(await isPro(this.deps.db, ctx.userId))) return 'not_pro';
+    return (await this.budget.reserve(ctx.userId)) ? 'ok' : 'unavailable';
+  }
+
+  async parseText(
+    ctx: AuthContext,
+    input: { text: string; ocrConfidence: number | null; allowAi: boolean },
+  ): Promise<RecognitionResult> {
     const text = input.text.trim();
     if (text.length < 5) throw new AppError('OCR_FAILED');
     const parsed = parseLabel(text);
@@ -28,31 +46,51 @@ export class AddressRecognitionService {
     let confidence = 0.75 * parsed.confidence + 0.25 * ocrFactor;
     let fields: ParsedLabel = parsed.fields;
     let usedAi = false;
+    let aiUnavailable = false;
     const warnings: string[] = [];
 
     const incomplete = !fields.street || (!fields.postalCode && !fields.city);
     const needsAi = confidence < AI_THRESHOLD || incomplete;
     const ai = this.deps.ai;
-    if (needsAi && input.allowAi && ai.name) {
+    const access = needsAi && input.allowAi && ai.name ? await this.aiAccess(ctx) : null;
+    if (access === 'unavailable') aiUnavailable = true;
+    if (access === 'ok') {
       try {
         const res = await ai.interpretText(text);
+        await this.budget.record(ctx.userId, res.usage);
         fields = mergeFields(fields, res.fields);
         usedAi = true;
         confidence = Math.max(confidence, 0.5 * res.confidence + 0.5 * completeness(fields));
       } catch (err) {
-        warnings.push('A interpretação por IA falhou; confira os dados manualmente.');
+        await this.budget.release(ctx.userId);
+        aiUnavailable = true;
         if (!(err instanceof AppError)) throw err;
       }
     }
-    return this.finish(fields, confidence, { usedAi, aiSuggested: needsAi && !usedAi && !!ai.name, warnings });
+    return this.finish(fields, confidence, {
+      usedAi,
+      aiSuggested: needsAi && !usedAi && !!ai.name && access !== 'unavailable',
+      aiUnavailable,
+      warnings,
+    });
   }
 
   async recognizeImage(ctx: AuthContext, input: { imageBase64: string; mimeType: string; ocrText?: string | null }): Promise<RecognitionResult> {
     const [s] = await this.deps.db.select().from(userSettings).where(eq(userSettings.userId, ctx.userId));
     if (!s?.allowAiImages) throw new AppError('AI_IMAGES_DISABLED');
     if (!this.deps.ai.name || !this.deps.ai.supportsImages) throw new AppError('AI_NOT_CONFIGURED');
+    const access = await this.aiAccess(ctx);
+    if (access === 'not_pro') throw new AppError('FORBIDDEN');
+    if (access === 'unavailable') throw new AppError('AI_NOT_CONFIGURED');
     // The image lives only in this request's memory.
-    const res = await this.deps.ai.interpretImage(input.imageBase64, input.mimeType, input.ocrText ?? null);
+    let res;
+    try {
+      res = await this.deps.ai.interpretImage(input.imageBase64, input.mimeType, input.ocrText ?? null);
+    } catch (err) {
+      await this.budget.release(ctx.userId);
+      throw err;
+    }
+    await this.budget.record(ctx.userId, res.usage);
     const confidence = 0.5 * res.confidence + 0.5 * completeness(res.fields);
     return this.finish(res.fields, confidence, { usedAi: true, aiSuggested: false, warnings: [] });
   }
@@ -60,7 +98,7 @@ export class AddressRecognitionService {
   private async finish(
     fields: ParsedLabel,
     baseConfidence: number,
-    extra: { usedAi: boolean; aiSuggested: boolean; warnings: string[] },
+    extra: { usedAi: boolean; aiSuggested: boolean; aiUnavailable?: boolean; warnings: string[] },
   ): Promise<RecognitionResult> {
     let geocode: GeocodeResponse | null = null;
     const warnings = [...extra.warnings];
@@ -87,6 +125,7 @@ export class AddressRecognitionService {
       usedAi: extra.usedAi,
       aiProvider: extra.usedAi ? this.deps.ai.name : null,
       aiSuggested: extra.aiSuggested,
+      ...(extra.aiUnavailable ? { aiUnavailable: true } : {}),
       geocode,
       warnings,
     };

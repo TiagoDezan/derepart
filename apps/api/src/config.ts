@@ -62,13 +62,33 @@ const envSchema = z.object({
   // ---- AI ----
   AI_PROVIDER: z.enum(['none', 'anthropic', 'openai', 'gemini']).default('none'),
   ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_MODEL: z.string().default('claude-opus-5-5'),
+  /** Label reading is a small extraction: Haiku is enough and costs ~0.0002 $ per label. */
+  ANTHROPIC_MODEL: z.string().default('claude-haiku-5-5'),
+  /** Monthly AI spend cap (USD, all users). Past it, AI is reported as unavailable. */
+  AI_MONTHLY_BUDGET_USD: z.coerce.number().min(0).default(95),
+  /** AI label readings per Pro user per calendar month (UTC). */
+  AI_DAILY_READS_PER_USER: z.coerce.number().int().min(0).default(110),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
   GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com/v1beta'),
+
+  // ---- App Store (Rutea Pro) ----
+  APPLE_BUNDLE_ID: z.string().default('app.rutea.ios'),
+  /** Numeric App Store id of the app; needed to verify production purchases. */
+  APPLE_APP_ID: z.coerce.number().int().optional(),
+  /** Comma-separated paths to Apple root certificates (.cer, DER), e.g. AppleRootCA-G3.cer. */
+  APPLE_ROOT_CA_PATHS: z.string().optional(),
+  APPLE_PRO_PRODUCT_IDS: z.string().default('app.rutea.ios.pro.monthly,app.rutea.ios.pro.yearly'),
+
+  // ---- Google Play (Rutea Pro no Android) ----
+  GOOGLE_PLAY_PACKAGE: z.string().default('app.rutea.android'),
+  /** Comma-separated subscription product ids (base plans monthly/yearly live inside the product). */
+  GOOGLE_PLAY_PRO_PRODUCT_IDS: z.string().default('rutea_pro'),
+  /** Path to the service-account JSON key with access to the Play Developer API. */
+  GOOGLE_PLAY_SERVICE_ACCOUNT_PATH: z.string().optional(),
 
   // ---- privacy ----
   RETENTION_DEFAULT_DAYS: z.coerce.number().int().min(1).default(90),

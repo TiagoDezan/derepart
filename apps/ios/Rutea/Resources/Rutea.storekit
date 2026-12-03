@@ -1,0 +1,112 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "es_ES",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "6E2B1F7C",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
+  "settings" : {
+    "_applicationInternalID" : "",
+    "_developerTeamID" : "999B6DT494",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "es_ES",
+    "_storefront" : "ESP",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "7A1C3D10",
+      "localizations" : [
+        {
+          "description" : "Paradas ilimitadas y todas las funciones",
+          "displayName" : "Rutea Pro",
+          "locale" : "es_ES"
+        }
+      ],
+      "name" : "Rutea Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "19.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "7A1C3D11",
+          "introductoryOffer" : {
+            "internalID" : "7A1C3D13",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P3D"
+          },
+          "localizations" : [
+            {
+              "description" : "Rutea Pro durante un año",
+              "displayName" : "Rutea Pro anual",
+              "locale" : "es_ES"
+            }
+          ],
+          "productID" : "app.rutea.ios.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro anual",
+          "subscriptionGroupID" : "7A1C3D10",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "2.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "7A1C3D12",
+          "introductoryOffer" : {
+            "internalID" : "7A1C3D14",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P3D"
+          },
+          "localizations" : [
+            {
+              "description" : "Rutea Pro mes a mes",
+              "displayName" : "Rutea Pro mensual",
+              "locale" : "es_ES"
+            }
+          ],
+          "productID" : "app.rutea.ios.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro mensual",
+          "subscriptionGroupID" : "7A1C3D10",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

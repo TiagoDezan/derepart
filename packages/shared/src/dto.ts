@@ -227,6 +227,8 @@ export interface RecognitionResult {
   aiProvider: string | null;
   /** True when the AI step would help but was not available / not allowed. */
   aiSuggested: boolean;
+  /** AI would have been used but is not available right now (the app shows a neutral message). */
+  aiUnavailable?: boolean;
   geocode: GeocodeResponse | null;
   warnings: string[];
 }

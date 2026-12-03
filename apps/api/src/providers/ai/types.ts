@@ -1,9 +1,20 @@
 import type { ParsedLabel } from '@derepart/shared';
 
+export interface AiUsage {
+  /** Model that actually answered (may differ from the requested one after a fallback). */
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
 export interface AiLabelResult {
   fields: ParsedLabel;
   /** Model's self-reported confidence 0–1 (used only as one signal among others). */
   confidence: number;
+  /** Token usage, for the monthly spend cap (absent when the provider does not report it). */
+  usage?: AiUsage;
 }
 
 /**
