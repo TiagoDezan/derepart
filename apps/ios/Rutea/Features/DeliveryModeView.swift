@@ -9,6 +9,9 @@ struct DeliveryModeView: View {
     @State private var fullMap = false
     @State private var editing: DeliveryDto?
     @State private var failing: DeliveryDto?
+    @State private var proving: DeliveryDto?
+    @State private var writing = false
+    @State private var summary = false
     @State private var camera: MapCameraPosition = .automatic
     @State private var confirmFinish = false
     @Environment(\.verticalSizeClass) private var vSize
@@ -41,6 +44,8 @@ struct DeliveryModeView: View {
             model.failingStop = nil
         }
         .fullScreenCover(isPresented: $fullMap) { FullMapView() }
+        .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
+        .sheet(isPresented: $summary) { DaySummaryView(day: model.route.flatMap { Fmt.parse($0.startedAt ?? $0.createdAt) } ?? .now) }
         .sheet(item: $editing) { d in StopDetailsView(delivery: d) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
@@ -77,12 +82,14 @@ struct DeliveryModeView: View {
                         Button { Task { await model.optimize(mode: route.optimizationMode, isPro: store.isPro, fromHere: true) } } label: {
                             Label("Recalcular desde aquí", systemImage: "arrow.triangle.2.circlepath")
                         }
+                        Button { summary = true } label: { Label("Paradas y comprobantes", systemImage: "list.bullet.rectangle") }
                         Button(role: .destructive) { confirmFinish = true } label: { Label("Terminar ruta", systemImage: "flag.checkered") }
                     } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
                             .frame(width: 44, height: 44).background(Theme.surface, in: Circle()).overlay(Circle().stroke(Theme.line))
                     }
                     .accessibilityLabel("Más opciones")
+                    .accessibilityIdentifier("delivery.more")
                 }
 
                 Button { fullMap = true } label: {
@@ -119,6 +126,7 @@ struct DeliveryModeView: View {
                                     .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.soft, in: Capsule()).padding(.top, 4)
                             }
                             if let notes = d.notes { Label(notes, systemImage: "note.text").font(.system(size: 15)).foregroundStyle(Theme.ink).padding(.top, 4) }
+                            placeMemory(d)
                             Button { editing = d } label: {
                                 Label(d.notes == nil && d.phone == nil && d.packageSize == nil ? String(localized: "Añadir notas") : String(localized: "Editar notas"), systemImage: "square.and.pencil")
                                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary)
@@ -148,7 +156,7 @@ struct DeliveryModeView: View {
                 }
 
                 HStack(spacing: 12) {
-                    Button { model.mark(d, .delivery_completed) } label: {
+                    Button { if model.askProof { proving = d } else { model.mark(d, .delivery_completed) } } label: {
                         VStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 28, weight: .heavy)); Text("Entregado") }
                             .font(.system(size: 18, weight: .heavy))
                             .frame(maxWidth: .infinity, minHeight: 104)
@@ -166,10 +174,26 @@ struct DeliveryModeView: View {
                     }
                 }
 
+                if !model.askProof {
+                    Button { proving = d } label: { Label("Entregar con foto o firma", systemImage: "camera.fill") }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("delivery.proof")
+                }
+
                 HStack(spacing: 8) {
                     if let phone = d.phone, let url = URL(string: "tel:\(phone)") {
                         Link(destination: url) { Text("Llamar").frame(maxWidth: .infinity, minHeight: 44) }
                             .buttonStyle(SecondaryButtonStyle())
+                        Menu {
+                            Button { write(d, phone, whatsApp: true) } label: { Label("WhatsApp", systemImage: "bubble.left.fill") }
+                                .disabled(CustomerMessage.international(phone, country: d.country) == nil)
+                            Button { write(d, phone, whatsApp: false) } label: { Label("SMS", systemImage: "message.fill") }
+                        } label: {
+                            Group { if writing { ProgressView() } else { Text("Avisar") } }.frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(writing)
+                        .accessibilityIdentifier("delivery.message")
                     }
                     Button("Saltar") { model.mark(d, .delivery_skipped) }.buttonStyle(SecondaryButtonStyle())
                 }
@@ -184,6 +208,34 @@ struct DeliveryModeView: View {
         .onAppear { camera = .automatic }
     }
 
+    /// What the driver wrote down the last time they were at this address.
+    @ViewBuilder
+    private func placeMemory(_ d: DeliveryDto) -> some View {
+        if let p = model.records.place(d.placeKey) {
+            if let note = p.note {
+                Label(note, systemImage: "door.left.hand.closed").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.soft, in: RoundedRectangle(cornerRadius: 12)).padding(.top, 6)
+                    .accessibilityIdentifier("delivery.placeNote")
+            }
+            if p.visits > 0 {
+                Text(String(localized: "Entregas anteriores aquí: \(p.visits)")).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 2)
+            }
+        }
+    }
+
+    /// Opens WhatsApp or Messages with the text written; the driver checks it and sends it.
+    private func write(_ d: DeliveryDto, _ phone: String, whatsApp: Bool) {
+        writing = true
+        Task {
+            let text = CustomerMessage.text(await model.customerMoment(d), address: d.streetLine, country: d.country)
+            writing = false
+            if let url = whatsApp ? CustomerMessage.whatsApp(phone, country: d.country, text: text) : CustomerMessage.sms(phone, country: d.country, text: text) {
+                await UIApplication.shared.open(url)
+            }
+        }
+    }
+
     private func finished(_ route: RouteDto) -> some View {
         VStack(spacing: 18) {
             Spacer()
@@ -196,6 +248,9 @@ struct DeliveryModeView: View {
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.softInk).multilineTextAlignment(.center)
             }
             Spacer()
+            Button { summary = true } label: { Label("Resumen del día", systemImage: "doc.text") }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("delivery.summary")
             Button("Cerrar la ruta") { Task { await model.complete(); dismiss() } }
                 .buttonStyle(PrimaryButtonStyle())
         }

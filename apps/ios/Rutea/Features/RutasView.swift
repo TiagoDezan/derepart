@@ -6,6 +6,9 @@ struct RutasView: View {
     @EnvironmentObject var store: Store
     @State private var routes: [RouteSummaryDto] = []
     @State private var loaded = false
+    @State private var day: DayItem?
+
+    private struct DayItem: Identifiable { var id: Date }
 
     private var visible: [RouteSummaryDto] {
         guard !store.isPro else { return routes }
@@ -32,6 +35,10 @@ struct RutasView: View {
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                     }
                     .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture { day = Fmt.parse(r.startedAt ?? r.createdAt).map { DayItem(id: $0) } }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Resumen del día")
                     .swipeActions {
                         Button(role: .destructive) {
                             Task {
@@ -53,6 +60,7 @@ struct RutasView: View {
             .navigationTitle("Rutas")
             .refreshable { await load() }
             .task { await load() }
+            .sheet(item: $day) { DaySummaryView(day: $0.id) }
         }
     }
 

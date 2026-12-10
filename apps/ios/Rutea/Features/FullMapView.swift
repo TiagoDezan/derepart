@@ -15,6 +15,7 @@ struct FullMapView: View {
     /// nil once the driver moves the map by hand.
     @State private var mode: CameraMode? = .follow
     @State private var failing: DeliveryDto?
+    @State private var proving: DeliveryDto?
     @State private var locationDenied = false
     @State private var here: CLLocationCoordinate2D?
 
@@ -58,6 +59,7 @@ struct FullMapView: View {
         .onReceive(model.location.$denied) { locationDenied = $0 }
         .onReceive(model.location.$last) { here in if mode == .follow, let here { follow(here) } }
         .onChange(of: camera.positionedByUser) { _, byUser in if byUser { mode = nil } }
+        .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
                 Button(reason.label) { if let f = failing { model.mark(f, .delivery_failed, reason: reason) } }
@@ -139,7 +141,7 @@ struct FullMapView: View {
                     .buttonStyle(PrimaryButtonStyle(height: 48))
             }
             HStack(spacing: 8) {
-                Button("Entregado") { model.mark(d, .delivery_completed) }
+                Button("Entregado") { if model.askProof { proving = d } else { model.mark(d, .delivery_completed) } }
                     .buttonStyle(PrimaryButtonStyle(color: Theme.success, foreground: Theme.onSuccess, height: 52))
                 Button("No entregado") { failing = d }
                     .font(.system(size: 16, weight: .bold))
@@ -189,7 +191,7 @@ struct FullMapView: View {
                 }
             }
             HStack(spacing: 10) {
-                Button("Entregado") { model.mark(d, .delivery_completed) }
+                Button("Entregado") { if model.askProof { proving = d } else { model.mark(d, .delivery_completed) } }
                     .buttonStyle(PrimaryButtonStyle(color: Theme.success, foreground: Theme.onSuccess))
                 Button("No entregado") { failing = d }
                     .font(.system(size: 17, weight: .bold))

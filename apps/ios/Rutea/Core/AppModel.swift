@@ -1,6 +1,7 @@
 import Combine
 import CoreLocation
 import Foundation
+import MapKit
 import SwiftUI
 import UIKit
 
@@ -27,6 +28,8 @@ final class AppModel: ObservableObject {
     @Published var failingStop: String?
     @AppStorage("appearance") var appearance: String = "system"
     @AppStorage("arrivalAlerts") var arrivalAlerts = true
+    /// "Entregado" asks for a photo or signature first.
+    @AppStorage("askProof") var askProof = false
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
     /// Asks driving mode to open Rutea's own GPS.
@@ -34,7 +37,9 @@ final class AppModel: ObservableObject {
 
     let location = LocationService()
     let guidance = Guidance()
+    let records = LocalRecords()
     private var positions: AnyCancellable?
+    private var recordChanges: AnyCancellable?
 
     var backend: Backend { session == .demo ? DemoBackend.shared : RemoteBackend() }
     var navApp: NavApp { NavApp(rawValue: navAppRaw) ?? .apple }
@@ -53,6 +58,7 @@ final class AppModel: ObservableObject {
         positions = location.$last.compactMap { $0 }.sink { [guidance] here in
             Task { @MainActor in guidance.moved(to: here) }
         }
+        recordChanges = records.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") || UserDefaults.standard.bool(forKey: "demoMode") {
             session = .demo
@@ -60,6 +66,10 @@ final class AppModel: ObservableObject {
             session = .signedIn
             if let data = try? Data(contentsOf: routeCacheURL) { route = try? JSONDecoder().decode(RouteDto.self, from: data) }
         }
+        openRecords()
+        #if DEBUG
+        if args.contains("-cleanRecords") { records.eraseAll() }
+        #endif
     }
 
     var colorScheme: ColorScheme? {
@@ -75,7 +85,14 @@ final class AppModel: ObservableObject {
     func startDemo() {
         UserDefaults.standard.set(true, forKey: "demoMode")
         session = .demo
+        openRecords()
         Task { await refresh() }
+    }
+
+    /// The account is remembered so proofs and address notes are there without network too.
+    private func openRecords() {
+        if session == .signedIn, let id = me?.user.id { UserDefaults.standard.set(id, forKey: "accountId") }
+        records.use(account: session == .demo ? "demo" : session == .signedIn ? UserDefaults.standard.string(forKey: "accountId") : nil)
     }
 
     /// Called once Supabase has a session (sign-in, confirmed sign-up or password reset).
@@ -83,6 +100,7 @@ final class AppModel: ObservableObject {
         do {
             me = try await RemoteBackend().me()
             session = .signedIn
+            openRecords()
             await refresh()
         } catch {
             await SupabaseAuth.shared.signOut()
@@ -97,6 +115,8 @@ final class AppModel: ObservableObject {
         setRoute(nil)
         me = nil
         session = .signedOut
+        UserDefaults.standard.removeObject(forKey: "accountId")
+        openRecords()
     }
 
     /// Server-side Pro (AI label reading is checked there). Only signed-in accounts have a server plan.
@@ -108,6 +128,7 @@ final class AppModel: ObservableObject {
     func deleteAccount() async {
         do {
             try await backend.deleteAccount()
+            records.eraseAll()
             signOut()
         } catch {
             self.error = error.localizedDescription
@@ -119,7 +140,7 @@ final class AppModel: ObservableObject {
     func refresh() async {
         await flushOutbox()
         do {
-            if me == nil { me = try await backend.me() }
+            if me == nil { me = try await backend.me(); openRecords() }
             if let id = route?.id, let fresh = try? await backend.route(id), fresh.status != .completed {
                 setRoute(fresh)
             } else {
@@ -165,7 +186,7 @@ final class AppModel: ObservableObject {
     /// Phone, notes and parcel size of a stop.
     func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async -> Bool {
         guard let r = route else { return false }
-        do { setRoute(try await backend.updateDetails(r.id, d.id, phone: phone, notes: notes, size: size)); return true }
+        do { setRoute(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size)); return true }
         catch { self.error = error.localizedDescription; return false }
     }
 
@@ -228,6 +249,8 @@ final class AppModel: ObservableObject {
                 paywall = .stops
                 return false
             }
+            var d = d
+            if let p = records.place(d.placeKey)?.point { d.lat = p.lat; d.lng = p.lng }  // the door the driver saved
             setRoute(try await backend.addDelivery(r.id, d))
             return true
         } catch {
@@ -277,7 +300,10 @@ final class AppModel: ObservableObject {
     func mark(_ d: DeliveryDto, _ kind: ClientEvent.Kind, reason: FailureReason? = nil) -> Task<Void, Never>? {
         guard var r = route, let i = r.deliveries.firstIndex(where: { $0.id == d.id }) else { return nil }
         switch kind {
-        case .delivery_completed: r.deliveries[i].status = .delivered
+        case .delivery_completed:
+            r.deliveries[i].status = .delivered
+            r.deliveries[i].deliveredAt = ISO8601DateFormatter().string(from: .now)
+            records.update(d.placeKey) { $0.visits += 1 }
         case .delivery_failed: r.deliveries[i].status = .failed; r.deliveries[i].failureReason = reason
         case .delivery_skipped: r.deliveries[i].status = .skipped
         case .delivery_reset: r.deliveries[i].status = .pending
@@ -335,6 +361,27 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    // MARK: - Customer
+
+    /// When the driver gets to the stop, as well as it can be known now.
+    func customerMoment(_ d: DeliveryDto) async -> CustomerMessage.Moment {
+        guard let c = d.coordinate else { return .onTheWay }
+        if let here = await location.current() {
+            if here.meters(to: c) < 80 { return .here }
+            if guidance.state == .guiding, guidance.stopId == d.id { return .arriving(guidance.eta) }
+            let r = MKDirections.Request()
+            r.source = MKMapItem(placemark: MKPlacemark(coordinate: here))
+            r.destination = MKMapItem(placemark: MKPlacemark(coordinate: c))
+            r.transportType = .automobile
+            let directions = MKDirections(request: r)
+            let limit = Task { try? await Task.sleep(for: .seconds(5)); directions.cancel() }
+            defer { limit.cancel() }
+            if let eta = try? await directions.calculateETA() { return .arriving(.now.addingTimeInterval(eta.expectedTravelTime)) }
+        }
+        if let planned = d.etaAt.flatMap(Fmt.parse), planned > .now { return .arriving(planned) }
+        return .onTheWay
+    }
+
     // MARK: - Navigation
 
     func navigate(to d: DeliveryDto) {
@@ -367,6 +414,7 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     private var waiters: [CheckedContinuation<CLLocationCoordinate2D?, Never>] = []
     @Published var last: CLLocation?
     @Published private(set) var denied = false
+    private var updating = false
 
     override init() {
         super.init()
@@ -385,7 +433,25 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
+    /// A fix good enough to mark a door; the best one after a few seconds otherwise.
+    @MainActor
+    func precise() async -> CLLocation? {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        guard ![.denied, .restricted].contains(manager.authorizationStatus) else { return nil }
+        let from = Date.now
+        if !updating { manager.startUpdatingLocation() }
+        defer { if !updating { manager.stopUpdatingLocation() } }
+        var best: CLLocation?
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .seconds(0.4))
+            if let l = last, l.timestamp > from.addingTimeInterval(-5), l.horizontalAccuracy >= 0, l.horizontalAccuracy <= (best?.horizontalAccuracy ?? .infinity) { best = l }
+            if let best, best.horizontalAccuracy <= 15 { break }
+        }
+        return best.flatMap { $0.horizontalAccuracy <= 50 ? $0 : nil }
+    }
+
     func startUpdating() {
+        updating = true
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         // The GPS goes on speaking with the phone locked or another app in front.
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
@@ -397,6 +463,7 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     func stopUpdating() {
+        updating = false
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         manager.desiredAccuracy = kCLLocationAccuracyBest

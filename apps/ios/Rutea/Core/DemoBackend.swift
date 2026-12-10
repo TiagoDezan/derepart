@@ -52,8 +52,8 @@ actor DemoBackend: Backend {
 
     func deleteRoute(_ id: String) async throws { store[id] = nil }
 
-    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
-        guard var r = store[routeId], let i = r.deliveries.firstIndex(where: { $0.id == deliveryId }) else { throw APIError(code: "NOT_FOUND") }
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
+        guard var r = store[routeId], let i = r.deliveries.firstIndex(where: { $0.id == d.id }) else { throw APIError(code: "NOT_FOUND") }
         r.deliveries[i].phone = phone; r.deliveries[i].notes = notes; r.deliveries[i].packageSize = size
         store[routeId] = r
         return r
@@ -131,6 +131,7 @@ actor DemoBackend: Backend {
     func start(_ routeId: String) async throws -> RouteDto {
         guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
         r.status = .in_progress
+        r.startedAt = iso.string(from: Date())
         store[routeId] = r
         return r
     }
@@ -157,6 +158,7 @@ actor DemoBackend: Backend {
         guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
         for i in r.deliveries.indices where r.deliveries[i].status.isOpen { r.deliveries[i].status = .skipped }
         r.status = .completed
+        r.completedAt = iso.string(from: Date())
         store[routeId] = r
         return r
     }

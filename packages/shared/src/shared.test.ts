@@ -10,6 +10,7 @@ import {
   haversineM,
   nameSimilarity,
   provinceFromPostalCode,
+  updateDeliverySchema,
 } from './index';
 
 describe('geo', () => {
@@ -74,5 +75,11 @@ describe('format', () => {
     expect(f.liters).toBeCloseTo(4.381, 3);
     expect(f.cost).toBeCloseTo(6.79, 2);
     expect(estimateFuel(67_400, null, 1.55)).toBeNull();
+  });
+});
+
+describe('updateDeliverySchema', () => {
+  it('keeps what was not sent', () => {
+    expect(updateDeliverySchema.parse({ phone: '600', notes: 'x' })).toEqual({ phone: '600', notes: 'x' });
   });
 });

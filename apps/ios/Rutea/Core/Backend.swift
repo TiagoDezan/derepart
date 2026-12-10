@@ -11,7 +11,7 @@ protocol Backend {
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto
     func deleteRoute(_ id: String) async throws
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto
-    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
     func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto
@@ -65,18 +65,21 @@ struct RemoteBackend: Backend {
     func deleteRoute(_ id: String) async throws { try await api.delete("/api/routes/\(id)") }
     private struct UpdateStart: Encodable { var start: CreateRoute.Start }
     /// Always sends the three fields, so clearing one (null / "") reaches the server.
+    /// Priority and country go along because older servers reset them when they are missing.
     private struct UpdateDetails: Encodable {
-        var phone: String?, notes: String?, packageSize: PackageSize?
-        enum CodingKeys: String, CodingKey { case phone, notes, packageSize }
+        var phone: String?, notes: String?, packageSize: PackageSize?, priority: Priority, country: String
+        enum CodingKeys: String, CodingKey { case phone, notes, packageSize, priority, country }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(phone ?? "", forKey: .phone)
             try c.encode(notes ?? "", forKey: .notes)
             try c.encode(packageSize, forKey: .packageSize)
+            try c.encode(priority, forKey: .priority)
+            try c.encode(country, forKey: .country)
         }
     }
-    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
-        try await api.patch("/api/routes/\(routeId)/deliveries/\(deliveryId)", UpdateDetails(phone: phone, notes: notes, packageSize: size))
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
+        try await api.patch("/api/routes/\(routeId)/deliveries/\(d.id)", UpdateDetails(phone: phone, notes: notes, packageSize: size, priority: d.priority, country: d.country))
     }
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
         try await api.patch("/api/routes/\(routeId)", UpdateStart(start: .init(lat: start.lat, lng: start.lng, label: label)))
