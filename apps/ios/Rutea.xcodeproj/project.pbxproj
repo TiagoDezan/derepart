@@ -41,6 +41,7 @@
 		A48A748B52B7BFE29385718C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC209DA517DCC53BF1111B80 /* Theme.swift */; };
 		A6858F179E3584FC7D2464ED /* RouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = B228CDEF08F497911DE93504 /* RouteMap.swift */; };
 		A6BA731720AD063B85535771 /* ConfirmAddressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBAFA4574BEF395FE6AC83A9 /* ConfirmAddressView.swift */; };
+		AB62EFEC8585A5DE3FC9B1EA /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D8A3F4A0CA84884D913892E /* Guidance.swift */; };
 		AD31F9BCFD1F219D1FDB05EA /* ArrivalMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1073FE2E57B74D3029E54AC /* ArrivalMonitor.swift */; };
 		AFFA71426B3F4F3261AC7630 /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */; };
 		B3C8BA82CDA73D3ECD5A7967 /* AddressFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FE6B244E05CEE5A632939E /* AddressFlowTests.swift */; };
@@ -54,6 +55,7 @@
 		DE07032740C8A020965F4CA2 /* RutasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EE6ECF3F4F6502AD48408ED /* RutasView.swift */; };
 		DEBF3BF222B7E44E42CD9727 /* ArrivalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0058CF08441135C9B01D0F91 /* ArrivalTests.swift */; };
 		E345EB715B4351A0F74FBA79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC209DA517DCC53BF1111B80 /* Theme.swift */; };
+		E3F9ABCEEC680DD2367B321E /* GPSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B249F8E3278EE98072CCE91 /* GPSTests.swift */; };
 		EDBB1A6E51A12F6673561472 /* Rutea.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 4BBE90773BE4AD4273052A84 /* Rutea.storekit */; };
 		F048E843880FD81CF458DCDA /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B800ECC618C43155CC4F26 /* WelcomeView.swift */; };
 		F1924E11A156B7AEBC52A610 /* AjustesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */; };
@@ -97,6 +99,7 @@
 		0058CF08441135C9B01D0F91 /* ArrivalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrivalTests.swift; sourceTree = "<group>"; };
 		05F1E3C14E99C8A3D6ACE7C3 /* RouteExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteExport.swift; sourceTree = "<group>"; };
 		08BAA8338E10D8BEB1550439 /* StopDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopDetailsView.swift; sourceTree = "<group>"; };
+		0D8A3F4A0CA84884D913892E /* Guidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>"; };
 		0E31148F793602E88DD975AE /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AjustesView.swift; sourceTree = "<group>"; };
 		260BCDA70800844A75F9494D /* RuteaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuteaApp.swift; sourceTree = "<group>"; };
@@ -111,6 +114,7 @@
 		5F96372063E9975D8B8B8140 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoBackend.swift; sourceTree = "<group>"; };
 		686C2784EDB31AC0DF151973 /* PlaceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceViews.swift; sourceTree = "<group>"; };
+		6B249F8E3278EE98072CCE91 /* GPSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSTests.swift; sourceTree = "<group>"; };
 		76E0F1A3C7541EC9B5E5BFBA /* ImportPhotosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportPhotosView.swift; sourceTree = "<group>"; };
 		78762080791C704523CE6937 /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
 		78B800ECC618C43155CC4F26 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
@@ -188,6 +192,7 @@
 				53FE6B244E05CEE5A632939E /* AddressFlowTests.swift */,
 				0058CF08441135C9B01D0F91 /* ArrivalTests.swift */,
 				80E7FE403484427B00B40FDB /* ExportTests.swift */,
+				6B249F8E3278EE98072CCE91 /* GPSTests.swift */,
 				FC7595A2D7EBAA8C1C0811D9 /* RoutePresenceTests.swift */,
 				5917F8180F89D80F9EB6DE9F /* RuteaShots.swift */,
 			);
@@ -273,6 +278,7 @@
 				AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */,
 				6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */,
 				78762080791C704523CE6937 /* Format.swift */,
+				0D8A3F4A0CA84884D913892E /* Guidance.swift */,
 				9B6305C0DC5C4E095D321D27 /* LabelParser.swift */,
 				0E31148F793602E88DD975AE /* Models.swift */,
 				C7DFED8C460EAF4330652225 /* PlaceSearch.swift */,
@@ -432,6 +438,7 @@
 				9778CD95EF8F79C2168B2D98 /* DemoBackend.swift in Sources */,
 				52FC9D7790114D0A502214E3 /* Format.swift in Sources */,
 				0D3925080414FD82885C8458 /* FullMapView.swift in Sources */,
+				AB62EFEC8585A5DE3FC9B1EA /* Guidance.swift in Sources */,
 				0FDFDFA1A72D794B3A03D3E7 /* HoyView.swift in Sources */,
 				9235CFB1B751CB1BA0CC8306 /* ImportPhotosView.swift in Sources */,
 				1F3F68F1964BFD6DDA3B44CF /* LabelParser.swift in Sources */,
@@ -478,6 +485,7 @@
 				B3C8BA82CDA73D3ECD5A7967 /* AddressFlowTests.swift in Sources */,
 				DEBF3BF222B7E44E42CD9727 /* ArrivalTests.swift in Sources */,
 				B62C1633197EE6A1265AFC49 /* ExportTests.swift in Sources */,
+				E3F9ABCEEC680DD2367B321E /* GPSTests.swift in Sources */,
 				2C5B4766D265830476DAAB2C /* RoutePresenceTests.swift in Sources */,
 				D04075706880DA1A7FCF7054 /* RuteaShots.swift in Sources */,
 			);

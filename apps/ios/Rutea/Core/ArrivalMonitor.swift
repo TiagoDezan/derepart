@@ -122,7 +122,8 @@ extension ArrivalMonitor: CLLocationManagerDelegate {
 extension ArrivalMonitor: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .list, .sound])
+        // The GPS screen already says it, with the same buttons.
+        Task { @MainActor in done(Guidance.isGuiding ? [] : [.banner, .list, .sound]) }
     }
 
     /// The completion handler has to run on the main thread (the async version of this method crashes there).

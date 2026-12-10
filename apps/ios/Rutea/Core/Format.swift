@@ -12,6 +12,11 @@ enum Fmt {
         return km.formatted(.number.precision(.fractionLength(km < 100 ? 1 : 0)).locale(es)) + " km"
     }
 
+    /// For directions, where every meter changes: "320 m" · "1,2 km".
+    static func roughDistance(_ meters: Double) -> String {
+        distance(meters < 1000 ? (meters / 10).rounded() * 10 : meters)
+    }
+
     /// "16 min" · "2 h 10"
     static func duration(_ seconds: Double?) -> String {
         guard let seconds else { return "—" }

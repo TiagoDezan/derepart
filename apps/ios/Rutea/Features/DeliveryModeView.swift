@@ -28,6 +28,11 @@ struct DeliveryModeView: View {
         }
         .background(Theme.background)
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: model.openGPS, initial: true) { _, open in
+            guard open else { return }
+            model.openGPS = false
+            if vSize != .compact { fullMap = true }  // in landscape the GPS is already on screen
+        }
         .task(id: model.failingStop) {
             guard let id = model.failingStop else { return }
             fullMap = false
@@ -85,14 +90,14 @@ struct DeliveryModeView: View {
                         .frame(height: 150)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay(alignment: .bottomTrailing) {
-                            Label("Ver mapa", systemImage: "arrow.up.left.and.arrow.down.right")
+                            Label("Abrir GPS", systemImage: "location.north.circle.fill")
                                 .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                                 .padding(.horizontal, 14).padding(.vertical, 10)
                                 .background(Color(hex: 0x0E1A1F), in: Capsule())
                                 .padding(12)
                         }
                 }
-                .accessibilityLabel("Ver mapa a pantalla completa")
+                .accessibilityLabel("Abrir GPS")
                 .accessibilityIdentifier("delivery.map")
 
                 Card(padding: 18) {
