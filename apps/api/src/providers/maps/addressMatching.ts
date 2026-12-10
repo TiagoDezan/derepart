@@ -2,6 +2,7 @@ import {
   expandStreetType,
   isSpanishPostalCode,
   nameSimilarity,
+  normalizeForCompare,
   provinceFromPostalCode,
   type AddressCorrection,
   type AddressIssue,
@@ -148,6 +149,53 @@ export function classify(q: AddressQuery, candidates: GeocodeCandidate[]): Geoco
     messages.push('Corrigimos alguns dados do endereço. Confira antes de confirmar.');
   }
   return { status: material ? 'needs_review' : 'ok', best, candidates: sorted.slice(0, 5), messages };
+}
+
+/**
+ * Looser searches for an address that was not found, from closest to farthest:
+ * the street without its number, its most distinctive word (rural labels say "Calle Partido
+ * Comparate" for the district "Comparate"), and the town.
+ */
+export function nearbyQueries(q: AddressQuery): AddressQuery[] {
+  const place = q.city ?? '';
+  const base = { country: q.country, postalCode: q.postalCode, province: q.province };
+  const texts: string[] = [];
+  if (q.street && place) {
+    const words = normalizeForCompare(q.street, { dropStreetType: true }).split(' ').filter((w) => w.length >= 4);
+    texts.push(`${q.street}, ${place}`);
+    const last = words.at(-1);
+    if (last) texts.push(`${last}, ${place}`);
+  }
+  if (place) texts.push(place);
+  return [...new Set(texts)].map((query) => ({ ...base, query }));
+}
+
+/** Keeps what is in the same town (or postal code), best name match first, town centre last. */
+export function rankNearby(q: AddressQuery, found: RawCandidate[]): GeocodeCandidate[] {
+  const inTown = found.filter(
+    (c) =>
+      (!!q.postalCode && c.postalCode === q.postalCode) ||
+      (!!q.city &&
+        nameSimilarity(q.city, c.city) >= 0.8 &&
+        (!q.postalCode || !c.postalCode || c.postalCode.slice(0, 2) === q.postalCode.slice(0, 2))),
+  );
+  const ranked = inTown
+    .map((c) => {
+      const sim = q.street ? nameSimilarity(c.street, q.street, true) : 0;
+      const town = !!q.city && nameSimilarity(q.city, c.street) >= 0.95 && c.precision === 'locality';
+      return { c, sim, town };
+    })
+    .filter((x) => x.town || x.sim >= 0.55)
+    .sort((a, b) => Number(a.town) - Number(b.town) || b.sim - a.sim)
+    .map(({ c, sim }) => ({ ...stripInternal(c), score: Math.round(Math.min(0.39, sim * 0.39) * 1000) / 1000, issues: ['low_precision' as const], corrections: [] }));
+  // One entry per name: a town comes both as municipality and as village.
+  const names = new Set<string>();
+  return dedupe(ranked)
+    .filter((c) => {
+      const key = normalizeForCompare(c.street) + (c.precision === 'locality' ? '' : `|${c.precision}`);
+      return names.has(key) ? false : (names.add(key), true);
+    })
+    .slice(0, 4);
 }
 
 function distanceDeg(a: GeocodeCandidate, b: GeocodeCandidate) {

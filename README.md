@@ -312,7 +312,12 @@ cd apps/ios && xcodegen && open Rutea.xcodeproj
 cd apps/android && cp local.properties.example local.properties   # ajuste sdk.dir e RUTEA_API_BASE_URL
 ./gradlew :app:assembleDebug testDebugUnitTest
 # modo demo, sem servidor: adb shell am start -n app.rutea.android/.MainActivity --ez demo true
+# API local (só em debug): ... --es apiBaseURL http://10.0.2.2:8787   (no iOS: argumento -apiBaseURL http://localhost:8787)
 ```
+
+O login dos apps é o **Supabase Auth** (criar conta, entrar, código por e-mail e recuperar senha, tudo dentro do app).
+A URL do projeto e a publishable key ficam em `AppConfig` (`SupabaseAuth.swift` / `SupabaseAuth.kt`). Os e-mails do
+Supabase precisam de SMTP próprio (ex.: Resend) com o código `{{ .Token }}` nos modelos de confirmação e de recuperação.
 
 ## 🗺️ Próximos passos
 

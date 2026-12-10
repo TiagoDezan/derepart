@@ -12,12 +12,15 @@ actor DemoBackend: Backend {
     private let iso = ISO8601DateFormatter()
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-emptyDemo") { return }  // screenshots of an empty day
+        #endif
         let route = Self.sampleRoute(start: LatLng(lat: 36.62226, lng: -4.49986))
         store[route.id] = route
     }
 
     func me() async throws -> MeDto {
-        MeDto(user: UserDto(id: "demo", name: "Repartidor", email: "demo@rutea.app", orgId: "demo"), settings: settings, token: nil)
+        MeDto(user: UserDto(id: "demo", name: String(localized: "Repartidor"), email: String(localized: "demo@rutea.app"), orgId: "demo"), settings: settings, token: nil)
     }
 
     func activeRoute() async throws -> RouteDto? {
@@ -40,7 +43,7 @@ actor DemoBackend: Backend {
     }
 
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto {
-        let r = RouteDto(id: UUID().uuidString.lowercased(), name: name ?? "Ruta de hoy", status: .draft, optimizationMode: settings.defaultMode,
+        let r = RouteDto(id: UUID().uuidString.lowercased(), name: name ?? String(localized: "Ruta de hoy"), status: .draft, optimizationMode: settings.defaultMode,
                          returnToStart: false, start: .init(label: label, lat: start.lat, lng: start.lng),
                          deliveriesTotal: 0, deliveriesDone: 0, deliveriesFailed: 0, createdAt: iso.string(from: Date()), deliveries: [])
         store[r.id] = r
@@ -48,6 +51,21 @@ actor DemoBackend: Backend {
     }
 
     func deleteRoute(_ id: String) async throws { store[id] = nil }
+
+    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
+        guard var r = store[routeId], let i = r.deliveries.firstIndex(where: { $0.id == deliveryId }) else { throw APIError(code: "NOT_FOUND") }
+        r.deliveries[i].phone = phone; r.deliveries[i].notes = notes; r.deliveries[i].packageSize = size
+        store[routeId] = r
+        return r
+    }
+
+    func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        r.start = .init(label: label, lat: start.lat, lng: start.lng)
+        r.plan?.stale = true
+        store[routeId] = r
+        return r
+    }
 
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto {
         guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
@@ -146,7 +164,8 @@ actor DemoBackend: Backend {
     func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult {
         let (fields, conf) = LabelParser.parse(text)
         let query = [fields.street, fields.number, fields.postalCode, fields.city, "España"].compactMap { $0 }.joined(separator: " ")
-        let geo = try? await geocode(query: query)
+        let geo = fields.street == nil ? try? await geocode(query: query)
+            : try? await geocode(AddressFields(street: fields.street ?? "", number: fields.number, postalCode: fields.postalCode, city: fields.city))
         return RecognitionResult(fields: fields, confidence: conf, usedAi: false, aiSuggested: conf < 0.6, geocode: geo, warnings: [])
     }
 
@@ -162,6 +181,22 @@ actor DemoBackend: Backend {
                                     lat: loc.coordinate.latitude, lng: loc.coordinate.longitude, score: m.subThoroughfare != nil ? 0.9 : 0.6, corrections: [])
         }
         return GeocodeResponse(status: cands.isEmpty ? "not_found" : "ok", best: cands.first, candidates: cands, messages: [])
+    }
+
+    /// Apple's geocoder answers with the town when it doesn't know the street: that is not the address.
+    func geocode(_ a: AddressFields) async throws -> GeocodeResponse {
+        let res = try await geocode(query: [a.street, a.number, a.postalCode, a.city, "España"].compactMap { $0 }.joined(separator: " "))
+        let wanted = Set(AddressWords.of(a.street))
+        let hits = res.candidates.filter { c in
+            guard let s = c.street else { return false }
+            return wanted.isEmpty || wanted.isSubset(of: AddressWords.of(s))
+        }.map { c -> GeocodeCandidate in
+            guard let n = a.number, c.number != n else { return c }
+            var c = c
+            c.issues = [c.number == nil ? "number_missing" : "number_mismatch"]
+            return c
+        }
+        return GeocodeResponse(status: hits.first.map { $0.isApproximate ? "needs_review" : "ok" } ?? "not_found", best: hits.first, candidates: hits, messages: [])
     }
 
     func stats() async throws -> StatsDto {
@@ -221,7 +256,7 @@ actor DemoBackend: Backend {
         DeliveryDto(id: UUID().uuidString.lowercased(), routeId: routeId, recipientName: d.recipientName, phone: d.phone, street: d.street,
                     number: d.number, complement: d.complement, postalCode: d.postalCode, city: d.city, province: d.province,
                     country: d.country, formattedAddress: d.formattedAddress, lat: d.lat, lng: d.lng, notes: d.notes,
-                    priority: d.priority, timeWindowStart: d.timeWindowStart, timeWindowEnd: d.timeWindowEnd, status: .pending,
+                    priority: d.priority, packageSize: d.packageSize, timeWindowStart: d.timeWindowStart, timeWindowEnd: d.timeWindowEnd, status: .pending,
                     failureReason: nil, sequence: nil, legDistanceM: nil, legDurationS: nil, etaAt: nil, windowViolated: false, deliveredAt: nil)
     }
 

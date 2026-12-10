@@ -1,0 +1,209 @@
+{
+  "sourceLanguage": "es",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea nutzt die Kamera, um Adressen auf Paketetiketten zu lesen. Fotos werden nur gesendet, wenn du das Lesen mit KI aktivierst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea uses the camera to read addresses from parcel labels. Photos are only sent if you turn on AI reading."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea usa la cámara para leer las direcciones de las etiquetas de los paquetes. Las fotos solo se envían si activas la lectura con IA."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea utilise l'appareil photo pour lire les adresses sur les étiquettes des colis. Les photos ne sont envoyées que si vous activez la lecture par IA."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea usa la fotocamera per leggere gli indirizzi sulle etichette dei pacchi. Le foto vengono inviate solo se attivi la lettura con IA."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Rutea usa a câmera para ler os endereços nas etiquetas dos pacotes. As fotos só são enviadas se você ativar a leitura com IA."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea nutzt deinen Standort, um die Route ab deiner Position zu berechnen und dich bei Abweichungen zu warnen. Er wird nicht gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea uses your location to plan the route from where you are and warn you if you leave it. It isn't stored."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea usa tu ubicación para calcular la ruta desde donde estás y avisarte si te sales de ella. No se guarda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea utilise votre position pour calculer la tournée depuis l'endroit où vous êtes et vous avertir si vous en sortez. Elle n'est pas conservée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea usa la tua posizione per calcolare il percorso da dove sei e avvisarti se ne esci. Non viene salvata."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Rutea usa sua localização para calcular a rota a partir de onde você está e avisar se você sair dela. Ela não é guardada."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea nutzt das Mikrofon, damit du Lieferadressen diktieren kannst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea uses the microphone so you can dictate delivery addresses."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea usa el micrófono para que dictes las direcciones de entrega."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea utilise le micro pour que vous dictiez les adresses de livraison."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea usa il microfono per farti dettare gli indirizzi di consegna."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Rutea usa o microfone para você ditar os endereços de entrega."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea kann Adressen aus vorhandenen Etikettfotos lesen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea can read addresses from label photos you already have."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea puede leer direcciones de fotos de etiquetas que ya tengas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea peut lire les adresses sur des photos d'étiquettes que vous avez déjà."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea può leggere gli indirizzi dalle foto di etichette che hai già."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Rutea pode ler endereços de fotos de etiquetas que você já tenha."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea wandelt deine Stimme in Text um, um diktierte Adressen hinzuzufügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea turns your voice into text to add the addresses you dictate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea convierte tu voz en texto para añadir las direcciones que dictas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea convertit votre voix en texte pour ajouter les adresses que vous dictez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutea converte la tua voce in testo per aggiungere gli indirizzi che detti."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Rutea converte sua voz em texto para adicionar os endereços que você dita."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

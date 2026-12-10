@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
             demoFlag = debug && intent.getBooleanExtra("demo", false),
             forcePro = debug && intent.getBooleanExtra("forcePro", false),
         )
+        if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
         val skipSplash = savedInstanceState != null || (debug && intent.getBooleanExtra("noSplash", false))
         setContent {
             val dark = when (model.appearance) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }

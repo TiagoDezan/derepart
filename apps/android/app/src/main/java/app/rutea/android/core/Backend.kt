@@ -20,7 +20,10 @@ interface Backend {
     suspend fun sendEvents(routeId: String, events: List<ClientEvent>): RouteDto
     suspend fun complete(routeId: String): RouteDto
     suspend fun recognize(text: String, confidence: Double?, allowAi: Boolean): RecognitionResult
-    suspend fun geocode(query: String): GeocodeResponse
+    /** Field by field: the server cross-checks number, postal code and town. */
+    suspend fun geocode(address: AddressFields): GeocodeResponse
+    /** Search as you type; `near` only orders the results. */
+    suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion>
     suspend fun stats(): StatsDto
     suspend fun deleteAccount()
     /** Sends a Google Play purchase so the server can verify Rutea Pro (AI label reading is checked there). */
@@ -37,7 +40,8 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     @Serializable private class Events(val events: List<ClientEvent>)
     @Serializable private class Complete(val skipRemaining: Boolean = true)
     @Serializable private class Recognize(val text: String, val ocrConfidence: Double?, val allowAi: Boolean)
-    @Serializable private class Geocode(val query: String)
+    @Serializable private class Suggest(val q: String, val lat: Double?, val lng: Double?)
+    @Serializable private class Places(val places: List<PlaceSuggestion>)
     @Serializable private class Empty
     @Serializable private class Purchase(val productId: String, val purchaseToken: String)
     @Serializable private class PurchaseResult(val pro: Boolean)
@@ -60,7 +64,9 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     override suspend fun complete(routeId: String): RouteDto = api.post("/api/routes/$routeId/complete", Complete())
     override suspend fun recognize(text: String, confidence: Double?, allowAi: Boolean): RecognitionResult =
         api.post("/api/recognition/text", Recognize(text, confidence, allowAi))
-    override suspend fun geocode(query: String): GeocodeResponse = api.post("/api/geocode", Geocode(query))
+    override suspend fun geocode(address: AddressFields): GeocodeResponse = api.post("/api/geocode", address)
+    override suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion> =
+        api.post<Places, Suggest>("/api/geocode/suggest", Suggest(text, near?.lat, near?.lng)).places
     override suspend fun stats(): StatsDto = api.get("/api/stats")
     override suspend fun deleteAccount() = api.delete("/api/me")
     override suspend fun syncPurchase(productId: String, purchaseToken: String) {

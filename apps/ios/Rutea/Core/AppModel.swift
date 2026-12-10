@@ -38,7 +38,7 @@ final class AppModel: ObservableObject {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") || UserDefaults.standard.bool(forKey: "demoMode") {
             session = .demo
-        } else if APIClient.shared.token != nil {
+        } else if SupabaseAuth.shared.isSignedIn {
             session = .signedIn
             if let data = try? Data(contentsOf: routeCacheURL) { route = try? JSONDecoder().decode(RouteDto.self, from: data) }
         }
@@ -60,27 +60,20 @@ final class AppModel: ObservableObject {
         Task { await refresh() }
     }
 
-    func signIn(email: String, password: String) async {
-        struct Login: Encodable { var email: String; var password: String }
-        busy = true
-        defer { busy = false }
+    /// Called once Supabase has a session (sign-in, confirmed sign-up or password reset).
+    func didSignIn() async {
         do {
-            let me: MeDto = try await APIClient.shared.post("/api/auth/login", Login(email: email, password: password))
-            guard let token = me.token else { throw APIError(code: "INTERNAL") }
-            APIClient.shared.token = token
-            self.me = me
+            me = try await RemoteBackend().me()
             session = .signedIn
             await refresh()
         } catch {
+            await SupabaseAuth.shared.signOut()
             self.error = error.localizedDescription
         }
     }
 
     func signOut() {
-        if session == .signedIn {
-            Task { let _: APIClient.Empty? = try? await APIClient.shared.post("/api/auth/logout", [String: String]()) }
-        }
-        APIClient.shared.token = nil
+        Task { await SupabaseAuth.shared.signOut() }
         UserDefaults.standard.set(false, forKey: "demoMode")
         try? FileManager.default.removeItem(at: routeCacheURL)
         route = nil
@@ -129,14 +122,76 @@ final class AppModel: ObservableObject {
         else { try? FileManager.default.removeItem(at: routeCacheURL) }
     }
 
-    /// Creates today's route if there is none, starting where the driver is.
-    func ensureRoute() async throws -> RouteDto {
+    /// Creates today's route if there is none, starting where the driver is (or at the start they chose).
+    func ensureRoute(start chosen: GeocodeCandidate? = nil) async throws -> RouteDto {
         if let route, route.status != .completed { return route }
-        let here = await location.current()
-        let start = here.map { LatLng(lat: $0.latitude, lng: $0.longitude) } ?? LatLng(lat: 36.62226, lng: -4.49986)
-        let r = try await backend.createRoute(name: "Ruta del \(Fmt.day(ISO8601DateFormatter().string(from: Date())))", start: start, label: "Mi ubicación")
+        var start = LatLng(lat: 36.62226, lng: -4.49986)
+        var label = String(localized: "Mi ubicación")
+        if let chosen {
+            start = LatLng(lat: chosen.lat, lng: chosen.lng); label = chosen.formattedAddress
+        } else if let here = await location.current() {
+            start = LatLng(lat: here.latitude, lng: here.longitude)
+        }
+        let r = try await backend.createRoute(name: String(localized: "Ruta del \(Fmt.day(ISO8601DateFormatter().string(from: Date())))"), start: start, label: label)
         setRoute(r)
         return r
+    }
+
+    /// Phone, notes and parcel size of a stop.
+    func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async -> Bool {
+        guard let r = route else { return false }
+        do { setRoute(try await backend.updateDetails(r.id, d.id, phone: phone, notes: notes, size: size)); return true }
+        catch { self.error = error.localizedDescription; return false }
+    }
+
+    /// Changes where the route starts: an address, or nil for the current location.
+    func setStart(_ place: GeocodeCandidate?) async {
+        do {
+            guard let r = route, r.status != .completed else { _ = try await ensureRoute(start: place); return }
+            var start: LatLng, label: String
+            if let place {
+                start = LatLng(lat: place.lat, lng: place.lng); label = place.formattedAddress
+            } else {
+                guard let here = await location.current() else { error = APIError(code: "LOCATION_UNAVAILABLE").errorDescription; return }
+                start = LatLng(lat: here.latitude, lng: here.longitude); label = String(localized: "Mi ubicación")
+            }
+            setRoute(try await backend.updateStart(r.id, start: start, label: label))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The stop to add for a recognised address (best geocode candidate).
+    static func delivery(from r: RecognitionResult, source: String) -> NewDelivery? {
+        guard let c = r.geocode?.best else { return nil }
+        let f = r.fields
+        return NewDelivery(recipientName: f.recipientName, phone: f.phone, street: c.street ?? f.street ?? c.formattedAddress,
+                           number: c.number ?? f.number, complement: f.complement, postalCode: c.postalCode ?? f.postalCode,
+                           city: c.city ?? f.city, province: c.province, country: c.country, formattedAddress: c.formattedAddress,
+                           lat: c.lat, lng: c.lng, priority: f.notes?.lowercased().contains("urgente") == true ? .urgent : .normal,
+                           source: source, confidence: min(1, max(0, r.confidence)))
+    }
+
+    /// True when the result can be added without the driver checking it.
+    static func isConfident(_ r: RecognitionResult) -> Bool {
+        guard let g = r.geocode, g.status == "ok", let best = g.best, best.score >= 0.75 else { return false }
+        // The map must have found the street that was read (or say it corrected it).
+        // Same postal code, or the same town, when the label has them.
+        if let pc = r.fields.postalCode, let fpc = best.postalCode, pc != fpc, !best.corrections.contains(where: { $0.field == "postalCode" }) { return false }
+        if r.fields.postalCode == nil, let city = r.fields.city, let fcity = best.city {
+            let a = streetWords(city), b = streetWords(fcity)
+            if !a.isEmpty, !b.isEmpty, a.isDisjoint(with: b) { return false }
+        }
+        guard let read = r.fields.street, let found = best.street, !best.corrections.contains(where: { $0.field == "street" }) else { return true }
+        let a = streetWords(read), b = streetWords(found)
+        return a.isEmpty || b.isEmpty || !a.isDisjoint(with: b)
+    }
+
+    private static let streetTypes: Set<String> = ["calle", "c", "cl", "avenida", "av", "avda", "paseo", "pº", "plaza", "pl", "pza", "camino", "carretera", "ctra", "urbanizacion", "urb", "de", "del", "la", "las", "los", "el"]
+    private static func streetWords(_ s: String) -> Set<String> {
+        let words = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count >= 3 && !streetTypes.contains($0) }
+        return Set(words)
     }
 
     /// Adds a stop. Returns false when the free plan is full (the paywall is shown instead).
@@ -225,6 +280,13 @@ final class AppModel: ObservableObject {
 
     private func saveOutbox() {
         if let data = try? JSONEncoder().encode(pendingEvents) { try? data.write(to: outboxURL, options: .completeFileProtection) }
+    }
+
+    /// Where to look for places first: the driver, or the start of the route.
+    var searchCenter: CLLocationCoordinate2D? {
+        if let here = location.last { return here.coordinate }
+        if let s = route?.start, let lat = s.lat, let lng = s.lng { return .init(latitude: lat, longitude: lng) }
+        return nil
     }
 
     // MARK: - Navigation

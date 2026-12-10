@@ -21,7 +21,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class ApiError(val code: String, private val serverMessage: String? = null) : Exception(code) {
-    override val message: String get() = serverMessage ?: MESSAGES[code] ?: "Algo ha fallado. Inténtalo de nuevo."
+    override val message: String get() = MESSAGES[code] ?: serverMessage ?: "Algo ha fallado. Inténtalo de nuevo."
 
     companion object {
         val OFFLINE get() = ApiError("OFFLINE")
@@ -52,15 +52,13 @@ val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefault
  */
 class ApiClient(context: Context) {
     private val prefs = context.getSharedPreferences("rutea", Context.MODE_PRIVATE)
-    private val tokens = TokenStore(context)
+    val auth = SupabaseAuth(TokenStore(context))
 
+    /** Fixed in release builds; debug builds accept an override (intent extra `apiBaseURL`, for QA). */
     var baseUrl: String
-        get() = prefs.getString("apiBaseURL", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL.ifBlank { "http://10.0.2.2:8787" }
+        get() = (if (BuildConfig.DEBUG) prefs.getString("apiBaseURL", null)?.takeIf { it.isNotBlank() } else null)
+            ?: BuildConfig.API_BASE_URL.ifBlank { "https://rutea-api.noobperdido.com" }
         set(value) = prefs.edit().putString("apiBaseURL", value.trim().trimEnd('/')).apply()
-
-    var token: String?
-        get() = tokens.read()
-        set(value) = if (value == null) tokens.clear() else tokens.save(value)
 
     suspend inline fun <reified T> get(path: String): T = decode(send("GET", path, null))
     suspend inline fun <reified T, reified B> post(path: String, body: B): T = decode(send("POST", path, json.encodeToString(body)))
@@ -72,7 +70,19 @@ class ApiClient(context: Context) {
 
     @Serializable private class ErrorWrapper(val error: E) { @Serializable class E(val code: String, val message: String? = null) }
 
-    suspend fun send(method: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
+    suspend fun send(method: String, path: String, body: String?, retried: Boolean = false): String {
+        val token = if (auth.isSignedIn) auth.accessToken() else null
+        return try {
+            rawSend(method, path, body, token)
+        } catch (e: ApiError) {
+            // The token may have been revoked or expired early: refresh once and retry.
+            if (e.code != "UNAUTHENTICATED" || token == null || retried) throw e
+            auth.refresh(token)
+            send(method, path, body, retried = true)
+        }
+    }
+
+    private suspend fun rawSend(method: String, path: String, body: String?, token: String?): String = withContext(Dispatchers.IO) {
         val conn = (URL(baseUrl + path).openConnection() as HttpURLConnection)
         try {
             conn.requestMethod = method
@@ -108,7 +118,7 @@ class ApiClient(context: Context) {
 }
 
 /** Session token encrypted with a key that lives in the Android Keystore and never leaves this device. */
-private class TokenStore(context: Context) {
+internal class TokenStore(context: Context) {
     private val prefs = context.getSharedPreferences("rutea_secure", Context.MODE_PRIVATE)
     private val alias = "rutea_session"
 

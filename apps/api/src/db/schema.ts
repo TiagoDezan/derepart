@@ -227,6 +227,7 @@ export const deliveries = pgTable(
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),
     priority: text('priority').notNull().default('normal'),
+    packageSize: text('package_size'),
     timeWindowStart: text('time_window_start'),
     timeWindowEnd: text('time_window_end'),
     status: text('status').notNull().default('pending'),

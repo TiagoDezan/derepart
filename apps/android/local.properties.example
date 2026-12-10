@@ -1,3 +1,3 @@
 sdk.dir=/Users/VOCE/Library/Android/sdk
-# Servidor da API (apps/api). Vazio = só modo demo até o utilizador indicar um servidor no login.
-RUTEA_API_BASE_URL=https://api.rutea.app
+# Servidor da API (apps/api) usado pelo app. Vazio = https://rutea-api.noobperdido.com
+RUTEA_API_BASE_URL=https://rutea-api.noobperdido.com

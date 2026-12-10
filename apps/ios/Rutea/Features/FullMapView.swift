@@ -14,7 +14,7 @@ struct FullMapView: View {
     @State private var failing: DeliveryDto?
 
     enum CameraMode: CaseIterable { case follow, overview, north
-        var label: String { switch self { case .follow: "Seguir mi posición"; case .overview: "Ver toda la ruta"; case .north: "Norte arriba" } }
+        var label: String { switch self { case .follow: String(localized: "Seguir mi posición"); case .overview: String(localized: "Ver toda la ruta"); case .north: String(localized: "Norte arriba") } }
         var icon: String { switch self { case .follow: "location.north.line.fill"; case .overview: "map"; case .north: "safari" } }
     }
 
@@ -72,6 +72,7 @@ struct FullMapView: View {
                 .frame(width: 50, height: 50).background(Theme.surface, in: Circle()).shadow(color: .black.opacity(0.15), radius: 6, y: 2)
         }
         .accessibilityLabel(embedded ? "Lista de paradas" : "Cerrar mapa")
+        .accessibilityIdentifier("map.close")
     }
 
     /// Landscape (dashboard mount): the stop and the actions in a side panel, the map uses the rest.
@@ -94,9 +95,9 @@ struct FullMapView: View {
             HStack(spacing: 10) {
                 closeButton
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PARADA \(index) DE \(route?.deliveries.count ?? 0)\(d.priority == .urgent ? " · URGENTE" : "")")
+                    Text(String(localized: "PARADA \(index) DE \(route?.deliveries.count ?? 0)\(d.priority == .urgent ? String(localized: " · URGENTE") : "")"))
                         .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
-                    Text([d.legDistanceM.map { Fmt.distance($0) }, d.etaAt.map { "llegada \(Fmt.time($0))" }].compactMap { $0 }.joined(separator: " · "))
+                    Text([d.legDistanceM.map { Fmt.distance($0) }, d.etaAt.map { String(localized: "llegada \(Fmt.time($0))") }].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.softInk)
                 }
             }
@@ -130,7 +131,7 @@ struct FullMapView: View {
             closeButton
             if let d = model.route?.current {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(["SIGUIENTE", d.legDistanceM.map { Fmt.distance($0).uppercased() }, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
+                    Text([String(localized: "SIGUIENTE"), d.legDistanceM.map { Fmt.distance($0).uppercased() }, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.mint)
                     Text(d.line1).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                 }
@@ -151,7 +152,7 @@ struct FullMapView: View {
             Capsule().fill(Theme.line).frame(width: 40, height: 5)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PARADA \(index) DE \(route?.deliveries.count ?? 0)\(d.priority == .urgent ? " · URGENTE" : "")")
+                    Text(String(localized: "PARADA \(index) DE \(route?.deliveries.count ?? 0)\(d.priority == .urgent ? String(localized: " · URGENTE") : "")"))
                         .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
                     Text(d.recipientName ?? d.line1).font(.system(size: 18, weight: .heavy)).foregroundStyle(Theme.ink).lineLimit(1)
                 }

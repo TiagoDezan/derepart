@@ -74,6 +74,8 @@ fun RouteMap(
     interactive: Boolean = true,
     showUser: Boolean = false,
     single: org.maplibre.android.geometry.LatLng? = null,
+    /** Point picker: the map moves under a fixed pin, so `single` is only where it starts. */
+    onCenter: ((org.maplibre.android.geometry.LatLng) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val dark = R.background == RuteaColors.dark.background
@@ -131,7 +133,7 @@ fun RouteMap(
     LaunchedEffect(style, route, highlight, single) {
         val s = style ?: return@LaunchedEffect
         val features = mutableListOf<Feature>()
-        if (single != null) {
+        if (single != null && onCenter == null) {
             features += dot(single.longitude, single.latitude, "", AColor.parseColor("#0B7A55"), current = false)
         }
         route?.ordered?.forEachIndexed { i, d ->
@@ -155,6 +157,13 @@ fun RouteMap(
         )
     }
 
+    DisposableEffect(map, onCenter != null) {
+        val m = map
+        val listener = MapLibreMap.OnCameraMoveListener { m?.cameraPosition?.target?.let { onCenter?.invoke(it) } }
+        if (onCenter != null) m?.addOnCameraMoveListener(listener)
+        onDispose { m?.removeOnCameraMoveListener(listener) }
+    }
+
     // Camera and the driver's position.
     LaunchedEffect(style, camera, cameraTick, showUser, interactive) {
         val m = map ?: return@LaunchedEffect
@@ -174,7 +183,7 @@ fun RouteMap(
             }
         }
         when {
-            single != null -> m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(single).zoom(15.0).build()))
+            single != null -> m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(single).zoom(if (onCenter != null) 16.5 else 15.0).build()))
             camera == MapCamera.FOLLOW && canShowUser && lc.lastKnownLocation != null ->
                 lc.setCameraMode(CameraMode.TRACKING_GPS, 600, 16.0, null, 45.0, null)
             camera == MapCamera.NORTH && canShowUser && lc.lastKnownLocation != null ->

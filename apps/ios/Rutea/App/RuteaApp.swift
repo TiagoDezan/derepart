@@ -13,7 +13,6 @@ struct RuteaApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(model.colorScheme)
                 .tint(Theme.primary)
-                .environment(\.locale, Locale(identifier: "es_ES"))
                 .task {
                     store.onProTransaction = { [model] jws in await model.syncPro(jws) }
                     await store.load()
@@ -112,6 +111,7 @@ struct FloatingTabBar: View {
             .offset(y: -18)
             .frame(maxWidth: .infinity)
             .accessibilityLabel("Escanear etiquetas")
+            .accessibilityIdentifier("tab.scan")
             item(.resumen, "Resumen", "chart.line.uptrend.xyaxis")
             item(.ajustes, "Ajustes", "gearshape.fill")
         }
@@ -124,7 +124,7 @@ struct FloatingTabBar: View {
         }
     }
 
-    private func item(_ t: Tab, _ label: String, _ icon: String) -> some View {
+    private func item(_ t: Tab, _ label: LocalizedStringKey, _ icon: String) -> some View {
         Button {
             UISelectionFeedbackGenerator().selectionChanged()
             tab = t
@@ -137,6 +137,7 @@ struct FloatingTabBar: View {
             .frame(maxWidth: .infinity, minHeight: 60)
         }
         .accessibilityAddTraits(tab == t ? .isSelected : [])
+        .accessibilityIdentifier("tab.\(t)")
     }
 }
 

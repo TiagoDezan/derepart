@@ -216,8 +216,42 @@ data class GeocodeCandidate(
     val lat: Double,
     val lng: Double,
     val score: Double,
+    val issues: List<String> = emptyList(),
     val corrections: List<AddressCorrection> = emptyList(),
-)
+) {
+    /** The map point is not the door on the label: another number, only the street, or another place. */
+    val isApproximate: Boolean
+        get() = issues.any { it in setOf("number_mismatch", "number_missing", "low_precision", "street_mismatch", "city_mismatch", "province_mismatch") }
+}
+
+/** An address typed by the driver. */
+@Serializable
+data class AddressFields(val street: String, val number: String? = null, val postalCode: String? = null, val city: String? = null)
+
+/** Search as you type: a shop, a public building or an address. */
+@Serializable
+data class PlaceSuggestion(
+    val name: String,
+    val detail: String = "",
+    val street: String? = null,
+    val number: String? = null,
+    val postalCode: String? = null,
+    val city: String? = null,
+    val province: String? = null,
+    val country: String = "ES",
+    val lat: Double,
+    val lng: Double,
+) {
+    val address: String? get() = street?.let { listOfNotNull(it, number).joinToString(", ") }
+    val isBusiness: Boolean get() = street != null && name != address
+
+    /** The place as an address that was found. Without a street (rural places) its name stands in. */
+    fun candidate() = GeocodeCandidate(
+        formattedAddress = listOf(address ?: name, listOfNotNull(postalCode, city).joinToString(" ")).filter { it.isNotBlank() }.joinToString(", "),
+        street = street ?: name, number = number, postalCode = postalCode, city = city, province = province, country = country,
+        lat = lat, lng = lng, score = 0.95,
+    )
+}
 
 @Serializable
 data class GeocodeResponse(
@@ -225,6 +259,8 @@ data class GeocodeResponse(
     val best: GeocodeCandidate? = null,
     val candidates: List<GeocodeCandidate> = emptyList(),
     val messages: List<String> = emptyList(),
+    /** When the address was not found: places close to it. Approximations, never the address itself. */
+    val nearby: List<GeocodeCandidate> = emptyList(),
 )
 
 @Serializable
@@ -289,3 +325,37 @@ object PlanLimits {
 }
 
 enum class PaywallReason { STOPS, MODE, AI, RECALC, HISTORY, SETTINGS }
+
+/**
+ * Spanish notes for the confirmation sheet, built from the structured result (the API's own
+ * messages are in Portuguese, for the web app). Same rules as AddressNotes.swift.
+ */
+fun RecognitionResult.notes(skipNotFound: Boolean = false): List<String> {
+    val out = mutableListOf<String>()
+    out += warnings.filter { it.startsWith("Sin conexión") }
+    val q = fields
+    val g = geocode
+    if (out.isEmpty() && g == null && q.street != null && !skipNotFound) out += "No hemos podido localizar la dirección ahora. Puedes confirmarla en el mapa."
+    if (confidence < 0.75 && out.isEmpty()) out += "Revisa esta dirección: puede que algún dato no se haya leído bien."
+    if (g != null) {
+        val c = g.best
+        when (g.status) {
+            "not_found" -> if (!skipNotFound) out += "No hemos encontrado esta dirección. Revisa el número y el código postal."
+            "ambiguous" -> out += "Hay más de una dirección posible. Revisa que sea la correcta."
+        }
+        c?.issues?.forEach { i ->
+            when (i) {
+                "number_mismatch" -> out += "No hemos encontrado el número ${q.number}; el punto más cercano es el nº ${c.number}. Revísalo en el mapa."
+                "number_missing" -> out += "No hemos encontrado el número ${q.number}; el punto marca la calle."
+                "postal_code_mismatch" -> out += "El código postal de la etiqueta (${q.postalCode}) no coincide con el encontrado (${c.postalCode})."
+                "postal_code_invalid" -> out += "El código postal parece incorrecto (en España tiene 5 cifras, p. ej. 29620)."
+                "province_mismatch" -> out += "La dirección encontrada está en otra provincia. Revisa el código postal y la localidad."
+                "city_mismatch" -> out += "La localidad «${q.city}» no coincide con «${c.city}»."
+                "street_mismatch" -> out += "El nombre de la calle encontrada es bastante distinto del de la etiqueta."
+                "low_precision" -> out += "Ubicación aproximada: confirma el punto en el mapa."
+            }
+        }
+        if (g.status == "ok" && c != null && c.corrections.any { it.field != "number" }) out += "Hemos corregido algunos datos de la dirección. Revísala antes de confirmar."
+    }
+    return out.distinct()
+}

@@ -10,6 +10,8 @@ protocol Backend {
     func route(_ id: String) async throws -> RouteDto
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto
     func deleteRoute(_ id: String) async throws
+    func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto
+    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
     func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto
@@ -18,11 +20,21 @@ protocol Backend {
     func complete(_ routeId: String) async throws -> RouteDto
     func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult
     func geocode(query: String) async throws -> GeocodeResponse
+    /// Field by field: the server cross-checks number, postal code and town.
+    func geocode(_ address: AddressFields) async throws -> GeocodeResponse
     func stats() async throws -> StatsDto
     func updateSettings(_ s: SettingsDto) async throws
     func deleteAccount() async throws
     /// Sends a verified Rutea Pro transaction (JWS) so the server knows the plan.
     func syncPurchase(signedTransaction: String) async throws
+}
+
+/// An address typed by the driver.
+struct AddressFields: Encodable, Hashable {
+    var street: String
+    var number: String?
+    var postalCode: String?
+    var city: String?
 }
 
 struct RemoteBackend: Backend {
@@ -51,6 +63,24 @@ struct RemoteBackend: Backend {
         try await api.post("/api/routes", CreateRoute(name: name, start: .init(lat: start.lat, lng: start.lng, label: label)))
     }
     func deleteRoute(_ id: String) async throws { try await api.delete("/api/routes/\(id)") }
+    private struct UpdateStart: Encodable { var start: CreateRoute.Start }
+    /// Always sends the three fields, so clearing one (null / "") reaches the server.
+    private struct UpdateDetails: Encodable {
+        var phone: String?, notes: String?, packageSize: PackageSize?
+        enum CodingKeys: String, CodingKey { case phone, notes, packageSize }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(phone ?? "", forKey: .phone)
+            try c.encode(notes ?? "", forKey: .notes)
+            try c.encode(packageSize, forKey: .packageSize)
+        }
+    }
+    func updateDetails(_ routeId: String, _ deliveryId: String, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
+        try await api.patch("/api/routes/\(routeId)/deliveries/\(deliveryId)", UpdateDetails(phone: phone, notes: notes, packageSize: size))
+    }
+    func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
+        try await api.patch("/api/routes/\(routeId)", UpdateStart(start: .init(lat: start.lat, lng: start.lng, label: label)))
+    }
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/deliveries", d) }
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto {
         try await api.deleteReturning("/api/routes/\(routeId)/deliveries/\(deliveryId)")
@@ -64,9 +94,16 @@ struct RemoteBackend: Backend {
     }
     func complete(_ routeId: String) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/complete", Complete()) }
     func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult {
-        try await api.post("/api/recognition/text", Recognize(text: text, ocrConfidence: confidence, allowAi: allowAi))
+        var r: RecognitionResult = try await api.post("/api/recognition/text", Recognize(text: text, ocrConfidence: confidence, allowAi: allowAi))
+        r.geocode = r.geocode?.withoutNullIsland
+        return r
     }
-    func geocode(query: String) async throws -> GeocodeResponse { try await api.post("/api/geocode", Geocode(query: query)) }
+    func geocode(query: String) async throws -> GeocodeResponse {
+        (try await api.post("/api/geocode", Geocode(query: query)) as GeocodeResponse).withoutNullIsland
+    }
+    func geocode(_ address: AddressFields) async throws -> GeocodeResponse {
+        (try await api.post("/api/geocode", address) as GeocodeResponse).withoutNullIsland
+    }
     func stats() async throws -> StatsDto { try await api.get("/api/stats") }
     func updateSettings(_ s: SettingsDto) async throws { let _: APIClient.Empty = try await api.put("/api/me/settings", s) }
     func deleteAccount() async throws { try await api.delete("/api/me") }

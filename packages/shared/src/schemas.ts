@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CLIENT_EVENT_TYPES,
   DELIVERY_SOURCES,
+  PACKAGE_SIZES,
   FAILURE_REASONS,
   NAV_APPS,
   OPTIMIZATION_MODES,
@@ -71,6 +72,13 @@ export const reverseGeocodeSchema = z.object({
   lng: z.coerce.number().min(-180).max(180),
 });
 
+/** Search as you type (places, businesses, addresses); lat/lng only bias the order. */
+export const placeSearchSchema = z.object({
+  q: trimmed(120).min(3),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
 // ---- deliveries -------------------------------------------------------------
 
 const deliveryBase = addressFieldsSchema.extend({
@@ -81,6 +89,7 @@ const deliveryBase = addressFieldsSchema.extend({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   priority: z.enum(PRIORITIES).default('normal'),
+  packageSize: z.enum(PACKAGE_SIZES).nullish().transform((v) => v ?? null),
   timeWindowStart: timeOfDaySchema.nullish().transform((v) => v ?? null),
   timeWindowEnd: timeOfDaySchema.nullish().transform((v) => v ?? null),
   source: z.enum(DELIVERY_SOURCES).default('manual'),

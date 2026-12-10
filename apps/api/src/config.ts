@@ -19,6 +19,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().default(8787),
+  /**
+   * Proxies whose X-Forwarded-For is trusted (comma-separated IPs/CIDRs). Only the reverse proxy
+   * in front of the API: trusting everyone lets clients spoof their IP and dodge rate limits.
+   */
+  TRUST_PROXY: z.string().default('127.0.0.1,::1'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
   /** Postgres connection string. Empty → embedded PGlite in PGLITE_DIR (development). */
@@ -49,6 +54,8 @@ const envSchema = z.object({
   VALHALLA_URL: z.string().url().default('https://valhalla1.openstreetmap.de'),
   VALHALLA_MAX_MATRIX_LOCATIONS: z.coerce.number().int().min(2).default(50),
   CARTOCIUDAD_URL: z.string().url().default('https://www.cartociudad.es/geocoder/api/geocoder'),
+  /** Photon (OpenStreetMap search-as-you-type). The public instance allows moderate use; self-host for volume. */
+  PHOTON_URL: z.string().url().default('https://photon.komoot.io'),
   NOMINATIM_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   /** Nominatim usage policy requires an identifying User-Agent with contact. */
   NOMINATIM_USER_AGENT: z.string().default('derepart/0.1 (self-hosted delivery planner)'),

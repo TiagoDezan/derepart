@@ -5,7 +5,7 @@ import type { AddressQuery, GeocodingProvider, RawCandidate } from '../types';
 /**
  * CartoCiudad (Instituto Geográfico Nacional). Official Spanish address data down to
  * building entrance ("portal"), free to use with attribution (CC-BY 4.0).
- * Endpoints: /candidates?q=… (list), /reverseGeocode?lon=&lat=.
+ * Endpoints: /candidates?q=… (list), /find?id=&type= (position), /reverseGeocode?lon=&lat=.
  */
 interface CcCandidate {
   id: string;
@@ -23,6 +23,9 @@ interface CcCandidate {
   lng: number;
   noNumber?: boolean;
 }
+
+/** Position lookups per search: the best matches come first. */
+const MAX_LOOKUPS = 4;
 
 export class CartoCiudadGeocoder implements GeocodingProvider {
   readonly name = 'cartociudad';
@@ -44,7 +47,31 @@ export class CartoCiudadGeocoder implements GeocodingProvider {
 
     let results = await this.candidates(text, province);
     if (results.length === 0 && province) results = await this.candidates(text, null);
+    results = await this.locate(results);
     return results.map((c) => this.toRaw(c)).filter((c): c is RawCandidate => c !== null);
+  }
+
+  /**
+   * /candidates answers 0,0 for streets, towns and postal codes: only /find has their position.
+   * Without this a street without number would become a stop in the Gulf of Guinea.
+   */
+  private async locate(results: CcCandidate[]): Promise<CcCandidate[]> {
+    let lookups = 0;
+    const out = await Promise.all(
+      results.map(async (c) => {
+        if (c.lat || c.lng) return c;
+        if (lookups++ >= MAX_LOOKUPS) return null;
+        try {
+          const params = new URLSearchParams({ q: c.address, type: c.type, id: c.id });
+          const f = await fetchJson<CcCandidate | null>(`${this.baseUrl}/find?${params}`, { provider: this.name, timeoutMs: this.timeoutMs });
+          if (!f || (!f.lat && !f.lng)) return null;
+          return { ...c, lat: f.lat, lng: f.lng, postalCode: c.postalCode ?? f.postalCode ?? null };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return out.filter((c): c is CcCandidate => c !== null);
   }
 
   async reverseGeocode(p: LatLng): Promise<RawCandidate | null> {
@@ -65,7 +92,7 @@ export class CartoCiudadGeocoder implements GeocodingProvider {
   }
 
   private toRaw(c: CcCandidate): RawCandidate | null {
-    if (c.lat == null || c.lng == null) return null;
+    if (c.lat == null || c.lng == null || (c.lat === 0 && c.lng === 0)) return null;
     const isPortal = c.type === 'portal';
     // `address` looks like "CALLE SAN MIGUEL 15, Torremolinos"; for reverse it is just "SAN MIGUEL".
     let street = c.address.split(',')[0].trim();

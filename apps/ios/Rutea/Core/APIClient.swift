@@ -4,40 +4,34 @@ import Security
 struct APIError: LocalizedError, Equatable {
     var code: String
     var message: String?
-    var errorDescription: String? { message ?? APIError.messages[code] ?? "Algo ha fallado. Inténtalo de nuevo." }
+    var errorDescription: String? { APIError.messages[code] ?? message ?? String(localized: "Algo ha fallado. Inténtalo de nuevo.") }
 
     static let offline = APIError(code: "OFFLINE")
     static let messages: [String: String] = [
-        "VALIDATION": "Hay campos que no son correctos. Revísalos e inténtalo de nuevo.",
-        "UNAUTHENTICATED": "Tu sesión ha caducado. Vuelve a entrar.",
-        "INVALID_CREDENTIALS": "Correo o contraseña incorrectos.",
-        "EMAIL_TAKEN": "No se ha podido crear la cuenta con ese correo.",
-        "RATE_LIMITED": "Demasiados intentos. Espera un momento.",
-        "ADDRESS_NOT_FOUND": "No hemos encontrado esa dirección. Revisa la calle, el número y el código postal.",
-        "ADDRESS_AMBIGUOUS": "Hay varias direcciones posibles. Elige la correcta.",
-        "PROVIDER_UNAVAILABLE": "El servicio de mapas no responde. Inténtalo en unos minutos.",
-        "ROUTE_TOO_LARGE": "La ruta tiene demasiadas paradas.",
-        "NO_DELIVERIES": "Añade al menos una entrega.",
-        "ROUTE_NOT_EDITABLE": "Esta ruta ya no se puede editar.",
-        "OCR_FAILED": "No hemos podido leer la etiqueta. Prueba con más luz o escribe la dirección.",
-        "OFFLINE": "Sin conexión. Lo guardamos y lo enviamos cuando vuelva la red.",
-        "PLAN_LIMIT": "Has llegado al límite del plan gratuito.",
+        "VALIDATION": String(localized: "Hay campos que no son correctos. Revísalos e inténtalo de nuevo."),
+        "UNAUTHENTICATED": String(localized: "Tu sesión ha caducado. Vuelve a entrar."),
+        "INVALID_CREDENTIALS": String(localized: "Correo o contraseña incorrectos."),
+        "EMAIL_TAKEN": String(localized: "No se ha podido crear la cuenta con ese correo."),
+        "RATE_LIMITED": String(localized: "Demasiados intentos. Espera un momento."),
+        "ADDRESS_NOT_FOUND": String(localized: "No hemos encontrado esa dirección. Revisa la calle, el número y el código postal."),
+        "ADDRESS_AMBIGUOUS": String(localized: "Hay varias direcciones posibles. Elige la correcta."),
+        "PROVIDER_UNAVAILABLE": String(localized: "El servicio de mapas no responde. Inténtalo en unos minutos."),
+        "ROUTE_TOO_LARGE": String(localized: "La ruta tiene demasiadas paradas."),
+        "NO_DELIVERIES": String(localized: "Añade al menos una entrega."),
+        "ROUTE_NOT_EDITABLE": String(localized: "Esta ruta ya no se puede editar."),
+        "OCR_FAILED": String(localized: "No hemos podido leer la etiqueta. Prueba con más luz o escribe la dirección."),
+        "OFFLINE": String(localized: "Sin conexión. Lo guardamos y lo enviamos cuando vuelva la red."),
+        "PLAN_LIMIT": String(localized: "Has llegado al límite del plan gratuito."),
+        "LOCATION_UNAVAILABLE": String(localized: "No sabemos dónde estás. Activa la ubicación o elige una dirección de salida."),
     ]
 }
 
-/// Talks to the Derepart API (apps/api). Native clients send `X-Derepart-Client: native`
-/// and a Bearer token, so no cookies are involved.
+/// Talks to the Rutea API (apps/api). Native clients send `X-Derepart-Client: native` and the
+/// Supabase access token as Bearer, so no cookies are involved.
 final class APIClient {
     static let shared = APIClient()
 
-    var baseURL: URL {
-        URL(string: UserDefaults.standard.string(forKey: "apiBaseURL") ?? "") ?? URL(string: "http://localhost:8787")!
-    }
-
-    var token: String? {
-        get { Keychain.read("session") }
-        set { if let newValue { Keychain.save(newValue, for: "session") } else { Keychain.delete("session") } }
-    }
+    var baseURL: URL { AppConfig.apiURL }
 
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
@@ -52,7 +46,8 @@ final class APIClient {
     struct Empty: Decodable {}
     private struct ErrorWrapper: Decodable { struct E: Decodable { var code: String; var message: String? }; var error: E }
 
-    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B?) async throws -> T {
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B?, retried: Bool = false) async throws -> T {
+        let token = SupabaseAuth.shared.isSignedIn ? try await SupabaseAuth.shared.accessToken() : nil
         var req = URLRequest(url: baseURL.appendingPathComponent(path))
         req.httpMethod = method
         req.timeoutInterval = 30
@@ -71,6 +66,11 @@ final class APIClient {
             throw APIError.offline
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 && token != nil && !retried {
+            // The token may have been revoked or expired early: refresh once and retry.
+            try await SupabaseAuth.shared.refresh()
+            return try await send(method, path, body: body, retried: true)
+        }
         guard (200..<300).contains(status) else {
             if let w = try? decoder.decode(ErrorWrapper.self, from: data) { throw APIError(code: w.error.code, message: w.error.message) }
             throw APIError(code: status == 401 ? "UNAUTHENTICATED" : "INTERNAL")

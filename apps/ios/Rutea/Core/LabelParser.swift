@@ -73,7 +73,7 @@ enum LabelParser {
         var line = raw
         let lower = line.lowercased()
         for (prefix, full) in streetPrefixes where lower.hasPrefix(prefix) {
-            line = full + line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            line = full.trimmingCharacters(in: .whitespaces) + " " + line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
             break
         }
         // "Calle Real 40, 2ºB" → street "Calle Real", number "40", complement "2ºB"

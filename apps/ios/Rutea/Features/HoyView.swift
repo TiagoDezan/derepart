@@ -8,6 +8,8 @@ struct HoyView: View {
     var openScanner: () -> Void
     @State private var path: [HoyRoute] = []
     @State private var addingAddress = false
+    @State private var importingPhotos = false
+    @State private var dictating = false
     @State private var stats: StatsDto?
 
     var body: some View {
@@ -17,10 +19,17 @@ struct HoyView: View {
                     header
                     routeCard
                     VStack(spacing: 0) {
-                        row(icon: "plus", title: "Añadir dirección", detail: "Escribir o buscar una dirección") { addingAddress = true }
+                        row(icon: "plus", title: String(localized: "Añadir dirección"), detail: String(localized: "Escribir o buscar una dirección")) { addingAddress = true }
+                            .accessibilityIdentifier("hoy.add")
                         Divider().overlay(Theme.line)
-                        row(icon: "chart.line.uptrend.xyaxis", title: "Ahorro acumulado",
-                            detail: stats.flatMap { $0.savedDistanceKm > 0 ? "≈ \(Fmt.distance($0.savedDistanceKm * 1000)) menos · \($0.deliveriesDone) entregas" : nil } ?? "Se calcula al optimizar tu primera ruta")
+                        row(icon: "photo.on.rectangle.angled", title: String(localized: "Importar fotos"), detail: String(localized: "Lee varias etiquetas de tu galería")) { importingPhotos = true }
+                            .accessibilityIdentifier("hoy.import")
+                        Divider().overlay(Theme.line)
+                        row(icon: "mic.fill", title: String(localized: "Añadir por voz"), detail: String(localized: "Dicta las direcciones una tras otra")) { dictating = true }
+                            .accessibilityIdentifier("hoy.voice")
+                        Divider().overlay(Theme.line)
+                        row(icon: "chart.line.uptrend.xyaxis", title: String(localized: "Ahorro acumulado"),
+                            detail: stats.flatMap { $0.savedDistanceKm > 0 ? String(localized: "≈ \(Fmt.distance($0.savedDistanceKm * 1000)) menos · \($0.deliveriesDone) entregas") : nil } ?? String(localized: "Se calcula al optimizar tu primera ruta"))
                     }
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.line))
@@ -39,6 +48,8 @@ struct HoyView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $addingAddress) { AddAddressView() }
+            .sheet(isPresented: $importingPhotos) { ImportPhotosView(onOptimized: { path = [.plan] }) }
+            .sheet(isPresented: $dictating) { VoiceAddView(onOptimized: { path = [.plan] }) }
             .task { stats = try? await model.backend.stats() }
         }
         // The menu and the rotation follow the navigation path: plan and driving hide the menu,
@@ -71,7 +82,7 @@ struct HoyView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("RUTA DE HOY").font(.system(size: 13, weight: .bold)).opacity(0.85)
-                    Text(r?.name ?? "Sin ruta todavía").font(.system(size: 22, weight: .bold)).lineLimit(1)
+                    Text(r?.name ?? String(localized: "Sin ruta todavía")).font(.system(size: 22, weight: .bold)).lineLimit(1)
                 }
                 Spacer()
                 if let r { Text(r.status.label).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.2), in: Capsule()) }
@@ -88,6 +99,7 @@ struct HoyView: View {
                     .foregroundStyle(Theme.primary)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
+            .accessibilityIdentifier("hoy.main")
         }
         .padding(20)
         .foregroundStyle(Theme.onPrimary)
@@ -95,9 +107,9 @@ struct HoyView: View {
     }
 
     private var mainTitle: String {
-        guard let r = model.route, !r.deliveries.isEmpty else { return "Escanear etiquetas" }
-        if r.status == .in_progress { return "Seguir repartiendo" }
-        return "Optimizar y empezar"
+        guard let r = model.route, !r.deliveries.isEmpty else { return String(localized: "Escanear etiquetas") }
+        if r.status == .in_progress { return String(localized: "Seguir repartiendo") }
+        return String(localized: "Optimizar y empezar")
     }
 
     private var mainIcon: String {
@@ -110,7 +122,7 @@ struct HoyView: View {
         path = [r.status == .in_progress ? .drive : .plan]
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
+    private func stat(_ value: String, _ label: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.system(size: 22, weight: .heavy)).minimumScaleFactor(0.7).lineLimit(1)
             Text(label).font(.system(size: 13)).opacity(0.85)
@@ -128,7 +140,7 @@ struct HoyView: View {
                     .background(Theme.soft, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    Text(detail).font(.system(size: 13)).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 }
                 Spacer()
                 if action != nil { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted) }
@@ -144,7 +156,7 @@ struct HoyView: View {
                 Image(systemName: "sparkles").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.onMint)
                     .frame(width: 40, height: 40).background(Theme.mint, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Plan gratuito: hasta \(PlanLimits.freeStops) paradas").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(String(localized: "Plan gratuito: hasta \(PlanLimits.freeStops) paradas")).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
                     Text("Con Rutea Pro, paradas ilimitadas").font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }
                 Spacer()
@@ -154,5 +166,6 @@ struct HoyView: View {
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.line))
         }
+        .accessibilityIdentifier("hoy.pro")
     }
 }

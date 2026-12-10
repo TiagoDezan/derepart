@@ -5,6 +5,7 @@ import type {
   FailureReason,
   NavApp,
   OptimizationMode,
+  PackageSize,
   Priority,
   RouteEventType,
   RouteStatus,
@@ -71,6 +72,7 @@ export interface DeliveryDto {
   lng: number | null;
   notes: string | null;
   priority: Priority;
+  packageSize: PackageSize | null;
   timeWindowStart: string | null;
   timeWindowEnd: string | null;
   status: DeliveryStatus;
@@ -204,6 +206,28 @@ export interface GeocodeResponse {
   candidates: GeocodeCandidate[];
   /** Human-readable explanation for the user (pt-BR). */
   messages: string[];
+  /**
+   * Only when the address was not found: places close to it (same street, district or town).
+   * They are approximations, never the address itself: the user has to pick and confirm one.
+   */
+  nearby?: GeocodeCandidate[];
+}
+
+/** One search-as-you-type result: a business, a public building or an address. */
+export interface PlaceSuggestion {
+  /** "Ayuntamiento de Yunquera", "Mercadona" or "Calle Real, 4". */
+  name: string;
+  /** "Calle Blas Infante, 29410 Yunquera". */
+  detail: string;
+  street: string | null;
+  number: string | null;
+  postalCode: string | null;
+  city: string | null;
+  province: string | null;
+  country: string;
+  lat: number;
+  lng: number;
+  provider: string;
 }
 
 export interface ParsedLabel {

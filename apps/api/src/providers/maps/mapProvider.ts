@@ -6,13 +6,14 @@ import {
   type GeocodeRequest,
   type GeocodeResponse,
   type LatLng,
+  type PlaceSuggestion,
 } from '@derepart/shared';
 import { AppError } from '../../lib/errors';
 import { TtlCache } from '../../lib/http';
 import { sanitizeMatrix } from '../../optimization/evaluator';
 import { solve } from '../../optimization/solver';
 import type { Solution } from '../../optimization/types';
-import { classify, normalizeQuery, scoreCandidate } from './addressMatching';
+import { classify, nearbyQueries, normalizeQuery, rankNearby, scoreCandidate } from './addressMatching';
 import type {
   AddressQuery,
   GeocodingProvider,
@@ -20,6 +21,8 @@ import type {
   Matrix,
   OptimizeRequest,
   OptimizeResponse,
+  PlaceProvider,
+  RawCandidate,
   RouteResult,
   RoutingOptions,
   RoutingProvider,
@@ -34,12 +37,14 @@ const GOOD_ENOUGH = 0.85;
  */
 export class CompositeMapProvider implements MapProvider {
   private readonly geoCache = new TtlCache<GeocodeResponse>(24 * 3600_000);
+  private readonly placeCache = new TtlCache<PlaceSuggestion[]>(6 * 3600_000);
 
   constructor(
     private readonly geocoders: GeocodingProvider[],
     private readonly routing: RoutingProvider,
     private readonly optimizerTimeLimitMs: number,
     private readonly log: { warn: (obj: unknown, msg: string) => void } = console,
+    private readonly places: PlaceProvider | null = null,
   ) {
     if (geocoders.length === 0) throw new Error('Nenhum geocoder configurado');
   }
@@ -88,8 +93,45 @@ export class CompositeMapProvider implements MapProvider {
     }
     if (failures === this.geocoders.length) throw lastErr;
     const result = classify(q, scored);
-    if (result.status !== 'not_found') this.geoCache.set(key, result);
+    if (result.status === 'not_found') return { ...result, nearby: await this.findNearby(q) };
+    this.geoCache.set(key, result);
     return result;
+  }
+
+  /** Places close to an address that was not found: same street, then district, then town. */
+  private async findNearby(q: AddressQuery): Promise<GeocodeCandidate[]> {
+    for (const g of this.geocoders) {
+      const found = await Promise.all(
+        nearbyQueries(q).map((query) =>
+          g.geocode(query).catch((err): RawCandidate[] => {
+            this.log.warn({ err, provider: g.name }, 'nearby lookup failed');
+            return [];
+          }),
+        ),
+      );
+      // The next geocoder only when this one knows nothing: the driver is waiting.
+      const ranked = rankNearby(q, found.flat());
+      if (ranked.length) return ranked;
+    }
+    return [];
+  }
+
+  async searchPlaces(text: string, near: LatLng | null): Promise<PlaceSuggestion[]> {
+    const q = text.trim().replace(/\s+/g, ' ');
+    if (!this.places || q.length < 3) return [];
+    // ~10 km cells: good enough to order results, and drivers nearby share the cache.
+    const cell = near ? { lat: Math.round(near.lat * 10) / 10, lng: Math.round(near.lng * 10) / 10 } : null;
+    const key = JSON.stringify([q.toLowerCase(), cell]);
+    const cached = this.placeCache.get(key);
+    if (cached) return cached;
+    try {
+      const res = await this.places.search(q, cell);
+      this.placeCache.set(key, res);
+      return res;
+    } catch (err) {
+      this.log.warn({ err, provider: this.places.name }, 'place search failed');
+      return [];
+    }
   }
 
   async reverseGeocode(lat: number, lng: number): Promise<GeocodeCandidate | null> {

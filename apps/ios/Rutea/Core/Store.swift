@@ -50,7 +50,7 @@ final class Store: ObservableObject {
             products = try await Product.products(for: [Self.monthlyID, Self.yearlyID])
             if let sub = yearly?.subscription { trialEligible = await sub.isEligibleForIntroOffer }
         } catch {
-            lastError = "No se han podido cargar los planes."
+            lastError = String(localized: "No se han podido cargar los planes.")
         }
         await refreshEntitlements()
     }
@@ -82,14 +82,14 @@ final class Store: ObservableObject {
                 await refreshEntitlements()
                 return true
             case .success(.unverified):
-                lastError = "No hemos podido verificar la compra."
+                lastError = String(localized: "No hemos podido verificar la compra.")
             case .pending, .userCancelled:
                 break
             @unknown default:
                 break
             }
         } catch {
-            lastError = "La compra no se ha completado."
+            lastError = String(localized: "La compra no se ha completado.")
         }
         return false
     }
@@ -97,6 +97,6 @@ final class Store: ObservableObject {
     func restore() async {
         try? await AppStore.sync()
         await refreshEntitlements()
-        if !isPro { lastError = "No hay compras que restaurar en esta cuenta." }
+        if !isPro { lastError = String(localized: "No hay compras que restaurar en esta cuenta.") }
     }
 }

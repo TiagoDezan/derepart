@@ -4,6 +4,7 @@ import type {
   GeocodeResponse,
   LatLng,
   OptimizationMode,
+  PlaceSuggestion,
   RouteComplexity,
   VehicleType,
 } from '@derepart/shared';
@@ -77,6 +78,12 @@ export interface GeocodingProvider {
   reverseGeocode(p: LatLng): Promise<RawCandidate | null>;
 }
 
+/** Search-as-you-type engine (businesses, public buildings, addresses). */
+export interface PlaceProvider {
+  readonly name: string;
+  search(text: string, near: LatLng | null): Promise<PlaceSuggestion[]>;
+}
+
 export interface OptimizeRequest {
   /** index 0 = origin. */
   points: LatLng[];
@@ -105,6 +112,8 @@ export interface MapProvider {
   readonly capabilities: ProviderCapabilities;
   geocode(address: GeocodeRequest): Promise<GeocodeResponse>;
   reverseGeocode(lat: number, lng: number): Promise<GeocodeCandidate | null>;
+  /** Never throws because of a provider: no suggestions is a valid answer while typing. */
+  searchPlaces(text: string, near: LatLng | null): Promise<PlaceSuggestion[]>;
   calculateRoute(origin: LatLng, destination: LatLng, waypoints: LatLng[], opts: RoutingOptions): Promise<RouteResult>;
   calculateMatrix(locations: LatLng[], opts: RoutingOptions): Promise<Matrix>;
   optimizeRoute(req: OptimizeRequest): Promise<OptimizeResponse>;

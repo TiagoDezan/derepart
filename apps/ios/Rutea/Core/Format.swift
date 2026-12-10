@@ -2,7 +2,7 @@ import CoreLocation
 import Foundation
 
 enum Fmt {
-    static let es = Locale(identifier: "es_ES")
+    static var es: Locale { .current }
 
     /// "850 m" · "12,4 km"
     static func distance(_ meters: Double?) -> String {

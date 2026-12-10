@@ -22,7 +22,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean | object 
     logger: opts.logger ?? false,
     // label photos for AI are sent as base64 (≈2 MB max)
     bodyLimit: 3 * 1024 * 1024,
-    trustProxy: true,
+    trustProxy: deps.config.TRUST_PROXY,
   });
 
   app.setErrorHandler(errorHandler);

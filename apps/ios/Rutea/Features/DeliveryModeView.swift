@@ -7,6 +7,7 @@ struct DeliveryModeView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var fullMap = false
+    @State private var editing: DeliveryDto?
     @State private var failing: DeliveryDto?
     @State private var camera: MapCameraPosition = .automatic
     @State private var confirmFinish = false
@@ -28,6 +29,7 @@ struct DeliveryModeView: View {
         .background(Theme.background)
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $fullMap) { FullMapView() }
+        .sheet(item: $editing) { d in StopDetailsView(delivery: d) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
                 Button(reason.label) { if let f = failing { model.mark(f, .delivery_failed, reason: reason) } }
@@ -50,11 +52,12 @@ struct DeliveryModeView: View {
                             .frame(width: 44, height: 44).background(Theme.surface, in: Circle()).overlay(Circle().stroke(Theme.line))
                     }
                     .accessibilityLabel("Lista de paradas")
+                    .accessibilityIdentifier("delivery.back")
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("Parada \(index) de \(route.deliveries.count)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                            Text(String(localized: "Parada \(index) de \(route.deliveries.count)")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
                             Spacer()
-                            Text("\(done) hechas").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                            Text(String(localized: "\(done) hechas")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
                         }
                         ProgressView(value: Double(done), total: Double(max(route.deliveries.count, 1))).tint(Theme.mint)
                     }
@@ -83,25 +86,35 @@ struct DeliveryModeView: View {
                         }
                 }
                 .accessibilityLabel("Ver mapa a pantalla completa")
+                .accessibilityIdentifier("delivery.map")
 
                 Card(padding: 18) {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             if d.priority != .normal || d.timeWindowEnd != nil {
-                                Pill(text: [d.priority != .normal ? d.priority.label : nil, d.timeWindowEnd.map { "hasta las \($0)" }].compactMap { $0 }.joined(separator: " · "),
+                                Pill(text: [d.priority != .normal ? d.priority.label : nil, d.timeWindowEnd.map { String(localized: "hasta las \($0)") }].compactMap { $0 }.joined(separator: " · "),
                                      background: Theme.warnBg, foreground: Theme.warnInk)
                             }
                             Spacer()
-                            if d.etaAt != nil { Text("llegada ≈ \(Fmt.time(d.etaAt))").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted) }
+                            if d.etaAt != nil { Text(String(localized: "llegada ≈ \(Fmt.time(d.etaAt))")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted) }
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             if let name = d.recipientName { Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink) }
                             Text(d.line1).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.ink)
                             Text(d.line2).font(.system(size: 16)).foregroundStyle(Theme.muted)
-                            if let notes = d.notes { Text(notes).font(.system(size: 14)).foregroundStyle(Theme.muted).padding(.top, 4) }
+                            if let size = d.packageSize {
+                                Label(size.label, systemImage: size.icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.softInk)
+                                    .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.soft, in: Capsule()).padding(.top, 4)
+                            }
+                            if let notes = d.notes { Label(notes, systemImage: "note.text").font(.system(size: 15)).foregroundStyle(Theme.ink).padding(.top, 4) }
+                            Button { editing = d } label: {
+                                Label(d.notes == nil && d.phone == nil && d.packageSize == nil ? String(localized: "Añadir notas") : String(localized: "Editar notas"), systemImage: "square.and.pencil")
+                                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary)
+                            }
+                            .padding(.top, 4)
                         }
                         Button { model.navigate(to: d) } label: {
-                            Label(d.legDistanceM.map { "Navegar · \(Fmt.distance($0))" } ?? "Navegar", systemImage: "location.north.fill")
+                            Label(d.legDistanceM.map { String(localized: "Navegar · \(Fmt.distance($0))") } ?? String(localized: "Navegar"), systemImage: "location.north.fill")
                         }
                         .buttonStyle(PrimaryButtonStyle())
                     }
@@ -115,6 +128,7 @@ struct DeliveryModeView: View {
                             .foregroundStyle(Theme.onSuccess)
                             .background(Theme.success, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
+                    .accessibilityIdentifier("delivery.done")
                     Button { failing = d } label: {
                         VStack(spacing: 6) { Image(systemName: "xmark").font(.system(size: 28, weight: .heavy)); Text("No entregado") }
                             .font(.system(size: 18, weight: .heavy))
@@ -134,7 +148,7 @@ struct DeliveryModeView: View {
                 }
 
                 if !model.pendingEvents.isEmpty {
-                    Label("\(model.pendingEvents.count) cambios pendientes de enviar", systemImage: "icloud.and.arrow.up")
+                    Label(String(localized: "\(model.pendingEvents.count) cambios pendientes de enviar"), systemImage: "icloud.and.arrow.up")
                         .font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }
             }
@@ -148,10 +162,10 @@ struct DeliveryModeView: View {
             Spacer()
             Image(systemName: "checkmark.seal.fill").font(.system(size: 64)).foregroundStyle(Theme.mint)
             Text("¡Ruta terminada!").font(.system(size: 28, weight: .heavy)).foregroundStyle(Theme.ink)
-            Text("\(route.deliveries.filter { $0.status == .delivered }.count) entregadas de \(route.deliveries.count)")
+            Text(String(localized: "\(route.deliveries.filter { $0.status == .delivered }.count) entregadas de \(route.deliveries.count)"))
                 .font(.system(size: 17)).foregroundStyle(Theme.muted)
             if let c = route.plan?.comparison, c.baseline.distanceM > c.optimized.distanceM {
-                Text("Has ahorrado ≈ \(Fmt.distance(c.baseline.distanceM - c.optimized.distanceM)) frente al orden original.")
+                Text(String(localized: "Has ahorrado ≈ \(Fmt.distance(c.baseline.distanceM - c.optimized.distanceM)) frente al orden original."))
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.softInk).multilineTextAlignment(.center)
             }
             Spacer()

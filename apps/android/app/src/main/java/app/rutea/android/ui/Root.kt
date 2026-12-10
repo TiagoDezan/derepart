@@ -1,5 +1,11 @@
 package app.rutea.android.ui
 
+import app.rutea.android.core.SupabaseAuth
+import app.rutea.android.core.ApiError
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import android.net.Uri
+import android.content.Intent
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
@@ -181,47 +187,158 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(t: Tab, label: S
     }
 }
 
+private enum class AuthStep { INTRO, LOGIN, SIGNUP, VERIFY, FORGOT, RESET }
+
 @Composable
 fun WelcomeScreen(model: AppModel) {
-    var email by remember { mutableStateOf("") }
+    var step by rememberSaveable { mutableStateOf(AuthStep.INTRO) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var server by remember { mutableStateOf(model.api.baseUrl) }
-    var showLogin by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val auth = model.api.auth
+    val mail = email.trim().lowercase()
+    val validMail = mail.contains("@") && mail.contains(".") && mail.length >= 5
+    val context = LocalContext.current
+
+    fun go(s: AuthStep) { info = null; if (s != AuthStep.RESET) code = ""; step = s }
+    fun run(work: suspend () -> Unit) {
+        scope.launch {
+            working = true; info = null
+            try {
+                work()
+            } catch (e: ApiError) {
+                if (e.code == "EMAIL_NOT_CONFIRMED") {
+                    runCatching { auth.resendSignupCode(mail) }
+                    code = ""; step = AuthStep.VERIFY
+                } else model.error = e.message
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                model.error = e.message
+            } finally {
+                working = false
+            }
+        }
+    }
+    BackHandler(step != AuthStep.INTRO) { go(AuthStep.INTRO) }
 
     Column(
-        Modifier.fillMaxSize().background(R.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().background(R.background).statusBarsPadding().navigationBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Spacer(Modifier.height(24.dp))
         AppMark(88.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Fotografía las etiquetas.\nRutea calcula el mejor orden.", style = ts(32, FontWeight.Black, R.ink))
-            Text("Para repartidores: lee las direcciones con la cámara, ordena las paradas y te lleva con Google Maps o Waze.", style = ts(17, color = R.muted))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Feature(Icons.Filled.CenterFocusWeak, "Escanea etiquetas seguidas", "La lectura se hace en el móvil.")
-            Feature(Icons.Filled.Route, "La mejor ruta de verdad", "Prioridades, horarios y tres perfiles.")
-            Feature(Icons.Filled.WifiOff, "Funciona sin conexión", "Las entregas se envían cuando vuelve la red.")
-        }
-        if (showLogin) {
+        if (step == AuthStep.INTRO) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Fotografía las etiquetas.\nRutea calcula el mejor orden.", style = ts(32, FontWeight.Black, R.ink))
+                Text("Para repartidores: lee las direcciones con la cámara, ordena las paradas y te lleva con Google Maps o Waze.", style = ts(17, color = R.muted))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Contraseña") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Servidor (https://…)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                PrimaryButton("Entrar", enabled = email.isNotBlank() && password.isNotBlank(), loading = model.busy) {
-                    scope.launch { model.signIn(email, password, server) }
-                }
+                Feature(Icons.Filled.CenterFocusWeak, "Escanea etiquetas seguidas", "La lectura se hace en el móvil.")
+                Feature(Icons.Filled.Route, "La mejor ruta de verdad", "Prioridades, horarios y tres perfiles.")
+                Feature(Icons.Filled.WifiOff, "Funciona sin conexión", "Las entregas se envían cuando vuelve la red.")
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PrimaryButton("Crear cuenta gratis") { go(AuthStep.SIGNUP) }
+                SecondaryButton("Ya tengo cuenta", Modifier.fillMaxWidth(), height = 52.dp) { go(AuthStep.LOGIN) }
+                AuthLink("Probar sin cuenta") { model.startDemo() }
             }
         } else {
+            val (title, subtitle) = when (step) {
+                AuthStep.LOGIN -> "Entrar" to null
+                AuthStep.SIGNUP -> "Crea tu cuenta" to "Gratis hasta 10 paradas por ruta."
+                AuthStep.VERIFY -> "Revisa tu correo" to "Escribe el código que te hemos enviado a $mail."
+                AuthStep.FORGOT -> "Recuperar contraseña" to "Te enviaremos un código a tu correo."
+                AuthStep.RESET -> "Nueva contraseña" to "Escribe el código que te hemos enviado a $mail."
+                AuthStep.INTRO -> "" to null
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = ts(28, FontWeight.Black, R.ink))
+                subtitle?.let { Text(it, style = ts(15, color = R.muted)) }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PrimaryButton("Probar sin cuenta") { model.startDemo() }
-                SecondaryButton("Ya tengo cuenta", Modifier.fillMaxWidth(), height = 52.dp) { showLogin = true }
+                val emailField = @Composable { AuthField(email, { email = it }, "Correo electrónico", KeyboardType.Email) }
+                val codeField = @Composable { AuthField(code, { v -> code = v.filter { it.isDigit() }.take(10) }, "Código", KeyboardType.NumberPassword) }
+                val busy = working || model.busy
+                when (step) {
+                    AuthStep.LOGIN -> {
+                        emailField()
+                        AuthField(password, { password = it }, "Contraseña", KeyboardType.Password, secret = true)
+                        PrimaryButton("Entrar", enabled = validMail && password.isNotEmpty(), loading = busy) {
+                            run { auth.signIn(mail, password); model.didSignIn() }
+                        }
+                        AuthLink("He olvidado la contraseña") { go(AuthStep.FORGOT) }
+                        AuthLink("Crear cuenta") { go(AuthStep.SIGNUP) }
+                    }
+                    AuthStep.SIGNUP -> {
+                        AuthField(name, { name = it }, "Nombre", KeyboardType.Text, words = true)
+                        emailField()
+                        AuthField(password, { password = it }, "Contraseña (mín. 8 caracteres)", KeyboardType.Password, secret = true)
+                        PrimaryButton("Crear cuenta", enabled = name.isNotBlank() && validMail && password.length >= 8, loading = busy) {
+                            run { if (auth.signUp(name.trim(), mail, password)) model.didSignIn() else { code = ""; step = AuthStep.VERIFY } }
+                        }
+                        Text(
+                            "Al crear la cuenta aceptas la política de privacidad.", style = ts(12, color = R.muted),
+                            modifier = Modifier.clickable {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.noobperdido.com/policies/rutea"))) }
+                            },
+                        )
+                        AuthLink("Ya tengo cuenta") { go(AuthStep.LOGIN) }
+                    }
+                    AuthStep.VERIFY -> {
+                        codeField()
+                        PrimaryButton("Confirmar", enabled = code.length >= 6, loading = busy) {
+                            run { auth.verify(mail, code, SupabaseAuth.OtpType.SIGNUP); model.didSignIn() }
+                        }
+                        AuthLink("Reenviar el código") { run { auth.resendSignupCode(mail); info = "Te hemos enviado un código nuevo." } }
+                    }
+                    AuthStep.FORGOT -> {
+                        emailField()
+                        PrimaryButton("Enviar código", enabled = validMail, loading = busy) {
+                            run { auth.sendRecoveryCode(mail); code = ""; password = ""; step = AuthStep.RESET }
+                        }
+                    }
+                    AuthStep.RESET -> {
+                        codeField()
+                        AuthField(password, { password = it }, "Nueva contraseña (mín. 8 caracteres)", KeyboardType.Password, secret = true)
+                        PrimaryButton("Cambiar contraseña", enabled = code.length >= 6 && password.length >= 8, loading = busy) {
+                            run {
+                                auth.verify(mail, code, SupabaseAuth.OtpType.RECOVERY)
+                                auth.updatePassword(password)
+                                model.didSignIn()
+                            }
+                        }
+                    }
+                    AuthStep.INTRO -> {}
+                }
+                info?.let { Text(it, style = ts(14, color = R.softInk)) }
+                AuthLink("Volver") { go(AuthStep.INTRO) }
             }
         }
+    }
+}
+
+@Composable
+private fun AuthField(value: String, onChange: (String) -> Unit, label: String, type: KeyboardType, secret: Boolean = false, words: Boolean = false) {
+    OutlinedTextField(
+        value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = type, autoCorrectEnabled = false,
+            capitalization = if (words) androidx.compose.ui.text.input.KeyboardCapitalization.Words else androidx.compose.ui.text.input.KeyboardCapitalization.None,
+        ),
+    )
+}
+
+@Composable
+private fun AuthLink(text: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(text, style = ts(15, FontWeight.SemiBold, R.primary))
     }
 }
 

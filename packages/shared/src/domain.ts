@@ -13,6 +13,10 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 export const OPEN_DELIVERY_STATUSES: readonly DeliveryStatus[] = ['pending', 'en_route'];
 
 export const PRIORITIES = ['normal', 'high', 'urgent'] as const;
+
+/** Parcel size: carta, pequeño, mediano, grande, extra grande. */
+export const PACKAGE_SIZES = ['letter', 'small', 'medium', 'large', 'xl'] as const;
+export type PackageSize = (typeof PACKAGE_SIZES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 
 export const VEHICLE_TYPES = ['car', 'motorbike', 'van', 'bicycle', 'other'] as const;

@@ -4,6 +4,7 @@ import { GoogleGeocoder } from './geocoders/google';
 import { NominatimGeocoder } from './geocoders/nominatim';
 import { CompositeMapProvider } from './mapProvider';
 import { GoogleRouting } from './routing/google';
+import { PhotonPlaces } from './places/photon';
 import { OsrmRouting } from './routing/osrm';
 import { ValhallaRouting } from './routing/valhalla';
 import type { GeocodingProvider, MapProvider, RoutingProvider } from './types';
@@ -42,7 +43,7 @@ export function createMapProvider(config: AppConfig, log?: { warn: (o: unknown, 
     }
   });
 
-  return new CompositeMapProvider(geocoders, routing, config.OPTIMIZER_TIME_LIMIT_MS, log);
+  return new CompositeMapProvider(geocoders, routing, config.OPTIMIZER_TIME_LIMIT_MS, log, new PhotonPlaces(config.PHOTON_URL, config.NOMINATIM_USER_AGENT, Math.min(t, 5000)));
 }
 
 export type { MapProvider } from './types';

@@ -19,23 +19,37 @@ struct ScanView: View {
     @State private var readOK = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// `-shotScan <path>` (DEBUG only): show a still label photo instead of the camera, for store screenshots.
+    static let shotImage: UIImage? = {
+        #if DEBUG
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-shotScan"), i + 1 < a.count { return UIImage(contentsOfFile: a[i + 1]) }
+        #endif
+        return nil
+    }()
+
+    static let sampleLabel = "DESTINATARIO\nLucía Romero\nC/ Real 40, 2ºB\n29130 Alhaurín de la Torre (Málaga)\nTel 612 345 678"
+
     private var scannerAvailable: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
     private var added: Int { model.route?.deliveries.count ?? 0 }
 
     var body: some View {
         ZStack {
             Color(hex: 0x0A0F12).ignoresSafeArea()
-            if scannerAvailable {
+            if let shot = Self.shotImage {
+                // DEBUG (App Store screenshots): a label photo stands in for the camera.
+                Image(uiImage: shot).resizable().scaledToFill().ignoresSafeArea()
+            } else if scannerAvailable {
                 LiveTextScanner(lines: $recognized, torch: torch)
                     .ignoresSafeArea()
             } else {
                 VStack(spacing: 14) {
                     Image(systemName: "camera.viewfinder").font(.system(size: 54)).foregroundStyle(Theme.mint)
-                    Text("La cámara no está disponible aquí.\nElige una foto de la etiqueta.")
+                    Text(String(localized: "La cámara no está disponible aquí.\nElige una foto de la etiqueta."))
                         .multilineTextAlignment(.center).font(.system(size: 16)).foregroundStyle(.white.opacity(0.8))
                     #if DEBUG
                     Button("Usar etiqueta de ejemplo") {
-                        Task { await read("DESTINATARIO\nLucía Romero\nC/ Real 40, 2ºB\n29130 Alhaurín de la Torre (Málaga)\nTel 612 345 678", confidence: 90) }
+                        Task { await read(Self.sampleLabel, confidence: 90) }
                     }
                     .foregroundStyle(Theme.mint)
                     #endif
@@ -47,7 +61,7 @@ struct ScanView: View {
                 .stroke(Theme.mint, lineWidth: 3)
                 .frame(width: 310, height: 220)
                 .allowsHitTesting(false)
-                .opacity(scannerAvailable || reading || readOK ? 1 : 0)
+                .opacity(scannerAvailable || reading || readOK || Self.shotImage != nil ? 1 : 0)
 
             // Reading: a scan beam sweeps the frame, then a check confirms before the address sheet.
             ReadingSweep(active: reading, reduceMotion: reduceMotion)
@@ -74,15 +88,15 @@ struct ScanView: View {
 
             VStack {
                 HStack {
-                    circleButton("xmark", "Cerrar") { dismiss() }
+                    circleButton("xmark", String(localized: "Cerrar")) { dismiss() }
                     Spacer()
-                    Text(added == 0 ? "Apunta a la etiqueta" : "\(added) paradas en la ruta")
+                    Text(added == 0 ? String(localized: "Apunta a la etiqueta") : String(localized: "\(added) paradas en la ruta"))
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .background(.black.opacity(0.55), in: Capsule())
                     Spacer()
                     if scannerAvailable {
-                        circleButton(torch ? "bolt.fill" : "bolt.slash", "Linterna") { torch.toggle() }
+                        circleButton(torch ? "bolt.fill" : "bolt.slash", String(localized: "Linterna")) { torch.toggle() }
                     } else {
                         Color.clear.frame(width: 44, height: 44)
                     }
@@ -97,7 +111,8 @@ struct ScanView: View {
                     .accessibilityLabel("Elegir foto")
                     Spacer()
                     Button {
-                        Task { await read(recognized.joined(separator: "\n"), confidence: 85) }
+                        let text = Self.shotImage != nil ? Self.sampleLabel : recognized.joined(separator: "\n")
+                        Task { await read(text, confidence: 85) }
                     } label: {
                         ZStack {
                             Circle().fill(.white).frame(width: 78, height: 78)
@@ -105,8 +120,9 @@ struct ScanView: View {
                             if reading { ShutterSpinner(reduceMotion: reduceMotion) }
                         }
                     }
-                    .disabled(!scannerAvailable || recognized.isEmpty || reading)
+                    .disabled(Self.shotImage == nil && (!scannerAvailable || recognized.isEmpty) || reading)
                     .accessibilityLabel("Leer etiqueta")
+                    .accessibilityIdentifier("scan.shutter")
                     Spacer()
                     Button { dismiss() } label: {
                         Text("Listo").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.onMint)
@@ -164,7 +180,7 @@ struct ScanView: View {
         } catch {
             // Offline: parse on the device and let the driver confirm.
             let (fields, conf) = LabelParser.parse(text)
-            r = RecognitionResult(fields: fields, confidence: conf, usedAi: false, aiSuggested: false, geocode: nil, warnings: ["Sin conexión: revisa la dirección."])
+            r = RecognitionResult(fields: fields, confidence: conf, usedAi: false, aiSuggested: false, geocode: nil, warnings: [String(localized: "Sin conexión: revisa la dirección.")])
         }
         _ = await minimum
         reading = false
