@@ -6,6 +6,9 @@ import UIKit
 /// App state: session, the route of the day, the offline event queue and preferences.
 @MainActor
 final class AppModel: ObservableObject {
+    /// Shared because a notification can be answered before any screen exists.
+    static let shared = AppModel()
+
     enum Session: Equatable { case signedOut, demo, signedIn }
 
     @Published var session: Session = .signedOut
@@ -19,7 +22,10 @@ final class AppModel: ObservableObject {
     @Published var hideTabBar = false
     /// Opened from a widget or the Live Activity; the screen that handles it clears it.
     @Published var link: AppLink?
+    /// "No entregado" chosen in the arrival notification: driving mode asks for the reason.
+    @Published var failingStop: String?
     @AppStorage("appearance") var appearance: String = "system"
+    @AppStorage("arrivalAlerts") var arrivalAlerts = true
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
     let location = LocationService()
@@ -120,9 +126,10 @@ final class AppModel: ObservableObject {
 
     func setRoute(_ r: RouteDto?) {
         route = r
-        if let r, let data = try? JSONEncoder().encode(r) { try? data.write(to: routeCacheURL, options: .completeFileProtection) }
+        if let r, let data = try? JSONEncoder().encode(r) { try? data.write(to: routeCacheURL, options: .completeFileProtectionUntilFirstUserAuthentication) }
         else { try? FileManager.default.removeItem(at: routeCacheURL) }
         RoutePresence.shared.show(r)
+        ArrivalMonitor.shared.update(r)
     }
 
     func open(_ url: URL) {
@@ -256,8 +263,9 @@ final class AppModel: ObservableObject {
     }
 
     /// Marks a stop. Applied locally at once, queued, and sent when there is network.
-    func mark(_ d: DeliveryDto, _ kind: ClientEvent.Kind, reason: FailureReason? = nil) {
-        guard var r = route, let i = r.deliveries.firstIndex(where: { $0.id == d.id }) else { return }
+    @discardableResult
+    func mark(_ d: DeliveryDto, _ kind: ClientEvent.Kind, reason: FailureReason? = nil) -> Task<Void, Never>? {
+        guard var r = route, let i = r.deliveries.firstIndex(where: { $0.id == d.id }) else { return nil }
         switch kind {
         case .delivery_completed: r.deliveries[i].status = .delivered
         case .delivery_failed: r.deliveries[i].status = .failed; r.deliveries[i].failureReason = reason
@@ -270,7 +278,26 @@ final class AppModel: ObservableObject {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         pendingEvents.append(ClientEvent(type: kind, deliveryId: d.id, reason: reason))
         saveOutbox()
-        Task { await flushOutbox() }
+        return Task { await flushOutbox() }
+    }
+
+    /// The driver's answer to "Has llegado". `action` is nil when they tapped the notification itself.
+    func answerArrival(_ stopId: String, _ action: ArrivalMonitor.Action?) async {
+        guard session != .signedOut else { return }
+        if route == nil { await refresh() }
+        guard let d = route?.deliveries.first(where: { $0.id == stopId }), d.status.isOpen else { link = .route; return }
+        switch action {
+        case .delivered:
+            await mark(d, .delivery_completed)?.value  // iOS may suspend the app as soon as this returns
+        case .deliveredAndNavigate:
+            mark(d, .delivery_completed)
+            link = .navigate
+        case .failed:
+            link = .route
+            failingStop = stopId
+        case nil:
+            link = .route
+        }
     }
 
     func flushOutbox() async {
@@ -287,7 +314,8 @@ final class AppModel: ObservableObject {
     }
 
     private func saveOutbox() {
-        if let data = try? JSONEncoder().encode(pendingEvents) { try? data.write(to: outboxURL, options: .completeFileProtection) }
+        // Writable while the phone is locked: a stop can be marked from the Lock Screen.
+        if let data = try? JSONEncoder().encode(pendingEvents) { try? data.write(to: outboxURL, options: .completeFileProtectionUntilFirstUserAuthentication) }
     }
 
     /// Where to look for places first: the driver, or the start of the route.

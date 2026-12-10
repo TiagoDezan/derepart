@@ -48,37 +48,37 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea nutzt deinen Standort, um die Route ab deiner Position zu berechnen und dich bei Abweichungen zu warnen. Er wird nicht gespeichert."
+            "value": "Rutea nutzt deinen Standort, um die Route ab deiner Position zu berechnen und dir bei der Ankunft an jedem Stopp Bescheid zu geben, auch wenn eine andere App geöffnet ist. Er wird nicht gespeichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea uses your location to plan the route from where you are and warn you if you leave it. It isn't stored."
+            "value": "Rutea uses your location to plan the route from where you are and tell you when you reach each stop, even with another app open. It isn't stored."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea usa tu ubicación para calcular la ruta desde donde estás y avisarte si te sales de ella. No se guarda."
+            "value": "Rutea usa tu ubicación para calcular la ruta desde donde estás y avisarte al llegar a cada parada, también con otra app abierta. No se guarda."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea utilise votre position pour calculer la tournée depuis l'endroit où vous êtes et vous avertir si vous en sortez. Elle n'est pas conservée."
+            "value": "Rutea utilise votre position pour calculer la tournée depuis l'endroit où vous êtes et vous prévenir à chaque arrêt, même avec une autre app ouverte. Elle n'est pas enregistrée."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea usa la tua posizione per calcolare il percorso da dove sei e avvisarti se ne esci. Non viene salvata."
+            "value": "Rutea usa la tua posizione per calcolare il percorso da dove ti trovi e avvisarti quando arrivi a ogni fermata, anche con un'altra app aperta. Non viene salvata."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Rutea usa sua localização para calcular a rota a partir de onde você está e avisar se você sair dela. Ela não é guardada."
+            "value": "O Rutea usa sua localização para calcular a rota a partir de onde você está e avisar quando você chega a cada parada, mesmo com outro app aberto. Ela não é armazenada."
           }
         }
       }
