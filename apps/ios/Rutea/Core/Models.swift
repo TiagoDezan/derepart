@@ -105,10 +105,12 @@ enum FailureReason: String, Codable, CaseIterable, Identifiable {
 }
 
 enum NavApp: String, Codable, CaseIterable, Identifiable {
-    case google, waze, apple, geo
+    /// rutea: the GPS inside the app.
+    case rutea, google, waze, apple, geo
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .rutea: "Rutea"
         case .google: "Google Maps"
         case .waze: "Waze"
         case .apple: "Apple Maps"
@@ -171,6 +173,11 @@ struct DeliveryDto: Codable, Identifiable, Hashable {
     var coordinate: CLLocationCoordinate2D? {
         guard let lat, let lng else { return nil }
         return .init(latitude: lat, longitude: lng)
+    }
+
+    /// "Calle Real, 40": without name or flat, for the Lock Screen and the GPS voice.
+    var streetLine: String {
+        street.map { [$0, number].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") } ?? formattedAddress
     }
 
     /// "Calle Real, 40, 2ºB"

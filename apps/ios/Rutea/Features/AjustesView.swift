@@ -28,7 +28,7 @@ struct AjustesView: View {
 
                 Section {
                     Picker("Abrir destinos con", selection: $model.navAppRaw) {
-                        ForEach([NavApp.apple, .google, .waze]) { Text($0.label).tag($0.rawValue) }
+                        ForEach([NavApp.rutea, .apple, .google, .waze]) { Text($0.label).tag($0.rawValue) }
                     }
                     Toggle("Avisarme al llegar", isOn: $model.arrivalAlerts)
                         .tint(Theme.primary)

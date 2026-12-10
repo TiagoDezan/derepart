@@ -7,13 +7,31 @@ struct RouteMap: View {
     var highlight: String?
     @Binding var position: MapCameraPosition
     var interactive = true
+    /// The road to the next stop while the GPS guides.
+    var guide: [CLLocationCoordinate2D] = []
+    /// Set while the camera looks where the driver goes: the position is an arrow pointing up.
+    var driver: CLLocationCoordinate2D?
 
     var body: some View {
         Map(position: $position, interactionModes: interactive ? .all : []) {
-            UserAnnotation()
+            if let driver {
+                Annotation("", coordinate: driver, anchor: .center) {
+                    Image(systemName: "location.north.fill").font(.system(size: 24, weight: .heavy)).foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(Color(hex: 0x1D6FF2), in: Circle())
+                        .overlay(Circle().stroke(.white, lineWidth: 4))
+                        .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+                }
+            } else {
+                UserAnnotation()
+            }
             if !line.isEmpty {
                 MapPolyline(coordinates: line)
-                    .stroke(Theme.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.primary.opacity(guide.isEmpty ? 1 : 0.3), style: StrokeStyle(lineWidth: guide.isEmpty ? 6 : 4, lineCap: .round, lineJoin: .round))
+            }
+            if !guide.isEmpty {
+                MapPolyline(coordinates: guide)
+                    .stroke(Color(hex: 0x1D6FF2), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
             }
             ForEach(Array(route.ordered.enumerated()), id: \.element.id) { idx, d in
                 if let c = d.coordinate {
@@ -24,7 +42,7 @@ struct RouteMap: View {
                 }
             }
         }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: !guide.isEmpty))
         .mapControls { if interactive { MapScaleView() } }
     }
 

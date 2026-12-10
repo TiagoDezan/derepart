@@ -1,3 +1,4 @@
+import Combine
 import CoreLocation
 import Foundation
 import SwiftUI
@@ -28,7 +29,12 @@ final class AppModel: ObservableObject {
     @AppStorage("arrivalAlerts") var arrivalAlerts = true
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
+    /// Asks driving mode to open Rutea's own GPS.
+    @Published var openGPS = false
+
     let location = LocationService()
+    let guidance = Guidance()
+    private var positions: AnyCancellable?
 
     var backend: Backend { session == .demo ? DemoBackend.shared : RemoteBackend() }
     var navApp: NavApp { NavApp(rawValue: navAppRaw) ?? .apple }
@@ -42,6 +48,10 @@ final class AppModel: ObservableObject {
         try? FileManager.default.createDirectory(at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: outboxURL), let saved = try? JSONDecoder().decode([ClientEvent].self, from: data) {
             pendingEvents = saved
+        }
+        // Here and not in the screen: the voice has to go on with the phone locked.
+        positions = location.$last.compactMap { $0 }.sink { [guidance] here in
+            Task { @MainActor in guidance.moved(to: here) }
         }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") || UserDefaults.standard.bool(forKey: "demoMode") {
@@ -331,6 +341,9 @@ final class AppModel: ObservableObject {
         guard let c = d.coordinate else { return }
         let urls: [URL?]
         switch navApp {
+        case .rutea:
+            openGPS = true
+            return
         case .google:
             urls = [URL(string: "comgooglemaps://?daddr=\(c.latitude),\(c.longitude)&directionsmode=driving"),
                     URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(c.latitude),\(c.longitude)")]
@@ -341,6 +354,7 @@ final class AppModel: ObservableObject {
             urls = [URL(string: "http://maps.apple.com/?daddr=\(c.latitude),\(c.longitude)&dirflg=d")]
         }
         for case let url? in urls where UIApplication.shared.canOpenURL(url) || url.scheme?.hasPrefix("http") == true {
+            guidance.end()  // two voices at once would be worse than none
             UIApplication.shared.open(url)
             return
         }
@@ -352,6 +366,7 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     private let manager = CLLocationManager()
     private var waiters: [CheckedContinuation<CLLocationCoordinate2D?, Never>] = []
     @Published var last: CLLocation?
+    @Published private(set) var denied = false
 
     override init() {
         super.init()
@@ -372,10 +387,24 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
 
     func startUpdating() {
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        // The GPS goes on speaking with the phone locked or another app in front.
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.activityType = .automotiveNavigation
+        manager.pausesLocationUpdatesAutomatically = false
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
         manager.startUpdatingLocation()
     }
 
-    func stopUpdating() { manager.stopUpdatingLocation() }
+    func stopUpdating() {
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        denied = [.denied, .restricted].contains(manager.authorizationStatus)
+    }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         last = locations.last

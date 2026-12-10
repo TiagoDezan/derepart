@@ -92,7 +92,6 @@ extension RouteSnapshot {
 
 extension RouteSnapshot.Stop {
     init(_ d: DeliveryDto) {
-        let street = d.street.map { [$0, d.number].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") } ?? d.formattedAddress
-        self.init(street: street, town: d.city ?? "", eta: d.etaAt.flatMap(Fmt.parse), deadline: d.timeWindowEnd, urgent: d.priority == .urgent)
+        self.init(street: d.streetLine, town: d.city ?? "", eta: d.etaAt.flatMap(Fmt.parse), deadline: d.timeWindowEnd, urgent: d.priority == .urgent)
     }
 }

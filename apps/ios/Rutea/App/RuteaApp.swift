@@ -12,6 +12,7 @@ struct RuteaApp: App {
             RootView()
                 .environmentObject(model)
                 .environmentObject(store)
+                .environmentObject(model.guidance)
                 .preferredColorScheme(model.colorScheme)
                 .tint(Theme.primary)
                 .onOpenURL { model.open($0) }

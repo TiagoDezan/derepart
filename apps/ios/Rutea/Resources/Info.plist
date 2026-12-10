@@ -59,6 +59,7 @@
 	<string>Rutea convierte tu voz en texto para añadir las direcciones que dictas.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>location</string>
 	</array>
 	<key>NSSupportsLiveActivities</key>
