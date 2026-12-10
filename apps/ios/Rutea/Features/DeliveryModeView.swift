@@ -28,6 +28,13 @@ struct DeliveryModeView: View {
         }
         .background(Theme.background)
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: model.failingStop) {
+            guard let id = model.failingStop else { return }
+            fullMap = false
+            try? await Task.sleep(for: .seconds(0.6))  // a dialog asked for during a transition is lost
+            failing = model.route?.deliveries.first { $0.id == id }
+            model.failingStop = nil
+        }
         .fullScreenCover(isPresented: $fullMap) { FullMapView() }
         .sheet(item: $editing) { d in StopDetailsView(delivery: d) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {

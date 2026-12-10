@@ -20,7 +20,7 @@ final class RuteaShots: XCTestCase {
 
     private func launch(pro: Bool, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        var args = ["-demo", "-noSplash", "-AppleLanguages", "(\(lang))", "-AppleLocale", locale] + extra
+        var args = ["-demo", "-noSplash", "-arrivalAlerts", "NO", "-AppleLanguages", "(\(lang))", "-AppleLocale", locale] + extra
         if pro { args.append("-forcePro") }
         if let label = ProcessInfo.processInfo.environment["SHOT_LABEL"] { args += ["-shotScan", label] }
         app.launchArguments = args

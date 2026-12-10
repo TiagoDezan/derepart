@@ -980,6 +980,41 @@
         }
       }
     },
+    "Avisarme al llegar": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Ankunft Bescheid geben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert me on arrival"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "M'avertir à l'arrivée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvisami all'arrivo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisar ao chegar"
+          }
+        }
+      }
+    },
     "Aviso": {
       "extractionState": "manual",
       "localizations": {
@@ -2859,6 +2894,41 @@
         }
       }
     },
+    "Durante la ruta, Rutea te avisa en cada parada para marcar la entrega, también con Waze o Maps abierto. Usa el GPS hasta que terminas.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während der Route meldet sich Rutea an jedem Stopp, damit du die Zustellung markierst, auch wenn Waze oder Maps geöffnet ist. GPS läuft, bis du fertig bist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During the route, Rutea alerts you at each stop so you can mark the delivery, even with Waze or Maps open. It uses GPS until you finish."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant la tournée, Rutea vous avertit à chaque arrêt pour marquer la livraison, même avec Waze ou Maps ouvert. Le GPS est utilisé jusqu'à la fin."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durante il percorso, Rutea ti avvisa a ogni fermata per segnare la consegna, anche con Waze o Maps aperto. Usa il GPS finché non finisci."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durante a rota, o Rutea avisa em cada parada para você marcar a entrega, mesmo com o Waze ou o Maps aberto. Usa o GPS até você terminar."
+          }
+        }
+      }
+    },
     "Económica": {
       "extractionState": "manual",
       "localizations": {
@@ -3654,6 +3724,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entregue"
+          }
+        }
+      }
+    },
+    "Entregado y navegar a la siguiente": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugestellt, weiter zum nächsten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivered, navigate to next"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livré, naviguer vers le suivant"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consegnato, vai alla prossima"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entregue e navegar para a próxima"
           }
         }
       }
@@ -4494,6 +4599,41 @@
         }
       }
     },
+    "Has llegado": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist da"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've arrived"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes arrivé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sei arrivato"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você chegou"
+          }
+        }
+      }
+    },
     "Has llegado al límite del plan gratuito.": {
       "extractionState": "manual",
       "localizations": {
@@ -5158,37 +5298,37 @@
         }
       }
     },
-    "La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte si te sales de ella.": {
+    "La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte al llegar a cada parada. No se guarda.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Etikettfoto wird auf dem iPhone gelesen und nicht gesendet. Der Standort dient nur zur Routenberechnung und warnt dich, wenn du abweichst."
+            "value": "Das Etikettenfoto wird auf dem iPhone gelesen und nicht gesendet. Der Standort dient nur dazu, die Route zu berechnen und dir an jedem Stopp Bescheid zu geben. Er wird nicht gespeichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The label photo is read on the iPhone and isn't sent. Your location is only used to plan the route and warn you if you leave it."
+            "value": "The label photo is read on the iPhone and isn't sent. Location is only used to plan the route and alert you at each stop. It isn't stored."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La photo de l'étiquette est lue sur l'iPhone et n'est pas envoyée. La position sert uniquement à calculer la tournée et à vous avertir si vous en sortez."
+            "value": "La photo de l'étiquette est lue sur l'iPhone et n'est pas envoyée. La position sert uniquement à calculer la tournée et à vous avertir à chaque arrêt. Elle n'est pas enregistrée."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La foto dell'etichetta viene letta sull'iPhone e non viene inviata. La posizione serve solo a calcolare il percorso e ad avvisarti se ne esci."
+            "value": "La foto dell'etichetta viene letta sull'iPhone e non viene inviata. La posizione serve solo a calcolare il percorso e ad avvisarti a ogni fermata. Non viene salvata."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A foto da etiqueta é lida no iPhone e não é enviada. A localização só é usada para calcular a rota e avisar se você sair dela."
+            "value": "A foto da etiqueta é lida no iPhone e não é enviada. A localização só é usada para calcular a rota e avisar quando você chega a cada parada. Ela não é armazenada."
           }
         }
       }
@@ -7969,6 +8109,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Permita o reconhecimento de voz nos Ajustes para ditar endereços."
+          }
+        }
+      }
+    },
+    "Permite la ubicación y las notificaciones": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standort und Mitteilungen erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow location and notifications"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez la position et les notifications"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti posizione e notifiche"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permita a localização e as notificações"
           }
         }
       }

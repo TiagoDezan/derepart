@@ -10,7 +10,7 @@ final class RoutePresenceTests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         let lang = ProcessInfo.processInfo.environment["SHOT_LANG"] ?? "es"
-        app.launchArguments = ["-demo", "-noSplash", "-forcePro", "-activity.dismissedRoute", "none", "-AppleLanguages", "(\(lang))"]
+        app.launchArguments = ["-demo", "-noSplash", "-forcePro", "-activity.dismissedRoute", "none", "-arrivalAlerts", "NO", "-AppleLanguages", "(\(lang))"]
         app.launch()
     }
 

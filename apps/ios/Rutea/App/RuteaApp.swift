@@ -3,7 +3,8 @@ import SwiftUI
 @main
 struct RuteaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var model = AppModel.shared
     @StateObject private var store = Store()
 
     var body: some Scene {
@@ -14,6 +15,7 @@ struct RuteaApp: App {
                 .preferredColorScheme(model.colorScheme)
                 .tint(Theme.primary)
                 .onOpenURL { model.open($0) }
+                .onChange(of: phase) { _, p in if p == .active { ArrivalMonitor.shared.update(model.route) } }
                 .task {
                     store.onProTransaction = { [model] jws in await model.syncPro(jws) }
                     await store.load()
@@ -149,6 +151,11 @@ struct FloatingTabBar: View {
 /// Portrait everywhere except driving mode, which may turn to landscape (phone on a dashboard mount).
 final class AppDelegate: NSObject, UIApplicationDelegate {
     static var orientations: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        ArrivalMonitor.shared.setUp()
+        return true
+    }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         Self.orientations

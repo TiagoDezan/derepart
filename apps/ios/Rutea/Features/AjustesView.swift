@@ -4,6 +4,8 @@ import SwiftUI
 struct AjustesView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var store: Store
+    @Environment(\.scenePhase) private var phase
+    @State private var arrivalBlocked = false
     @State private var confirmDelete = false
     @State private var manage = false
 
@@ -24,10 +26,20 @@ struct AjustesView: View {
                     Button("Restaurar compras") { Task { await store.restore() } }
                 } header: { Text("Plan") }
 
-                Section("Navegación") {
+                Section {
                     Picker("Abrir destinos con", selection: $model.navAppRaw) {
                         ForEach([NavApp.apple, .google, .waze]) { Text($0.label).tag($0.rawValue) }
                     }
+                    Toggle("Avisarme al llegar", isOn: $model.arrivalAlerts)
+                        .tint(Theme.primary)
+                        .onChange(of: model.arrivalAlerts) { ArrivalMonitor.shared.update(model.route) }
+                    if model.arrivalAlerts, arrivalBlocked, let url = URL(string: UIApplication.openSettingsURLString) {
+                        Link(destination: url) { Label("Permite la ubicación y las notificaciones", systemImage: "exclamationmark.triangle.fill") }
+                            .foregroundStyle(Theme.warnInk)
+                            .accessibilityIdentifier("ajustes.arrivalBlocked")
+                    }
+                } header: { Text("Navegación") } footer: {
+                    Text("Durante la ruta, Rutea te avisa en cada parada para marcar la entrega, también con Waze o Maps abierto. Usa el GPS hasta que terminas.")
                 }
 
                 Section("Apariencia") {
@@ -40,7 +52,7 @@ struct AjustesView: View {
                 }
 
                 Section {
-                    Text("La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte si te sales de ella.")
+                    Text("La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte al llegar a cada parada. No se guarda.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 } header: { Text("Privacidad") }
 
@@ -59,6 +71,7 @@ struct AjustesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Ajustes")
+            .task(id: phase) { arrivalBlocked = await ArrivalMonitor.shared.isBlocked() }
             .manageSubscriptionsSheet(isPresented: $manage)
             .alert("¿Eliminar tu cuenta?", isPresented: $confirmDelete) {
                 Button("Eliminar", role: .destructive) { Task { await model.deleteAccount() } }
