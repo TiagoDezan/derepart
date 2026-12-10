@@ -54,6 +54,8 @@ const envSchema = z.object({
   VALHALLA_URL: z.string().url().default('https://valhalla1.openstreetmap.de'),
   VALHALLA_MAX_MATRIX_LOCATIONS: z.coerce.number().int().min(2).default(50),
   CARTOCIUDAD_URL: z.string().url().default('https://www.cartociudad.es/geocoder/api/geocoder'),
+  /** Photon (OpenStreetMap search-as-you-type). The public instance allows moderate use; self-host for volume. */
+  PHOTON_URL: z.string().url().default('https://photon.komoot.io'),
   NOMINATIM_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   /** Nominatim usage policy requires an identifying User-Agent with contact. */
   NOMINATIM_USER_AGENT: z.string().default('derepart/0.1 (self-hosted delivery planner)'),

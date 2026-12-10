@@ -32,11 +32,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rutea.android.core.AppModel
+import app.rutea.android.core.GeocodeResponse
 import app.rutea.android.core.LabelParser
+import app.rutea.android.core.ParsedLabel
 import app.rutea.android.core.RecognitionResult
 import kotlinx.coroutines.launch
 
-/** Type or paste an address, find it and confirm it (same confirmation as the scanner). */
+/** Type or paste an address, or the name of a shop or place, and confirm it (same confirmation as the scanner). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAddressSheet(model: AppModel, onDismiss: () -> Unit) {
@@ -57,10 +59,10 @@ fun AddAddressSheet(model: AppModel, onDismiss: () -> Unit) {
                     Text("Añadir dirección", style = ts(20, FontWeight.Black, R.ink), modifier = Modifier.weight(1f))
                     TextButton(onDismiss) { Text("Cerrar", color = R.primary) }
                 }
-                Text("Escribe la dirección tal y como viene en la etiqueta. Puedes pegar varias líneas.", style = ts(15, color = R.muted))
+                Text("Escribe la dirección o el nombre de una tienda, restaurante o lugar. También puedes pegar la etiqueta entera.", style = ts(15, color = R.muted))
                 TextField(
                     text, { text = it },
-                    Modifier.fillMaxWidth().heightIn(min = 140.dp).focusRequester(focus).border(1.dp, R.line, RoundedCornerShape(16.dp)),
+                    Modifier.fillMaxWidth().heightIn(min = 110.dp).focusRequester(focus).border(1.dp, R.line, RoundedCornerShape(16.dp)),
                     textStyle = ts(17, color = R.ink), shape = RoundedCornerShape(16.dp),
                     placeholder = { Text("C/ Real 40, 2ºB\n29130 Alhaurín de la Torre", color = R.muted) },
                     colors = TextFieldDefaults.colors(
@@ -68,6 +70,17 @@ fun AddAddressSheet(model: AppModel, onDismiss: () -> Unit) {
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = R.primary,
                     ),
                 )
+                // A pasted label (several lines) is not a search: it goes through the label reader.
+                PlaceSuggestions(model, if (text.contains('\n')) "" else text) { p ->
+                    val c = p.candidate()
+                    result = RecognitionResult(
+                        ParsedLabel(
+                            recipientName = if (p.isBusiness) p.name else null, street = c.street, number = c.number,
+                            postalCode = c.postalCode, city = c.city, province = c.province, country = c.country,
+                        ),
+                        confidence = 1.0, usedAi = false, aiSuggested = false, geocode = GeocodeResponse("ok", c, listOf(c)),
+                    )
+                }
                 PrimaryButton("Buscar dirección", enabled = text.trim().length >= 5, loading = searching) {
                     scope.launch {
                         searching = true

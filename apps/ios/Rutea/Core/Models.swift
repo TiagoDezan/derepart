@@ -286,6 +286,12 @@ struct GeocodeCandidate: Codable, Hashable {
     var score: Double
     var issues: [String]? = nil
     var corrections: [AddressCorrection]
+
+    /// The map point is not the door on the label: another number, only the street, or another place.
+    var isApproximate: Bool {
+        let far: Set<String> = ["number_mismatch", "number_missing", "low_precision", "street_mismatch", "city_mismatch", "province_mismatch"]
+        return !far.isDisjoint(with: issues ?? [])
+    }
 }
 
 struct GeocodeResponse: Codable, Hashable {
@@ -293,6 +299,18 @@ struct GeocodeResponse: Codable, Hashable {
     var best: GeocodeCandidate?
     var candidates: [GeocodeCandidate]
     var messages: [String]
+    /// When the address was not found: places close to it. Approximations, never the address itself.
+    var nearby: [GeocodeCandidate]? = nil
+
+    /// The official Spanish geocoder answers 0,0 for streets it has no position for: that is "not found".
+    var withoutNullIsland: GeocodeResponse {
+        func real(_ c: GeocodeCandidate) -> Bool { c.lat != 0 || c.lng != 0 }
+        var r = self
+        r.candidates = candidates.filter(real)
+        r.nearby = nearby?.filter(real)
+        if let b = best, !real(b) { r.best = nil; r.status = "not_found" }
+        return r
+    }
 }
 
 struct RecognitionResult: Codable, Hashable {
@@ -343,14 +361,14 @@ struct ClientEvent: Codable, Identifiable, Hashable {
 extension RecognitionResult {
     /// Spanish notes for the confirmation sheet, built from the structured result (the API's own
     /// messages are in Portuguese, for the web app). Same rules as the Android app.
-    var notes: [String] {
+    func notes(skipNotFound: Bool = false) -> [String] {
         var out = warnings.filter { $0.hasPrefix(String(localized: "Sin conexión")) }
         let q = fields
-        if out.isEmpty && geocode == nil && q.street != nil { out.append(String(localized: "No hemos podido localizar la dirección ahora. Puedes confirmarla en el mapa.")) }
+        if out.isEmpty && geocode == nil && q.street != nil && !skipNotFound { out.append(String(localized: "No hemos podido localizar la dirección ahora. Puedes confirmarla en el mapa.")) }
         if confidence < 0.75 && out.isEmpty { out.append(String(localized: "Revisa esta dirección: puede que algún dato no se haya leído bien.")) }
         if let g = geocode {
             switch g.status {
-            case "not_found": out.append(String(localized: "No hemos encontrado esta dirección. Revisa el número y el código postal."))
+            case "not_found": if !skipNotFound { out.append(String(localized: "No hemos encontrado esta dirección. Revisa el número y el código postal.")) }
             case "ambiguous": out.append(String(localized: "Hay más de una dirección posible. Revisa que sea la correcta."))
             default: break
             }

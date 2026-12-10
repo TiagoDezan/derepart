@@ -158,6 +158,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return r
     }
 
+    /** Where to look for places first: the driver, or the start of the route. */
+    val searchCenter: LatLng?
+        get() = location.last.value?.let { LatLng(it.latitude, it.longitude) }
+            ?: route?.start?.let { s -> if (s.lat != null && s.lng != null) LatLng(s.lat, s.lng) else null }
+
     /** Adds a stop. Returns false when the free plan is full (the paywall is shown instead). */
     suspend fun addDelivery(d: NewDelivery, isPro: Boolean): Boolean = try {
         val r = ensureRoute()

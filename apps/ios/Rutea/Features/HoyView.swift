@@ -20,6 +20,7 @@ struct HoyView: View {
                     routeCard
                     VStack(spacing: 0) {
                         row(icon: "plus", title: String(localized: "Añadir dirección"), detail: String(localized: "Escribir o buscar una dirección")) { addingAddress = true }
+                            .accessibilityIdentifier("hoy.add")
                         Divider().overlay(Theme.line)
                         row(icon: "photo.on.rectangle.angled", title: String(localized: "Importar fotos"), detail: String(localized: "Lee varias etiquetas de tu galería")) { importingPhotos = true }
                             .accessibilityIdentifier("hoy.import")

@@ -164,7 +164,8 @@ actor DemoBackend: Backend {
     func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult {
         let (fields, conf) = LabelParser.parse(text)
         let query = [fields.street, fields.number, fields.postalCode, fields.city, "España"].compactMap { $0 }.joined(separator: " ")
-        let geo = try? await geocode(query: query)
+        let geo = fields.street == nil ? try? await geocode(query: query)
+            : try? await geocode(AddressFields(street: fields.street ?? "", number: fields.number, postalCode: fields.postalCode, city: fields.city))
         return RecognitionResult(fields: fields, confidence: conf, usedAi: false, aiSuggested: conf < 0.6, geocode: geo, warnings: [])
     }
 
@@ -180,6 +181,22 @@ actor DemoBackend: Backend {
                                     lat: loc.coordinate.latitude, lng: loc.coordinate.longitude, score: m.subThoroughfare != nil ? 0.9 : 0.6, corrections: [])
         }
         return GeocodeResponse(status: cands.isEmpty ? "not_found" : "ok", best: cands.first, candidates: cands, messages: [])
+    }
+
+    /// Apple's geocoder answers with the town when it doesn't know the street: that is not the address.
+    func geocode(_ a: AddressFields) async throws -> GeocodeResponse {
+        let res = try await geocode(query: [a.street, a.number, a.postalCode, a.city, "España"].compactMap { $0 }.joined(separator: " "))
+        let wanted = Set(AddressWords.of(a.street))
+        let hits = res.candidates.filter { c in
+            guard let s = c.street else { return false }
+            return wanted.isEmpty || wanted.isSubset(of: AddressWords.of(s))
+        }.map { c -> GeocodeCandidate in
+            guard let n = a.number, c.number != n else { return c }
+            var c = c
+            c.issues = [c.number == nil ? "number_missing" : "number_mismatch"]
+            return c
+        }
+        return GeocodeResponse(status: hits.first.map { $0.isApproximate ? "needs_review" : "ok" } ?? "not_found", best: hits.first, candidates: hits, messages: [])
     }
 
     func stats() async throws -> StatsDto {

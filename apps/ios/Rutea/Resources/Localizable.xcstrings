@@ -630,6 +630,41 @@
         }
       }
     },
+    "Ajustar el punto en el mapa": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Punkt auf der Karte anpassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust the point on the map"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuster le point sur la carte"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta il punto sulla mappa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar o ponto no mapa"
+          }
+        }
+      }
+    },
     "Ajustes": {
       "extractionState": "manual",
       "localizations": {
@@ -836,6 +871,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aparência"
+          }
+        }
+      }
+    },
+    "Aproximada": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungefähr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximatif"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approssimativo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aproximado"
           }
         }
       }
@@ -1222,6 +1292,41 @@
         }
       }
     },
+    "Buscando lugares cercanos…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orte in der Nähe werden gesucht…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for nearby places…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche de lieux proches…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricerca di luoghi vicini…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurando lugares próximos…"
+          }
+        }
+      }
+    },
     "Buscar": {
       "extractionState": "manual",
       "localizations": {
@@ -1361,36 +1466,37 @@
         }
       }
     },
-    "Calle, número y ciudad": {
+    "Calle o nombre del lugar": {
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Straße, Hausnummer und Ort"
+            "value": "Straße oder Ortsname"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Street, number and town"
+            "value": "Street or place name"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rue, numéro et ville"
+            "value": "Rue ou nom du lieu"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Via, numero e città"
+            "value": "Via o nome del luogo"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rua, número e cidade"
+            "value": "Rua ou nome do lugar"
           }
         }
       }
@@ -2163,6 +2269,41 @@
         }
       }
     },
+    "Corrige los datos y vuelve a buscar, o señala el punto en el mapa.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korrigiere die Angaben und suche erneut oder markiere den Punkt auf der Karte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct the details and search again, or mark the point on the map."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrigez les données et relancez la recherche, ou indiquez le point sur la carte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correggi i dati e cerca di nuovo, oppure indica il punto sulla mappa."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrija os dados e busque de novo, ou marque o ponto no mapa."
+          }
+        }
+      }
+    },
     "Crea tu cuenta": {
       "extractionState": "manual",
       "localizations": {
@@ -2648,6 +2789,41 @@
         }
       }
     },
+    "Dirección, tienda o lugar": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse, Geschäft oder Ort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address, shop or place"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse, magasin ou lieu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indirizzo, negozio o luogo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço, loja ou lugar"
+          }
+        }
+      }
+    },
     "Distancia": {
       "extractionState": "manual",
       "localizations": {
@@ -2922,6 +3098,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "O ditado não está disponível agora."
+          }
+        }
+      }
+    },
+    "El mapa marca un punto cercano: %@. Compruébalo antes de confirmar o ajusta el punto.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Karte zeigt einen Punkt in der Nähe: %@. Prüfe ihn vor dem Bestätigen oder passe ihn an."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The map shows a nearby point: %@. Check it before confirming or adjust the point."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carte indique un point proche : %@. Vérifiez-le avant de confirmer ou ajustez le point."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La mappa indica un punto vicino: %@. Controllalo prima di confermare o sposta il punto."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mapa marca um ponto próximo: %@. Confira antes de confirmar ou ajuste o ponto."
           }
         }
       }
@@ -3692,37 +3903,37 @@
         }
       }
     },
-    "Escribe la dirección tal y como viene en la etiqueta. Puedes pegar varias líneas.": {
+    "Escribe la dirección o el nombre de una tienda, restaurante o lugar. También puedes pegar la etiqueta entera.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib die Adresse wie auf dem Etikett ein. Du kannst mehrere Zeilen einfügen."
+            "value": "Gib die Adresse oder den Namen eines Geschäfts, Restaurants oder Ortes ein. Du kannst auch das ganze Etikett einfügen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Type the address as it appears on the label. You can paste several lines."
+            "value": "Type the address or the name of a shop, restaurant or place. You can also paste the whole label."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisissez l'adresse telle qu'elle figure sur l'étiquette. Vous pouvez coller plusieurs lignes."
+            "value": "Saisissez l’adresse ou le nom d’un magasin, d’un restaurant ou d’un lieu. Vous pouvez aussi coller toute l’étiquette."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrivi l'indirizzo come appare sull'etichetta. Puoi incollare più righe."
+            "value": "Scrivi l’indirizzo o il nome di un negozio, ristorante o luogo. Puoi anche incollare l’intera etichetta."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Digite o endereço como aparece na etiqueta. Você pode colar várias linhas."
+            "value": "Escreva o endereço ou o nome de uma loja, restaurante ou lugar. Você também pode colar a etiqueta inteira."
           }
         }
       }
@@ -5957,6 +6168,41 @@
         }
       }
     },
+    "Mueve el mapa hasta que el marcador quede en el punto de entrega.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschiebe die Karte, bis die Nadel auf dem Lieferpunkt liegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the map until the pin is on the delivery point."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacez la carte jusqu’à ce que le repère soit sur le point de livraison."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta la mappa finché il segnaposto è sul punto di consegna."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mova o mapa até o marcador ficar no ponto de entrega."
+          }
+        }
+      }
+    },
     "Más opciones": {
       "extractionState": "manual",
       "localizations": {
@@ -6132,6 +6378,41 @@
         }
       }
     },
+    "No encontramos la dirección exacta": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genaue Adresse nicht gefunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t find the exact address"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse exacte introuvable"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indirizzo esatto non trovato"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não encontramos o endereço exato"
+          }
+        }
+      }
+    },
     "No entregado": {
       "extractionState": "manual",
       "localizations": {
@@ -6163,6 +6444,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Não entregue"
+          }
+        }
+      }
+    },
+    "No es la dirección exacta": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht die genaue Adresse"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not the exact address"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce n’est pas l’adresse exacte"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è l’indirizzo esatto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é o endereço exato"
           }
         }
       }
@@ -7276,6 +7592,41 @@
         }
       }
     },
+    "PUNTO MARCADO EN EL MAPA": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUNKT AUF DER KARTE MARKIERT"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POINT SET ON THE MAP"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POINT PLACÉ SUR LA CARTE"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUNTO INDICATO SULLA MAPPA"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PONTO MARCADO NO MAPA"
+          }
+        }
+      }
+    },
     "Paquetes nuevos a mitad de ruta": {
       "extractionState": "manual",
       "localizations": {
@@ -8002,6 +8353,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toque em «Otimizar» para ordenar as %lld paradas."
+          }
+        }
+      }
+    },
+    "Punto de entrega": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieferpunkt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery point"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point de livraison"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Punto di consegna"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponto de entrega"
           }
         }
       }
@@ -9193,6 +9579,41 @@
         }
       }
     },
+    "Señalar en el mapa": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf der Karte markieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark on the map"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indiquer sur la carte"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indica sulla mappa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar no mapa"
+          }
+        }
+      }
+    },
     "Sin conexión": {
       "extractionState": "manual",
       "localizations": {
@@ -9924,6 +10345,76 @@
         }
       }
     },
+    "UBICACIÓN APROXIMADA": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UNGEFÄHRER STANDORT"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APPROXIMATE LOCATION"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POSITION APPROXIMATIVE"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POSIZIONE APPROSSIMATIVA"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LOCALIZAÇÃO APROXIMADA"
+          }
+        }
+      }
+    },
+    "Ubicación aproximada: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungefährer Standort: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate location: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position approximative : %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posizione approssimativa: %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Localização aproximada: %@"
+          }
+        }
+      }
+    },
     "Ubicación aproximada: confirma el punto en el mapa.": {
       "extractionState": "manual",
       "localizations": {
@@ -9994,6 +10485,41 @@
         }
       }
     },
+    "Usar este punto": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Punkt verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this point"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser ce point"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa questo punto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar este ponto"
+          }
+        }
+      }
+    },
     "Usar etiqueta de ejemplo": {
       "extractionState": "manual",
       "localizations": {
@@ -10059,6 +10585,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usar minha localização atual"
+          }
+        }
+      }
+    },
+    "Usar ubicación aproximada": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungefähren Ort verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use approximate location"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser ce lieu approximatif"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa posizione approssimativa"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar local aproximado"
           }
         }
       }
@@ -10996,6 +11557,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Por que não foi entregue?"
+          }
+        }
+      }
+    },
+    "¿Te sirve alguno de estos lugares cercanos? Son aproximados, no la dirección de la etiqueta.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passt einer dieser Orte in der Nähe? Sie sind nur ungefähr, nicht die Adresse auf dem Etikett."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does one of these nearby places work? They are approximate, not the address on the label."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un de ces lieux proches convient-il ? Ils sont approximatifs, ce n’est pas l’adresse de l’étiquette."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uno di questi luoghi vicini va bene? Sono approssimativi, non l’indirizzo dell’etichetta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algum destes lugares próximos serve? São aproximados, não o endereço da etiqueta."
           }
         }
       }

@@ -1,7 +1,7 @@
 import XCTest
 
 /// App Store screenshots. Not a functional test: run it per language with
-/// TEST_RUNNER_SHOT_LANG=pt-BR TEST_RUNNER_SHOT_DIR=/path xcodebuild test -scheme Rutea -only-testing:RuteaShots
+/// TEST_RUNNER_SHOT_LANG=pt-BR TEST_RUNNER_SHOT_DIR=/path xcodebuild test -scheme Rutea -only-testing:RuteaShots/RuteaShots
 final class RuteaShots: XCTestCase {
     private var dir = ""
     private var lang = "es"

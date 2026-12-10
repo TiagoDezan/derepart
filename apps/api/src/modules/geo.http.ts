@@ -1,4 +1,4 @@
-import { geocodeRequestSchema, reverseGeocodeSchema, type PublicConfigDto, MAX_STOPS_PER_ROUTE } from '@derepart/shared';
+import { geocodeRequestSchema, placeSearchSchema, reverseGeocodeSchema, type PublicConfigDto, MAX_STOPS_PER_ROUTE } from '@derepart/shared';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../auth/auth';
 import type { AppDeps } from '../context';
@@ -22,6 +22,13 @@ export function geoHttp(app: FastifyInstance, deps: AppDeps) {
     const input = geocodeRequestSchema.parse(req.body);
     if (!input.street && !input.query) throw new AppError('VALIDATION', { fields: { street: 'Informe a rua ou um endereço' } });
     return deps.maps.geocode(input);
+  });
+
+  /** Search as you type. POST so that what the driver types never ends up in access logs. */
+  app.post('/api/geocode/suggest', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+    requireAuth(req);
+    const { q, lat, lng } = placeSearchSchema.parse(req.body);
+    return { places: await deps.maps.searchPlaces(q, lat != null && lng != null ? { lat, lng } : null) };
   });
 
   app.get('/api/geocode/reverse', { config: geoLimit }, async (req) => {

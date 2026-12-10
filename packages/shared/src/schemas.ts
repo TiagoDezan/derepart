@@ -72,6 +72,13 @@ export const reverseGeocodeSchema = z.object({
   lng: z.coerce.number().min(-180).max(180),
 });
 
+/** Search as you type (places, businesses, addresses); lat/lng only bias the order. */
+export const placeSearchSchema = z.object({
+  q: trimmed(120).min(3),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
 // ---- deliveries -------------------------------------------------------------
 
 const deliveryBase = addressFieldsSchema.extend({

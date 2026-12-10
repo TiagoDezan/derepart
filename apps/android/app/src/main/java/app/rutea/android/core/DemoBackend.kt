@@ -148,35 +148,62 @@ class DemoBackend(private val context: Context) : Backend {
 
     override suspend fun recognize(text: String, confidence: Double?, allowAi: Boolean): RecognitionResult {
         val (fields, conf) = LabelParser.parse(text)
-        val query = listOfNotNull(fields.street, fields.number, fields.postalCode, fields.city, "España").joinToString(" ")
-        val geo = runCatching { geocode(query) }.getOrNull()
+        val geo = fields.street?.let { runCatching { geocode(AddressFields(it, fields.number, fields.postalCode, fields.city)) }.getOrNull() }
         return RecognitionResult(fields, conf, usedAi = false, aiSuggested = conf < 0.6, geocode = geo)
     }
 
     @Suppress("DEPRECATION")
-    override suspend fun geocode(query: String): GeocodeResponse = withContext(Dispatchers.IO) {
+    private suspend fun lookup(query: String, max: Int = 5): List<PlaceSuggestion> = withContext(Dispatchers.IO) {
         val geocoder = Geocoder(context, Locale("es", "ES"))
-        val found = runCatching {
+        runCatching {
             if (Build.VERSION.SDK_INT >= 33) {
-                suspendCoroutine { c -> geocoder.getFromLocationName(query, 3) { c.resume(it) } }
+                suspendCoroutine { c ->
+                    geocoder.getFromLocationName(query, max, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<android.location.Address>) = c.resume(addresses.toList())
+                        // Without this an error would leave the search waiting forever.
+                        override fun onError(errorMessage: String?) = c.resume(emptyList())
+                    })
+                }
             } else {
-                geocoder.getFromLocationName(query, 3).orEmpty()
+                geocoder.getFromLocationName(query, max).orEmpty()
             }
-        }.getOrDefault(emptyList())
-        val cands = found.map { a ->
-            val street = a.thoroughfare
-            val formatted = listOfNotNull(
-                street?.let { listOfNotNull(it, a.subThoroughfare).joinToString(", ") },
-                listOfNotNull(a.postalCode, a.locality).joinToString(" ").ifBlank { null },
-            ).joinToString(", ")
-            GeocodeCandidate(
-                formattedAddress = formatted.ifBlank { query }, street = street, number = a.subThoroughfare, postalCode = a.postalCode,
-                city = a.locality, province = a.subAdminArea, country = a.countryCode ?: "ES", lat = a.latitude, lng = a.longitude,
-                score = if (a.subThoroughfare != null) 0.9 else 0.6,
+        }.getOrDefault(emptyList()).map { a ->
+            val line = a.thoroughfare?.let { listOfNotNull(it, a.subThoroughfare).joinToString(", ") }
+            val feature = a.featureName?.takeIf { it != a.subThoroughfare }
+            PlaceSuggestion(
+                name = feature ?: line ?: a.locality ?: query, detail = a.getAddressLine(0).orEmpty(), street = a.thoroughfare, number = a.subThoroughfare,
+                postalCode = a.postalCode, city = a.locality, province = a.subAdminArea, country = a.countryCode ?: "ES", lat = a.latitude, lng = a.longitude,
             )
-        }.ifEmpty { listOfNotNull(sampleLookup(query)) }
-        GeocodeResponse(if (cands.isEmpty()) "not_found" else "ok", cands.firstOrNull(), cands)
+        }
     }
+
+    /** The system geocoder answers with the town when it doesn't know the street: that is an approximation. */
+    override suspend fun geocode(address: AddressFields): GeocodeResponse {
+        val query = listOfNotNull(address.street, address.number, address.postalCode, address.city, "España").joinToString(" ")
+        val wanted = words(address.street)
+        val hits = lookup(query).filter { p -> p.street != null && (wanted.isEmpty() || words(p.street).containsAll(wanted)) }
+            .map { p ->
+                val issue = if (address.number == null || p.number == address.number) null else if (p.number == null) "number_missing" else "number_mismatch"
+                p.candidate().copy(issues = listOfNotNull(issue))
+            }
+            .ifEmpty { listOfNotNull(sampleLookup(query)) }
+        if (hits.isNotEmpty()) return GeocodeResponse(if (hits[0].isApproximate) "needs_review" else "ok", hits[0], hits)
+        val town = listOfNotNull(address.postalCode, address.city).joinToString(" ")
+        val near = if (town.isBlank()) emptyList() else (wanted.lastOrNull()?.let { lookup("$it, $town", 3) }.orEmpty() + lookup(town, 1))
+        val sameTown = near.filter { p -> p.postalCode == address.postalCode || words(p.city.orEmpty()) == words(address.city.orEmpty()) }
+        return GeocodeResponse("not_found", nearby = sameTown.map { it.candidate() }.distinctBy { it.formattedAddress }.take(3))
+    }
+
+    override suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion> =
+        lookup(text).ifEmpty {
+            listOfNotNull(sampleLookup(text)).map {
+                PlaceSuggestion("${it.street}, ${it.number}", "${it.postalCode} ${it.city}", it.street, it.number, it.postalCode, it.city, it.province, lat = it.lat, lng = it.lng)
+            }
+        }.distinctBy { it.name to it.detail }
+
+    private fun words(s: String): List<String> =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            .split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it !in STREET_WORDS }
 
     /** Emulators often have no geocoder: the demo still finds the sample streets. */
     private fun sampleLookup(query: String): GeocodeCandidate? {
@@ -211,6 +238,7 @@ class DemoBackend(private val context: Context) : Backend {
     )
 
     companion object {
+        private val STREET_WORDS = setOf("calle", "avenida", "avda", "paseo", "plaza", "camino", "carretera", "urbanizacion", "lugar", "del", "las", "los")
         private val SAMPLE = listOf(
             Sample("Juan García", "Calle San Miguel", "15", "2ºB", "29620", "Torremolinos", 36.6237, -4.5003),
             Sample("María López", "Avenida de Andalucía", "12", null, "29007", "Málaga", 36.7177, -4.4296),

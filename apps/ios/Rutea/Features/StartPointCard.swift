@@ -40,6 +40,7 @@ struct StartPickerView: View {
     @State private var results: [GeocodeCandidate] = []
     @State private var searching = false
     @State private var notFound = false
+    @StateObject private var places = PlaceSearch()
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -54,11 +55,28 @@ struct StartPickerView: View {
                 }
                 Section {
                     HStack {
-                        TextField("Calle, número y ciudad", text: $query)
+                        TextField("Dirección, tienda o lugar", text: $query)
                             .focused($focused)
                             .submitLabel(.search)
                             .onSubmit { Task { await search() } }
                         if searching { ProgressView() }
+                    }
+                    .onChange(of: query) { _, q in
+                        places.focus(on: model.searchCenter)
+                        places.update(q)
+                        results = []; notFound = false
+                    }
+                    ForEach(places.suggestions) { s in
+                        Button {
+                            Task {
+                                searching = true
+                                let found = await places.resolve(s)
+                                searching = false
+                                guard var c = found?.candidate else { return }
+                                if let found, found.isBusiness { c.formattedAddress = "\(found.name), \(c.formattedAddress)" }
+                                await model.setStart(c); dismiss()
+                            }
+                        } label: { PlaceRow(title: s.title, subtitle: s.subtitle) }
                     }
                     ForEach(results, id: \.self) { c in
                         Button {
@@ -87,6 +105,7 @@ struct StartPickerView: View {
     private func search() async {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 3 else { return }
+        places.clear()
         searching = true
         defer { searching = false }
         let res = try? await model.backend.geocode(query: q)

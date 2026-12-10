@@ -13,6 +13,7 @@
 | Banco | PostgreSQL via Drizzle ORM. Em desenvolvimento: **PGlite** (Postgres real em WASM, sem Docker) | Qualquer Postgres (Neon, Supabase, RDS…) via `DATABASE_URL` |
 | Autenticação | **Supabase Auth** (JWT ES256 validado pelas chaves públicas/JWKS do projeto) | Login próprio: e-mail + senha (scrypt) e sessão em cookie httpOnly (`AUTH_PROVIDER=local`) |
 | Geocoding | **CartoCiudad (IGN, oficial Espanha)** → fallback Nominatim (OSM) | Google Geocoding (`GEOCODING_PROVIDERS=google`) |
+| Busca de lugares ao digitar | MapKit no iOS; **Photon (OSM)** pela API no Android (`PHOTON_URL`) | Google Places (não implementado) |
 | Matriz / rotas | **OSRM** | Valhalla (preferências de vias) e Google Routes API (trânsito) |
 | Otimização | Solver próprio no backend (exato para poucas paradas, ILS + 2-opt/Or-opt para muitas) | Ponto de extensão para OR-Tools / VRP multi-veículo |
 | OCR | Tesseract.js **no aparelho** (imagem não sai do celular) | — |

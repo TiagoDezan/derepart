@@ -282,6 +282,13 @@ final class AppModel: ObservableObject {
         if let data = try? JSONEncoder().encode(pendingEvents) { try? data.write(to: outboxURL, options: .completeFileProtection) }
     }
 
+    /// Where to look for places first: the driver, or the start of the route.
+    var searchCenter: CLLocationCoordinate2D? {
+        if let here = location.last { return here.coordinate }
+        if let s = route?.start, let lat = s.lat, let lng = s.lng { return .init(latitude: lat, longitude: lng) }
+        return nil
+    }
+
     // MARK: - Navigation
 
     func navigate(to d: DeliveryDto) {

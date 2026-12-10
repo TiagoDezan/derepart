@@ -20,11 +20,21 @@ protocol Backend {
     func complete(_ routeId: String) async throws -> RouteDto
     func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult
     func geocode(query: String) async throws -> GeocodeResponse
+    /// Field by field: the server cross-checks number, postal code and town.
+    func geocode(_ address: AddressFields) async throws -> GeocodeResponse
     func stats() async throws -> StatsDto
     func updateSettings(_ s: SettingsDto) async throws
     func deleteAccount() async throws
     /// Sends a verified Rutea Pro transaction (JWS) so the server knows the plan.
     func syncPurchase(signedTransaction: String) async throws
+}
+
+/// An address typed by the driver.
+struct AddressFields: Encodable, Hashable {
+    var street: String
+    var number: String?
+    var postalCode: String?
+    var city: String?
 }
 
 struct RemoteBackend: Backend {
@@ -84,9 +94,16 @@ struct RemoteBackend: Backend {
     }
     func complete(_ routeId: String) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/complete", Complete()) }
     func recognize(text: String, confidence: Double?, allowAi: Bool) async throws -> RecognitionResult {
-        try await api.post("/api/recognition/text", Recognize(text: text, ocrConfidence: confidence, allowAi: allowAi))
+        var r: RecognitionResult = try await api.post("/api/recognition/text", Recognize(text: text, ocrConfidence: confidence, allowAi: allowAi))
+        r.geocode = r.geocode?.withoutNullIsland
+        return r
     }
-    func geocode(query: String) async throws -> GeocodeResponse { try await api.post("/api/geocode", Geocode(query: query)) }
+    func geocode(query: String) async throws -> GeocodeResponse {
+        (try await api.post("/api/geocode", Geocode(query: query)) as GeocodeResponse).withoutNullIsland
+    }
+    func geocode(_ address: AddressFields) async throws -> GeocodeResponse {
+        (try await api.post("/api/geocode", address) as GeocodeResponse).withoutNullIsland
+    }
     func stats() async throws -> StatsDto { try await api.get("/api/stats") }
     func updateSettings(_ s: SettingsDto) async throws { let _: APIClient.Empty = try await api.put("/api/me/settings", s) }
     func deleteAccount() async throws { try await api.delete("/api/me") }
