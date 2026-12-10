@@ -16,6 +16,7 @@ struct FullMapView: View {
     @State private var mode: CameraMode? = .follow
     @State private var failing: DeliveryDto?
     @State private var proving: DeliveryDto?
+    @State private var paywall: PaywallReason?
     @State private var locationDenied = false
     @State private var here: CLLocationCoordinate2D?
 
@@ -55,10 +56,12 @@ struct FullMapView: View {
             guide.end()
         }
         .onChange(of: model.route?.current?.id) { guideToCurrent() }
+        .onChange(of: model.isPro) { guideToCurrent() }
         .onChange(of: phase) { _, p in if p == .active { guideToCurrent() } }  // back from another maps app
         .onReceive(model.location.$denied) { locationDenied = $0 }
         .onReceive(model.location.$last) { here in if mode == .follow, let here { follow(here) } }
         .onChange(of: camera.positionedByUser) { _, byUser in if byUser { mode = nil } }
+        .sheet(item: $paywall) { PaywallView(reason: $0) }
         .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
@@ -82,7 +85,7 @@ struct FullMapView: View {
                 .accessibilityLabel(m.label)
                 .accessibilityAddTraits(mode == m ? .isSelected : [])
             }
-            Button { guide.muted.toggle() } label: {
+            if model.isPro { Button { guide.muted.toggle() } label: {
                 Image(systemName: guide.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(guide.muted ? Theme.muted : Theme.ink)
@@ -90,7 +93,7 @@ struct FullMapView: View {
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             }
-            .accessibilityLabel(guide.muted ? "Activar la voz" : "Silenciar la voz")
+            .accessibilityLabel(guide.muted ? "Activar la voz" : "Silenciar la voz") }
         }
     }
 
@@ -141,7 +144,7 @@ struct FullMapView: View {
                     .buttonStyle(PrimaryButtonStyle(height: 48))
             }
             HStack(spacing: 8) {
-                Button("Entregado") { if model.askProof { proving = d } else { model.mark(d, .delivery_completed) } }
+                Button("Entregado") { if model.asksProof { proving = d } else { model.mark(d, .delivery_completed) } }
                     .buttonStyle(PrimaryButtonStyle(color: Theme.success, foreground: Theme.onSuccess, height: 52))
                 Button("No entregado") { failing = d }
                     .font(.system(size: 16, weight: .bold))
@@ -191,7 +194,7 @@ struct FullMapView: View {
                 }
             }
             HStack(spacing: 10) {
-                Button("Entregado") { if model.askProof { proving = d } else { model.mark(d, .delivery_completed) } }
+                Button("Entregado") { if model.asksProof { proving = d } else { model.mark(d, .delivery_completed) } }
                     .buttonStyle(PrimaryButtonStyle(color: Theme.success, foreground: Theme.onSuccess))
                 Button("No entregado") { failing = d }
                     .font(.system(size: 17, weight: .bold))
@@ -212,6 +215,13 @@ struct FullMapView: View {
     private func banner(_ d: DeliveryDto) -> some View {
         HStack(spacing: 12) {
             switch guide.state {
+            case _ where !model.isPro:
+                title("SIGUIENTE", d.line1)
+                Spacer(minLength: 0)
+                Button { paywall = .gps } label: { Label("GPS con voz", systemImage: "sparkles") }
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.mint).fixedSize()
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("gps.pro")
             case .guiding:
                 if let m = guide.maneuver {
                     Image(systemName: m.icon).font(.system(size: 30, weight: .heavy)).foregroundStyle(Theme.mint).frame(width: 40)
@@ -249,7 +259,7 @@ struct FullMapView: View {
     private func title(_ small: LocalizedStringKey, _ big: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(small).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.mint)
-            Text(big).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+            Text(big).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.85)
         }
     }
 
@@ -262,6 +272,7 @@ struct FullMapView: View {
     }
 
     private func guideToCurrent() {
+        guard model.isPro else { return guide.end() }
         let here = model.location.last.flatMap { $0.timestamp.timeIntervalSinceNow > -15 ? $0 : nil }
         guide.guide(to: model.route?.current, from: here)
     }

@@ -39,6 +39,8 @@ import app.rutea.android.core.DaySummary
 import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.DeliveryProof
 import app.rutea.android.core.DeliveryStatus
+import app.rutea.android.core.PaywallReason
+import androidx.compose.material.icons.filled.AutoAwesome
 import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteStatus
 import java.io.File
@@ -95,16 +97,20 @@ fun DaySummaryPage(model: AppModel, day: LocalDate, onClose: () -> Unit) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PrimaryButton("PDF", Modifier.weight(1f), icon = Icons.Filled.Share, height = 48.dp) {
+                        PrimaryButton("PDF", Modifier.weight(1f), icon = if (model.store.isPro) Icons.Filled.Share else Icons.Filled.AutoAwesome, height = 48.dp) {
+                            model.pro(PaywallReason.EXPORT) {
                             runCatching { s.pdf(folder) }.onSuccess { share(context, it, "application/pdf") }.onFailure { model.error = "No se ha podido crear el archivo. Comprueba que queda espacio en el móvil." }
+                            }
                         }
-                        SecondaryButton("Excel (CSV)", Modifier.weight(1f), height = 48.dp, icon = Icons.Filled.TableChart) {
+                        SecondaryButton("Excel (CSV)", Modifier.weight(1f), height = 48.dp, icon = if (model.store.isPro) Icons.Filled.TableChart else Icons.Filled.AutoAwesome) {
+                            model.pro(PaywallReason.EXPORT) {
                             runCatching { s.csv(folder) }.onSuccess { share(context, it, "text/csv") }.onFailure { model.error = "No se ha podido crear el archivo. Comprueba que queda espacio en el móvil." }
+                            }
                         }
                     }
                 }
             }
-            items(s.rows, key = { it.delivery.id }) { r -> SummaryRow(r, onProof = { proof = it }, onAdd = { adding = r.delivery }) }
+            items(s.rows, key = { it.delivery.id }) { r -> SummaryRow(r, onProof = { proof = it }, onAdd = { model.pro(PaywallReason.PROOF) { adding = r.delivery } }) }
             item { Spacer(Modifier.size(16.dp)) }
         }
     }

@@ -35,7 +35,9 @@ class Store(context: Context, private val scope: CoroutineScope, forcePro: Boole
     data class Plan(val basePlanId: String, val price: String, val priceMicros: Long, val offerToken: String, val trialDays: Int?)
 
     var plans by mutableStateOf<Map<String, Plan>>(emptyMap()); private set
-    var isPro by mutableStateOf(forcePro); private set
+    private val prefs = context.getSharedPreferences("rutea", Context.MODE_PRIVATE)
+    /** Starts with what the last check said, so that a subscriber keeps Pro while Google Play doesn't answer. */
+    var isPro by mutableStateOf(forcePro || prefs.getBoolean("wasPro", false)); private set
     var purchasing by mutableStateOf(false)
     var lastError by mutableStateOf<String?>(null)
     /** Called with each active Rutea Pro purchase, so the server can verify the plan. */
@@ -66,7 +68,7 @@ class Store(context: Context, private val scope: CoroutineScope, forcePro: Boole
     }
 
     suspend fun load() {
-        if (!connect()) { lastError = null; refreshFromCache(); return }
+        if (!connect()) { lastError = null; return }
         val params = QueryProductDetailsParams.newBuilder().setProductList(
             listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT_ID).setProductType(BillingClient.ProductType.SUBS).build()),
         ).build()
@@ -87,17 +89,16 @@ class Store(context: Context, private val scope: CoroutineScope, forcePro: Boole
         refreshEntitlements()
     }
 
-    private fun refreshFromCache() { if (!forced) isPro = false }
-
     suspend fun refreshEntitlements() {
         if (!connect()) return
-        val purchases = suspendCancellableCoroutine { c ->
-            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { _, list ->
-                if (c.isActive) c.resume(list)
+        val purchases = suspendCancellableCoroutine<List<Purchase>?> { c ->
+            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { result, list ->
+                if (c.isActive) c.resume(list.takeIf { result.responseCode == BillingClient.BillingResponseCode.OK })
             }
-        }
+        } ?: return
         val active = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && PRODUCT_ID in it.products }
         isPro = forced || active.isNotEmpty()
+        if (!forced) prefs.edit().putBoolean("wasPro", isPro).apply()
         for (p in active) {
             acknowledge(p)
             onProPurchase?.invoke(PRODUCT_ID, p.purchaseToken)

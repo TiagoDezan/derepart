@@ -28,8 +28,10 @@ struct AjustesView: View {
                 } header: { Text("Plan") }
 
                 Section {
-                    Picker("Abrir destinos con", selection: $model.navAppRaw) {
-                        ForEach([NavApp.rutea, .apple, .google, .waze]) { Text($0.label).tag($0.rawValue) }
+                    Picker("Abrir destinos con", selection: Binding(get: { model.navApp.rawValue }, set: { v in
+                        if v == NavApp.rutea.rawValue, !store.isPro { model.paywall = .gps } else { model.navAppRaw = v }
+                    })) {
+                        ForEach([NavApp.rutea, .apple, .google, .waze]) { Text($0 == .rutea && !store.isPro ? "Rutea (Pro)" : $0.label).tag($0.rawValue) }
                     }
                     Toggle("Avisarme al llegar", isOn: $model.arrivalAlerts)
                         .tint(Theme.primary)
@@ -44,7 +46,9 @@ struct AjustesView: View {
                 }
 
                 Section {
-                    Toggle("Pedir comprobante al entregar", isOn: $model.askProof).tint(Theme.primary)
+                    Toggle("Pedir comprobante al entregar", isOn: Binding(get: { model.asksProof }, set: { on in
+                        if on, !store.isPro { model.paywall = .proof } else { model.askProof = on }
+                    })).tint(Theme.primary)
                     Button("Borrar comprobantes y notas de direcciones", role: .destructive) { confirmErase = true }
                         .disabled(model.records.proofs.isEmpty && model.records.places.isEmpty)
                 } header: { Text("Entregas") } footer: {

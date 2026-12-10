@@ -36,6 +36,7 @@ struct StopDetailsView: View {
     @State private var saving = false
     @State private var placeNote = ""
     @State private var proof = false
+    @State private var paywall: PaywallReason?
 
     var body: some View {
         NavigationStack {
@@ -78,6 +79,7 @@ struct StopDetailsView: View {
                 size = delivery.packageSize
                 placeNote = model.records.place(delivery.placeKey)?.note ?? ""
             }
+            .sheet(item: $paywall) { PaywallView(reason: $0) }
             .sheet(isPresented: $proof) {
                 if let p = model.records.proofs[delivery.id] { ProofView(proof: p) } else { ProofCaptureView(delivery: delivery) }
             }
@@ -86,7 +88,7 @@ struct StopDetailsView: View {
     }
 
     private var proofButton: some View {
-        Button { proof = true } label: {
+        Button { if model.isPro || model.records.proofs[delivery.id] != nil { proof = true } else { paywall = .proof } } label: {
             Label(model.records.proofs[delivery.id] == nil ? "Añadir comprobante" : "Ver comprobante", systemImage: "checkmark.seal")
         }
         .buttonStyle(SecondaryButtonStyle())

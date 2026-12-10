@@ -74,6 +74,8 @@ fun PaywallSheet(model: AppModel, reason: PaywallReason, onDismiss: () -> Unit) 
         PaywallReason.AI -> "Lectura con IA"
         PaywallReason.RECALC -> "Recalcular a mitad de ruta"
         PaywallReason.HISTORY -> "Historial completo"
+        PaywallReason.PROOF -> "Comprobante de entrega"
+        PaywallReason.EXPORT -> "Resumen del día en PDF y Excel"
         PaywallReason.SETTINGS -> null
     }
     val headline = if (reason == PaywallReason.STOPS) "El plan gratuito llega a ${PlanLimits.FREE_STOPS}. Con Rutea Pro, sin límites." else "Reparte más con Rutea Pro."
@@ -109,6 +111,8 @@ fun PaywallSheet(model: AppModel, reason: PaywallReason, onDismiss: () -> Unit) 
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Perk("Paradas ilimitadas", "Y tantas rutas al día como necesites")
+                Perk("Comprobante de entrega", "Foto o firma del cliente, para compartir")
+                Perk("Resumen del día en PDF y Excel", "Listo para enviar a tu empresa")
                 Perk("Los tres perfiles de ruta", "Más rápida, más económica o equilibrada")
                 Perk("IA para etiquetas difíciles", "Hasta 110 lecturas al día: etiquetas arrugadas, a mano o torcidas")
                 Perk("Recalcular desde donde estás", "Paquetes nuevos a mitad de ruta")

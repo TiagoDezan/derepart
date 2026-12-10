@@ -345,7 +345,7 @@ object PlanLimits {
     val freeModes = setOf(OptimizationMode.BALANCED)
 }
 
-enum class PaywallReason { STOPS, MODE, AI, RECALC, HISTORY, SETTINGS }
+enum class PaywallReason { STOPS, MODE, AI, RECALC, HISTORY, PROOF, EXPORT, SETTINGS }
 
 /**
  * Spanish notes for the confirmation sheet, built from the structured result (the API's own

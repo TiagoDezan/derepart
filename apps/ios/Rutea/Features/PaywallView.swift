@@ -20,6 +20,7 @@ struct PaywallView: View {
                             .frame(width: 44, height: 44).background(Theme.surface2, in: Circle())
                     }
                     .accessibilityLabel("Cerrar")
+                    .accessibilityIdentifier("paywall.close")
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     if let badge { Pill(text: badge, background: Theme.soft, foreground: Theme.softInk) }
@@ -27,6 +28,9 @@ struct PaywallView: View {
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     perk(String(localized: "Paradas ilimitadas"), String(localized: "Y tantas rutas al día como necesites"))
+                    perk(String(localized: "GPS de Rutea con voz"), String(localized: "Giro a giro hasta cada puerta, sin cambiar de app"))
+                    perk(String(localized: "Comprobante de entrega"), String(localized: "Foto o firma del cliente, para compartir"))
+                    perk(String(localized: "Resumen del día en PDF y Excel"), String(localized: "Listo para enviar a tu empresa"))
                     perk(String(localized: "Los tres perfiles de ruta"), String(localized: "Más rápida, más económica o equilibrada"))
                     perk(String(localized: "IA para etiquetas difíciles"), String(localized: "Hasta 110 lecturas al día: etiquetas arrugadas, a mano o torcidas"))
                     perk(String(localized: "Recalcular desde donde estás"), String(localized: "Paquetes nuevos a mitad de ruta"))
@@ -66,6 +70,9 @@ struct PaywallView: View {
         case .ai: String(localized: "Lectura con IA")
         case .recalc: String(localized: "Recalcular a mitad de ruta")
         case .history: String(localized: "Historial completo")
+        case .gps: String(localized: "GPS de Rutea con voz")
+        case .proof: String(localized: "Comprobante de entrega")
+        case .export: String(localized: "Resumen del día en PDF y Excel")
         case .settings: nil
         }
     }

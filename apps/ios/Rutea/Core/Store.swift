@@ -9,7 +9,7 @@ enum PlanLimits {
 }
 
 enum PaywallReason: String, Identifiable {
-    case stops, mode, ai, recalc, history, settings
+    case stops, mode, ai, recalc, history, gps, proof, export, settings
     var id: String { rawValue }
 }
 
@@ -21,7 +21,8 @@ final class Store: ObservableObject {
     static let yearlyID = "app.rutea.ios.pro.yearly"
 
     @Published private(set) var products: [Product] = []
-    @Published private(set) var isPro = false
+    /// Starts with what the last check said, so that a subscriber never sees the free app while the App Store answers.
+    @Published private(set) var isPro = UserDefaults.standard.bool(forKey: "wasPro")
     @Published private(set) var trialEligible = true
     @Published var purchasing = false
     @Published var lastError: String?
@@ -66,6 +67,7 @@ final class Store: ObservableObject {
             }
         }
         isPro = pro
+        if !ProcessInfo.processInfo.arguments.contains("-forcePro") { UserDefaults.standard.set(pro, forKey: "wasPro") }
         for jws in signed { await onProTransaction?(jws) }
     }
 

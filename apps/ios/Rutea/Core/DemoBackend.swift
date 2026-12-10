@@ -278,7 +278,12 @@ actor DemoBackend: Backend {
             ("Marta Gil", "Avenida Gamonal", "5", nil, "29631", "Benalmádena", 36.5990, -4.5270, .normal),
             ("Pablo Ortega", "Calle Mauricio Moro Pareto", "2", nil, "29006", "Málaga", 36.7140, -4.4380, .normal),
         ]
-        let deliveries = rows.map { r in
+        var count = rows.count
+        #if DEBUG
+        let wanted = UserDefaults.standard.integer(forKey: "demoStops")  // a route that fits in the free plan, for tests
+        if wanted > 0 { count = wanted }
+        #endif
+        let deliveries = rows.prefix(count).map { r in
             delivery(routeId: id, NewDelivery(recipientName: r.0, street: r.1, number: r.2, complement: r.3, postalCode: r.4, city: r.5,
                                               formattedAddress: "\(r.1), \(r.2), \(r.4) \(r.5)", lat: r.6, lng: r.7, priority: r.8))
         }

@@ -15,6 +15,7 @@ struct RuteaApp: App {
                 .environmentObject(model.guidance)
                 .preferredColorScheme(model.colorScheme)
                 .tint(Theme.primary)
+                .onChange(of: store.isPro, initial: true) { _, pro in model.isPro = pro }
                 .onOpenURL { model.open($0) }
                 .onChange(of: phase) { _, p in if p == .active { ArrivalMonitor.shared.update(model.route) } }
                 .task {

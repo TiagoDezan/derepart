@@ -11,6 +11,7 @@ struct DaySummaryView: View {
     @State private var incomplete = false
     @State private var proof: DeliveryProof?
     @State private var adding: DeliveryDto?
+    @State private var paywall: PaywallReason?
 
     var body: some View {
         NavigationStack {
@@ -33,8 +34,13 @@ struct DaySummaryView: View {
                             }
                         }
                         HStack(spacing: 10) {
+                            if !model.isPro {
+                                Button { paywall = .export } label: { Label("PDF", systemImage: "sparkles") }.buttonStyle(PrimaryButtonStyle(height: 48)).accessibilityIdentifier("summary.pdf")
+                                Button { paywall = .export } label: { Label("Excel (CSV)", systemImage: "sparkles") }.buttonStyle(SecondaryButtonStyle()).accessibilityIdentifier("summary.csv")
+                            } else {
                             if let pdf { ShareLink(item: pdf) { Label("PDF", systemImage: "square.and.arrow.up") }.buttonStyle(PrimaryButtonStyle(height: 48)).accessibilityIdentifier("summary.pdf") }
                             if let csv { ShareLink(item: csv) { Label("Excel (CSV)", systemImage: "tablecells") }.buttonStyle(SecondaryButtonStyle()).accessibilityIdentifier("summary.csv") }
+                            }
                         }
                         VStack(spacing: 0) {
                             ForEach(s.rows) { r in
@@ -54,6 +60,7 @@ struct DaySummaryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
             .sheet(item: $proof) { ProofView(proof: $0) }
+            .sheet(item: $paywall) { PaywallView(reason: $0) }
             .sheet(item: $adding) { ProofCaptureView(delivery: $0) }
             .task(id: model.records.proofs.count) { await load() }
         }
@@ -73,7 +80,7 @@ struct DaySummaryView: View {
                 Button { proof = p } label: { Image(systemName: "checkmark.seal").font(.system(size: 20)).foregroundStyle(Theme.primary).frame(width: 44, height: 44) }
                     .accessibilityLabel("Ver comprobante").accessibilityIdentifier("summary.proof")
             } else if r.status == .delivered {
-                Button { adding = r.delivery } label: { Image(systemName: "camera").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
+                Button { if model.isPro { adding = r.delivery } else { paywall = .proof } } label: { Image(systemName: "camera").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
                     .accessibilityLabel("Añadir comprobante").accessibilityIdentifier("summary.addProof")
             }
         }
