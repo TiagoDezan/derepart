@@ -52,12 +52,24 @@ struct HoyView: View {
             .sheet(isPresented: $dictating) { VoiceAddView(onOptimized: { path = [.plan] }) }
             .task { stats = try? await model.backend.stats() }
         }
+        .onChange(of: model.link, initial: true) { _, _ in follow() }
+        .onChange(of: model.route?.id) { _, _ in follow() }
         // The menu and the rotation follow the navigation path: plan and driving hide the menu,
         // only driving mode can turn to landscape.
         .onChange(of: path) { _, p in
             model.hideTabBar = !p.isEmpty
             Orientation.allow(p.last == .drive ? .allButUpsideDown : .portrait)
         }
+    }
+
+    /// A link from a widget waits here until the route is loaded (cold start).
+    private func follow() {
+        guard let link = model.link, link != .scan, let r = model.route else { return }
+        model.link = nil
+        addingAddress = false; importingPhotos = false; dictating = false
+        guard !r.deliveries.isEmpty else { path = []; return }
+        path = [r.status == .in_progress ? .drive : .plan]
+        if link == .navigate, r.status == .in_progress, let next = r.current { model.navigate(to: next) }
     }
 
     private var header: some View {

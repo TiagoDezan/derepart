@@ -10,7 +10,7 @@ settings:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: 999B6DT494
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "1.0"
+    MARKETING_VERSION: "1.1"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Rutea:
@@ -18,6 +18,9 @@ targets:
     platform: iOS
     sources:
       - path: Rutea
+      - path: Shared
+    dependencies:
+      - target: RuteaWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.rutea.ios
@@ -27,6 +30,22 @@ targets:
         INFOPLIST_FILE: Rutea/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Rutea/Resources/Rutea.entitlements
         ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+  RuteaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: RuteaWidgets
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.rutea.ios.widgets
+        PRODUCT_NAME: RuteaWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: RuteaWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: RuteaWidgets/RuteaWidgets.entitlements
+        SKIP_INSTALL: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
   RuteaShots:

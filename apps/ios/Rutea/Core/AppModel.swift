@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published var paywall: PaywallReason?
     @Published var pendingEvents: [ClientEvent] = []
     @Published var hideTabBar = false
+    /// Opened from a widget or the Live Activity; the screen that handles it clears it.
+    @Published var link: AppLink?
     @AppStorage("appearance") var appearance: String = "system"
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
@@ -76,7 +78,7 @@ final class AppModel: ObservableObject {
         Task { await SupabaseAuth.shared.signOut() }
         UserDefaults.standard.set(false, forKey: "demoMode")
         try? FileManager.default.removeItem(at: routeCacheURL)
-        route = nil
+        setRoute(nil)
         me = nil
         session = .signedOut
     }
@@ -120,6 +122,12 @@ final class AppModel: ObservableObject {
         route = r
         if let r, let data = try? JSONEncoder().encode(r) { try? data.write(to: routeCacheURL, options: .completeFileProtection) }
         else { try? FileManager.default.removeItem(at: routeCacheURL) }
+        RoutePresence.shared.show(r)
+    }
+
+    func open(_ url: URL) {
+        guard session != .signedOut, let l = AppLink(url: url) else { return }
+        link = l
     }
 
     /// Creates today's route if there is none, starting where the driver is (or at the start they chose).
