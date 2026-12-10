@@ -13,6 +13,7 @@ struct RuteaApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(model.colorScheme)
                 .tint(Theme.primary)
+                .onOpenURL { model.open($0) }
                 .task {
                     store.onProTransaction = { [model] jws in await model.syncPro(jws) }
                     await store.load()
@@ -86,6 +87,10 @@ struct MainView: View {
         .animation(.snappy, value: model.hideTabBar)
         .ignoresSafeArea(.keyboard)
         .fullScreenCover(isPresented: $scanning) { ScanView() }
+        .onChange(of: model.link, initial: true) { _, link in
+            guard let link else { return }
+            if link == .scan { model.link = nil; scanning = true } else { scanning = false; tab = .hoy }  // HoyView opens the route
+        }
         .task { await model.refresh() }
     }
 }
@@ -131,7 +136,7 @@ struct FloatingTabBar: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 19, weight: .semibold)).frame(height: 24)
-                Text(label).font(.system(size: 11, weight: .bold))
+                Text(label).font(.system(size: 11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(tab == t ? Theme.primary : Theme.muted)
             .frame(maxWidth: .infinity, minHeight: 60)
