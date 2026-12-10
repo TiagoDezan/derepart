@@ -72,7 +72,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.rutea.android.core.AppLink
 import app.rutea.android.core.AppModel
+import app.rutea.android.core.RouteStatus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 enum class Tab { HOY, RUTAS, RESUMEN, AJUSTES }
@@ -120,6 +124,20 @@ fun MainScreen(model: AppModel) {
     val driving = tab == Tab.HOY && path.lastOrNull() == HoyRoute.DRIVE && !scanning
     LaunchedEffect(driving) {
         activity.requestedOrientation = if (driving) ActivityInfo.SCREEN_ORIENTATION_USER else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+    // From the widget or a notification.
+    LaunchedEffect(model.link) {
+        val link = model.link ?: return@LaunchedEffect
+        if (link == AppLink.SCAN) scanning = true else {
+            scanning = false
+            tab = Tab.HOY
+            withTimeoutOrNull(5_000) { while (model.route == null) delay(100) }  // the app may be just opening
+            val r = model.route
+            path.clear()
+            if (r?.status == RouteStatus.IN_PROGRESS) path += HoyRoute.DRIVE else if (r != null && r.deliveries.isNotEmpty() && r.status != RouteStatus.COMPLETED) path += HoyRoute.PLAN
+            if (link == AppLink.NAVIGATE && r?.status == RouteStatus.IN_PROGRESS) r.current?.let { model.navigate(activity, it) }
+        }
+        model.link = null
     }
     BackHandler(path.isNotEmpty() && !scanning) { path.removeAt(path.lastIndex) }
     BackHandler(tab != Tab.HOY && path.isEmpty()) { tab = Tab.HOY }

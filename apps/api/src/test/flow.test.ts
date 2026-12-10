@@ -86,6 +86,12 @@ describe('full delivery flow (API)', () => {
     expect(r.body.error.message).not.toMatch(/zod|error 400/i);
   });
 
+  it('asks for a session and two valid points before giving directions', async () => {
+    const to = { lat: 36.6, lng: -4.5 };
+    expect((await new Client(app).req('POST', '/api/directions', { from: start, to })).status).toBe(401);
+    expect((await alice.req('POST', '/api/directions', { from: { lat: 99, lng: 0 }, to })).status).toBe(400);
+  });
+
   it('geocodes and validates an address', async () => {
     const r = await alice.req<GeocodeResponse>('POST', '/api/geocode', { street: 'C/ San Miguel', number: '15', postalCode: '29620', city: 'Torremolino' });
     expect(r.status).toBe(200);

@@ -1,12 +1,14 @@
 package app.rutea.android.core
 
 import android.content.Context
+import app.rutea.android.BuildConfig
 import android.location.Geocoder
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -47,7 +49,7 @@ class DemoBackend(private val context: Context) : Backend {
             RouteSummaryDto(
                 r.id, r.name, r.status, r.optimizationMode, r.deliveries.size,
                 r.deliveries.count { it.status == DeliveryStatus.DELIVERED }, r.deliveries.count { it.status == DeliveryStatus.FAILED },
-                r.plannedDistanceM, r.plannedDurationS, r.baselineDistanceM, r.createdAt,
+                r.plannedDistanceM, r.plannedDurationS, r.baselineDistanceM, r.createdAt, r.startedAt, r.completedAt,
             )
         }
     }
@@ -69,6 +71,11 @@ class DemoBackend(private val context: Context) : Backend {
         val r = get(routeId)
         val list = (r.deliveries + delivery(routeId, d)).map { it.copy(sequence = null) }
         r.copy(deliveries = list, deliveriesTotal = list.size, plan = r.plan?.copy(stale = true)).also { store[routeId] = it }
+    }
+
+    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) = locked {
+        val r = get(routeId)
+        r.copy(deliveries = r.deliveries.map { if (it.id == d.id) it.copy(phone = phone, notes = notes, packageSize = size) else it }).also { store[routeId] = it }
     }
 
     override suspend fun removeDelivery(routeId: String, deliveryId: String) = locked {
@@ -117,7 +124,7 @@ class DemoBackend(private val context: Context) : Backend {
         OptimizeResultDto(r, Savings(max(0.0, baseline - optimized), max(0.0, (baseline - optimized) / speed)))
     }
 
-    override suspend fun start(routeId: String) = locked { get(routeId).copy(status = RouteStatus.IN_PROGRESS).also { store[routeId] = it } }
+    override suspend fun start(routeId: String) = locked { get(routeId).copy(status = RouteStatus.IN_PROGRESS, startedAt = Instant.now().toString()).also { store[routeId] = it } }
 
     override suspend fun sendEvents(routeId: String, events: List<ClientEvent>) = locked {
         val r = get(routeId)
@@ -141,7 +148,7 @@ class DemoBackend(private val context: Context) : Backend {
     override suspend fun complete(routeId: String) = locked {
         val r = get(routeId)
         r.copy(
-            status = RouteStatus.COMPLETED,
+            status = RouteStatus.COMPLETED, completedAt = Instant.now().toString(),
             deliveries = r.deliveries.map { if (it.status.isOpen) it.copy(status = DeliveryStatus.SKIPPED) else it },
         ).also { store[routeId] = it }
     }
@@ -214,6 +221,26 @@ class DemoBackend(private val context: Context) : Backend {
             formattedAddress = "${hit.street}, $number, ${hit.cp} ${hit.city}", street = hit.street, number = number,
             postalCode = hit.cp, city = hit.city, province = "Málaga", lat = hit.lat, lng = hit.lng, score = 0.8,
         )
+    }
+
+    /** The one thing the demo can't make up: the same public OpenStreetMap router the server uses. Nothing identifies the driver. */
+    override suspend fun directions(from: LatLng, to: LatLng): DirectionsDto = withContext(Dispatchers.IO) {
+        val url = "https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=polyline&steps=true"
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.setRequestProperty("User-Agent", "Rutea-Android/${BuildConfig.VERSION_NAME}")  // the router refuses apps that don't say who they are
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 10_000
+        val r = try { json.decodeFromString<Osrm>(conn.inputStream.bufferedReader().use { it.readText() }).routes.first() } finally { conn.disconnect() }
+        DirectionsDto(r.distance, r.duration, r.geometry, r.legs.flatMap { it.steps }.map { s ->
+            DirectionsDto.Step(s.maneuver.type, s.maneuver.modifier, s.name.ifEmpty { s.ref }, s.maneuver.exit, s.distance, s.maneuver.location[1], s.maneuver.location[0])
+        })
+    }
+
+    @Serializable private class Osrm(val routes: List<Route>) {
+        @Serializable class Route(val distance: Double, val duration: Double, val geometry: String, val legs: List<Leg>)
+        @Serializable class Leg(val steps: List<Step>)
+        @Serializable class Step(val name: String = "", val ref: String? = null, val distance: Double, val maneuver: Maneuver)
+        @Serializable class Maneuver(val type: String, val modifier: String? = null, val exit: Int? = null, val location: List<Double>)
     }
 
     override suspend fun stats() = locked {
@@ -301,7 +328,7 @@ class DemoBackend(private val context: Context) : Backend {
             id = UUID.randomUUID().toString(), routeId = routeId, recipientName = d.recipientName, phone = d.phone, street = d.street,
             number = d.number, complement = d.complement, postalCode = d.postalCode, city = d.city, province = d.province,
             country = d.country, formattedAddress = d.formattedAddress, lat = d.lat, lng = d.lng, notes = d.notes,
-            priority = d.priority, timeWindowStart = d.timeWindowStart, timeWindowEnd = d.timeWindowEnd,
+            priority = d.priority, packageSize = d.packageSize, timeWindowStart = d.timeWindowStart, timeWindowEnd = d.timeWindowEnd,
         )
 
         fun sampleRoute(start: LatLng): RouteDto {

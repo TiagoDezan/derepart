@@ -1,0 +1,5 @@
+<!-- The Rutea pin with the parcel cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M50,8C31,8 17,22 17,40C17,63 50,92 50,92C50,92 83,63 83,40C83,22 69,8 50,8ZM35,32L50,24.5L65,32L65,48L50,55.5L35,48Z" />
+</vector>

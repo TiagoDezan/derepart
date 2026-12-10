@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -42,6 +43,7 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textColor
@@ -73,6 +75,10 @@ fun RouteMap(
     cameraTick: Int = 0,
     interactive: Boolean = true,
     showUser: Boolean = false,
+    /** The way to the next stop calculated by the GPS: drawn over the plan. */
+    guide: List<app.rutea.android.core.LatLng> = emptyList(),
+    /** The driver moved the map by hand. */
+    onMoved: (() -> Unit)? = null,
     single: org.maplibre.android.geometry.LatLng? = null,
     /** Point picker: the map moves under a fixed pin, so `single` is only where it starts. */
     onCenter: ((org.maplibre.android.geometry.LatLng) -> Unit)? = null,
@@ -112,8 +118,10 @@ fun RouteMap(
         style = null
         m.setStyle(Style.Builder().fromUri(styleUrl)) { s ->
             s.addSource(GeoJsonSource("route-line"))
+            s.addSource(GeoJsonSource("guide-line"))
             s.addSource(GeoJsonSource("stops"))
             s.addLayer(LineLayer("route-line", "route-line").withProperties(lineColor(primary), lineWidth(6f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+            s.addLayer(LineLayer("guide-line", "guide-line").withProperties(lineColor(primary), lineWidth(9f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
             s.addLayer(
                 CircleLayer("stops-dot", "stops").withProperties(
                     circleColor(toColor(get("color"))), circleRadius(get("radius")), circleStrokeColor(toColor(get("stroke"))), circleStrokeWidth(get("strokeWidth")),
@@ -155,6 +163,23 @@ fun RouteMap(
         (s.getSource("route-line") as? GeoJsonSource)?.setGeoJson(
             if (line.size >= 2) FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(line))) else FeatureCollection.fromFeatures(emptyList()),
         )
+    }
+
+    LaunchedEffect(style, guide) {
+        val s = style ?: return@LaunchedEffect
+        (s.getSource("guide-line") as? GeoJsonSource)?.setGeoJson(
+            if (guide.size >= 2) FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(guide.map { Point.fromLngLat(it.lng, it.lat) }))) else FeatureCollection.fromFeatures(emptyList()),
+        )
+        // One way to follow at a time: the plan steps back while the GPS guides.
+        s.getLayer("route-line")?.setProperties(lineOpacity(if (guide.size >= 2) 0.35f else 1f))
+    }
+
+    val moved by rememberUpdatedState(onMoved)
+    DisposableEffect(map) {
+        val m = map
+        val listener = MapLibreMap.OnCameraMoveStartedListener { why -> if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) moved?.invoke() }
+        m?.addOnCameraMoveStartedListener(listener)
+        onDispose { m?.removeOnCameraMoveStartedListener(listener) }
     }
 
     DisposableEffect(map, onCenter != null) {

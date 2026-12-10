@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OsrmRouting } from './routing/osrm';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const osrm = new OsrmRouting('https://osrm.test/', 'https://bike.test', 1000, 100);
+
+describe('turn-by-turn directions', () => {
+  it('keeps the maneuvers OSRM sends, with lat/lng in our order', async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      fetched.push(String(url));
+      return Response.json({
+        code: 'Ok',
+        routes: [
+          {
+            distance: 250,
+            duration: 40,
+            geometry: 'abc',
+            legs: [
+              {
+                distance: 250,
+                duration: 40,
+                steps: [
+                  { name: 'Calle Real', distance: 200, maneuver: { type: 'depart', location: [-4.5, 36.6] } },
+                  { name: '', ref: 'A-404', distance: 50, maneuver: { type: 'roundabout', modifier: 'right', exit: 2, location: [-4.51, 36.61] } },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    });
+    const r = await osrm.directions({ lat: 36.6, lng: -4.5 }, { lat: 36.62, lng: -4.52 });
+    expect(fetched[0]).toContain('/route/v1/driving/-4.500000,36.600000;-4.520000,36.620000?');
+    expect(r).toMatchObject({ distanceM: 250, durationS: 40, geometry: 'abc' });
+    expect(r.steps[1]).toEqual({ type: 'roundabout', modifier: 'right', road: 'A-404', exit: 2, distanceM: 50, lat: 36.61, lng: -4.51 });
+  });
+
+  it('says when there is no road between the points', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ code: 'NoRoute', message: 'x' }, { status: 400 }));
+    await expect(osrm.directions({ lat: 0, lng: 0 }, { lat: 1, lng: 1 })).rejects.toMatchObject({ code: 'ROUTE_IMPOSSIBLE' });
+  });
+});

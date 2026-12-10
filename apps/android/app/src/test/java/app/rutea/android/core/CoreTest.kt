@@ -2,6 +2,8 @@ package app.rutea.android.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CoreTest {
@@ -34,5 +36,71 @@ class CoreTest {
     @Test fun freePlanLimits() {
         assertEquals(10, PlanLimits.FREE_STOPS)
         assertEquals(setOf(OptimizationMode.BALANCED), PlanLimits.freeModes)
+    }
+
+    @Test fun phonesGetTheCountryCode() {
+        assertEquals("34600112233", CustomerMessage.international("600 11 22 33", "ES"))
+        assertEquals("34600112233", CustomerMessage.international("34 600 11 22 33", "ES"))
+        assertEquals("4915112345678", CustomerMessage.international("0151 12345678", "DE"))
+        assertEquals("393331234567", CustomerMessage.international("+39 333 1234567", "ES"))
+        assertEquals("33612345678", CustomerMessage.international("0033612345678", "ES"))
+        assertNull(CustomerMessage.international("600112233", "XX"))
+        assertNull(CustomerMessage.international("112", "ES"))
+    }
+
+    @Test fun messageSpeaksTheRecipientsLanguage() {
+        val at = java.time.Instant.parse("2026-12-10T17:05:00Z")
+        val zone = java.time.ZoneId.of("Europe/Madrid")
+        assertEquals("Hola, soy tu repartidor. Llego a Calle Real, 4 sobre las 18:05.", CustomerMessage.text(CustomerMessage.Moment.Arriving(at), "Calle Real, 4", "ES", zone))
+        assertEquals("Hallo, hier ist Ihr Paketbote. Ich bin jetzt hier: Hauptstr. 1.", CustomerMessage.text(CustomerMessage.Moment.Here, "Hauptstr. 1", "DE", zone))
+    }
+
+    @Test fun sameBuildingSameMemory() {
+        val key = PlaceMemory.key("Calle San Miguel", "15", "29620", "Torremolinos")
+        assertEquals(key, PlaceMemory.key("C/ SAN MIGUEL", "15", "29620", null))
+        assertNotEquals(key, PlaceMemory.key("Calle San Miguel", "17", "29620", "Torremolinos"))
+        assertNotEquals(key, PlaceMemory.key("Calle San Miguel", "15", "29007", "Málaga"))
+        assertNull(PlaceMemory.key(" ", "15", "29620", null))
+    }
+
+    @Test fun spreadsheetNeverRunsFormulas() {
+        assertEquals("\"'=1+1\"", DaySummary.cell("=1+1"))
+        assertEquals("\"Bar \"\"El Sol\"\"\"", DaySummary.cell("Bar \"El Sol\""))
+    }
+
+    @Test fun googleMapsRouteKeepsTheOrder() {
+        assertNull(RouteExport.url(emptyList()))
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=3.0,-3.0&waypoints=1.0,-1.0%7C2.0,-2.0",
+            RouteExport.url(listOf(LatLng(1.0, -1.0), LatLng(2.0, -2.0), LatLng(3.0, -3.0))),
+        )
+    }
+
+    private fun step(type: String, modifier: String? = null, road: String? = null, exit: Int? = null, lat: Double = 0.0, lng: Double = 0.0) =
+        DirectionsDto.Step(type, modifier, road, exit, 100.0, lat, lng)
+
+    @Test fun maneuversAreSaidInSpanish() {
+        assertNull(Directions.text(step("new name", "straight", "Calle Real")))
+        assertNull(Directions.text(step("exit roundabout", "right")))
+        assertEquals("Gira a la izquierda por Calle Real" to ManeuverIcon.LEFT, Directions.text(step("turn", "left", "Calle Real")))
+        assertEquals("En la rotonda, toma la segunda salida" to ManeuverIcon.ROUNDABOUT, Directions.text(step("rotary", "right", exit = 2)))
+        assertEquals("En la rotonda, continúa" to ManeuverIcon.ROUNDABOUT, Directions.text(step("roundabout", "right", exit = 12)))
+        assertEquals("10 metros", Directions.spoken(3.0))
+        assertEquals("350 metros", Directions.spoken(340.0))
+        assertEquals("1 kilómetro", Directions.spoken(1020.0))
+        assertEquals("2,4 kilómetros", Directions.spoken(2410.0))
+    }
+
+    /** A road used twice (there and back): the driver's place must not jump to the way back. */
+    @Test fun guidanceFollowsARoadUsedTwice() {
+        val path = GuidancePath(
+            listOf(LatLng(0.0, 0.0), LatLng(0.0, 0.02), LatLng(0.0, 0.0)), 300.0,
+            listOf(step("depart"), step("turn", "uturn", lat = 0.0, lng = 0.02), step("arrive")),
+        )
+        assertEquals(2 * 2226.0, path.length, 20.0)
+        assertEquals(556.0, path.locate(LatLng(0.0, 0.005), 500.0).progress, 10.0)
+        assertEquals(path.length - 556.0, path.locate(LatLng(0.0, 0.005), path.length - 600).progress, 10.0)
+        assertEquals(listOf(ManeuverIcon.U_TURN, ManeuverIcon.ARRIVE), path.maneuvers.map { it.icon })
+        assertEquals(path.length / 2, path.maneuvers[0].at, 10.0)
     }
 }

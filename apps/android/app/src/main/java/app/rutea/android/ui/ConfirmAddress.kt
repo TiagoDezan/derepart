@@ -57,6 +57,7 @@ import app.rutea.android.core.LatLng
 import app.rutea.android.core.NewDelivery
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlaceSuggestion
+import app.rutea.android.core.PlaceMemory
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RecognitionResult
 import app.rutea.android.core.nilIfEmpty
@@ -106,6 +107,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
     var editing by remember { mutableStateOf(candidate == null) }
     var saving by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    var packageSize by remember { mutableStateOf<app.rutea.android.core.PackageSize?>(null) }
     val isPro = model.store.isPro
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -172,13 +174,15 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
             val exact = source == PointSource.Geocoder && !approximate
             val line = listOf(listOfNotNull(a.street, a.number).joinToString(", "), listOfNotNull(a.postalCode, a.city).joinToString(" "))
                 .filter { it.isNotBlank() }.joinToString(", ")
+            val door = model.records.place(PlaceMemory.key(a.street, a.number, a.postalCode, a.city))?.point
             val d = NewDelivery(
                 recipientName = name.nilIfEmpty(), phone = phone.nilIfEmpty(), street = a.street,
                 number = a.number, complement = complement.nilIfEmpty(),
                 postalCode = a.postalCode, city = a.city, province = c.province,
                 country = c.country, formattedAddress = if (exact) c.formattedAddress else line, lat = c.lat, lng = c.lng, priority = priority,
                 // The warning travels with the stop, so it is there when the driver arrives.
-                notes = listOfNotNull(if (approximate) "Ubicación aproximada: ${approximatePlace(c)}" else null, f.notes).joinToString("\n").nilIfEmpty(),
+                packageSize = packageSize,
+                notes = listOfNotNull(if (approximate && door == null) "Ubicación aproximada: ${approximatePlace(c)}" else null, f.notes).joinToString("\n").nilIfEmpty(),
                 timeWindowEnd = if (hasDeadline) "%02d:%02d".format(hour, minute) else null,
                 source = if (result.usedAi) "ai" else "ocr",
                 confidence = (if (approximate) minOf(0.5, result.confidence) else result.confidence).coerceIn(0.0, 1.0),
@@ -303,6 +307,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
                     )
                 }
             }
+            PackageSizePicker(packageSize) { packageSize = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Entregar antes de una hora", style = ts(15, color = R.ink), modifier = Modifier.weight(1f))
                 Switch(hasDeadline, { hasDeadline = it }, colors = SwitchDefaults.colors(checkedTrackColor = R.primary, checkedThumbColor = R.onPrimary))

@@ -79,6 +79,9 @@ export const placeSearchSchema = z.object({
   lng: z.number().min(-180).max(180).optional(),
 });
 
+/** Turn-by-turn directions from the driver to one stop. */
+export const directionsSchema = z.object({ from: latLngSchema, to: latLngSchema });
+
 // ---- deliveries -------------------------------------------------------------
 
 const deliveryBase = addressFieldsSchema.extend({

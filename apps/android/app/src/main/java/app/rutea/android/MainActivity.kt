@@ -1,20 +1,21 @@
 package app.rutea.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import app.rutea.android.core.AppLink
 import app.rutea.android.core.AppModel
 import app.rutea.android.ui.RootScreen
 import app.rutea.android.ui.RuteaTheme
 import org.maplibre.android.MapLibre
 
 class MainActivity : ComponentActivity() {
-    private val model: AppModel by viewModels()
+    private val model: AppModel by lazy { AppModel.get(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,7 +27,8 @@ class MainActivity : ComponentActivity() {
             forcePro = debug && intent.getBooleanExtra("forcePro", false),
         )
         if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
-        val skipSplash = savedInstanceState != null || (debug && intent.getBooleanExtra("noSplash", false))
+        if (savedInstanceState == null) follow(intent)
+        val skipSplash = savedInstanceState != null || model.link != null || (debug && intent.getBooleanExtra("noSplash", false))
         setContent {
             val dark = when (model.appearance) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
             LaunchedEffect(dark) {
@@ -37,4 +39,19 @@ class MainActivity : ComponentActivity() {
             RuteaTheme(dark) { RootScreen(model, showSplash = !skipSplash) }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    /** From the widget or a notification. */
+    private fun follow(intent: Intent) {
+        val link = AppLink.entries.firstOrNull { it.name == intent.getStringExtra("link") } ?: return
+        if (link == AppLink.FAILED) model.failingStop = intent.getStringExtra("stop")
+        model.link = link
+    }
+
+    override fun onStart() { super.onStart(); model.inFront = true }
+    override fun onStop() { model.inFront = false; super.onStop() }
 }

@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_description">La siguiente parada y cómo va la ruta</string>
+    <string name="widget_preview_small">SIGUIENTE · 5 DE 12 HECHAS</string>
+    <string name="widget_preview_title">Calle San Miguel, 15</string>
+    <string name="widget_preview_detail">Torremolinos · ≈ 10:40 · 1,2 km</string>
+    <string name="widget_preview_button">Navegar</string>
+</resources>

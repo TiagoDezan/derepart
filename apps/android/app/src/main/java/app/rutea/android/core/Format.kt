@@ -21,6 +21,9 @@ object Fmt {
         return String.format(es, if (km < 100) "%.1f" else "%.0f", km) + " km"
     }
 
+    /** For distances that change while driving: "340 m", never "337 m". */
+    fun roughDistance(meters: Double): String = distance(if (meters < 1000) (meters / 10).roundToInt() * 10.0 else meters)
+
     /** "16 min" · "2 h 10" */
     fun duration(seconds: Double?): String {
         if (seconds == null) return "—"

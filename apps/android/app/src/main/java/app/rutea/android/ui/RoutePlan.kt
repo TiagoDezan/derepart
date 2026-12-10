@@ -65,6 +65,7 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
     var mode by remember(route.id) { mutableStateOf(route.optimizationMode) }
     var cameraTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    var details by remember { mutableStateOf<DeliveryDto?>(null) }
     val isPro = model.store.isPro
 
     Column(Modifier.fillMaxSize().background(R.background)) {
@@ -81,7 +82,7 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
             ) {
                 ModePicker(mode, isPro) { m -> if (!isPro && m !in PlanLimits.freeModes) model.paywall = PaywallReason.MODE else mode = m }
                 Totals(route)
-                StopList(route, onRemove = { d -> scope.launch { model.removeDelivery(d) } }, openScanner = openScanner)
+                StopList(route, onOpen = { details = it }, onRemove = { d -> scope.launch { model.removeDelivery(d) } }, openScanner = openScanner)
             }
         }
         // Bottom bar: opaque, above the system navigation bar.
@@ -100,6 +101,7 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
             }
         }
     }
+    details?.let { StopDetails(model, it) { details = null } }
 }
 
 @Composable
@@ -157,14 +159,14 @@ private fun RowScope.Metric(value: String, label: String, color: Color = R.ink) 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StopList(r: RouteDto, onRemove: (DeliveryDto) -> Unit, openScanner: () -> Unit) {
+private fun StopList(r: RouteDto, onOpen: (DeliveryDto) -> Unit, onRemove: (DeliveryDto) -> Unit, openScanner: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.clip(shape).background(R.surface).border(1.dp, R.line, shape)) {
         r.ordered.forEachIndexed { idx, d ->
             var menu by remember { mutableStateOf(false) }
             Box {
                 Row(
-                    Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { menu = true }).padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(d) }, onLongClick = { menu = true }).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StopDot(d.sequence ?: (idx + 1), d.status, d.priority)
