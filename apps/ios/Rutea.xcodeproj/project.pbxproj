@@ -47,6 +47,7 @@
 		A6BA731720AD063B85535771 /* ConfirmAddressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBAFA4574BEF395FE6AC83A9 /* ConfirmAddressView.swift */; };
 		AB62EFEC8585A5DE3FC9B1EA /* Guidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D8A3F4A0CA84884D913892E /* Guidance.swift */; };
 		AD31F9BCFD1F219D1FDB05EA /* ArrivalMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1073FE2E57B74D3029E54AC /* ArrivalMonitor.swift */; };
+		AD4484F2C6A17BFC9CFA668E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D24569AF62481F7EAB6A6EA9 /* PrivacyInfo.xcprivacy */; };
 		AFFA71426B3F4F3261AC7630 /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */; };
 		B3C8BA82CDA73D3ECD5A7967 /* AddressFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FE6B244E05CEE5A632939E /* AddressFlowTests.swift */; };
 		B62C1633197EE6A1265AFC49 /* ExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E7FE403484427B00B40FDB /* ExportTests.swift */; };
@@ -62,6 +63,7 @@
 		E345EB715B4351A0F74FBA79 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC209DA517DCC53BF1111B80 /* Theme.swift */; };
 		E3F9ABCEEC680DD2367B321E /* GPSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B249F8E3278EE98072CCE91 /* GPSTests.swift */; };
 		E48B62DD36AD67CD06C38E7E /* LocalRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6C2D96E38E8B26CF22B29C9 /* LocalRecords.swift */; };
+		E4BDA0A45FC45D0B43BF58A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D24569AF62481F7EAB6A6EA9 /* PrivacyInfo.xcprivacy */; };
 		EDBB1A6E51A12F6673561472 /* Rutea.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 4BBE90773BE4AD4273052A84 /* Rutea.storekit */; };
 		F048E843880FD81CF458DCDA /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B800ECC618C43155CC4F26 /* WelcomeView.swift */; };
 		F1924E11A156B7AEBC52A610 /* AjustesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D2C0F9C5C1A91C244EA47C /* AjustesView.swift */; };
@@ -151,6 +153,7 @@
 		C9799BC13AA6B23699E5805F /* CustomerMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerMessage.swift; sourceTree = "<group>"; };
 		CEF34EE85195E144A5BF2A75 /* DeliveryModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryModeView.swift; sourceTree = "<group>"; };
 		CFD1B3C54F6BE60A2C16CCC9 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		D24569AF62481F7EAB6A6EA9 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D67BBD8E0F8767A1377611B2 /* VoiceAddView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAddView.swift; sourceTree = "<group>"; };
 		D6FFA7A4E3B9DE9B18750EE7 /* RuteaWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuteaWidgets.swift; sourceTree = "<group>"; };
 		D706ED532B91EC9E5ADF2E75 /* RouteSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSnapshot.swift; sourceTree = "<group>"; };
@@ -238,6 +241,7 @@
 			isa = PBXGroup;
 			children = (
 				32427298F747527314C1D1E8 /* AppMark.swift */,
+				D24569AF62481F7EAB6A6EA9 /* PrivacyInfo.xcprivacy */,
 				D706ED532B91EC9E5ADF2E75 /* RouteSnapshot.swift */,
 				BC209DA517DCC53BF1111B80 /* Theme.swift */,
 			);
@@ -423,6 +427,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3657E6B635FE98107E8A8B2D /* Localizable.xcstrings in Resources */,
+				AD4484F2C6A17BFC9CFA668E /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -433,6 +438,7 @@
 				F2F5E2BACF0161629F721E68 /* Assets.xcassets in Resources */,
 				9AAD88EE54494DD7E7C3E87C /* InfoPlist.xcstrings in Resources */,
 				5CBC0C82BAD1B1C49F71DB93 /* Localizable.xcstrings in Resources */,
+				E4BDA0A45FC45D0B43BF58A1 /* PrivacyInfo.xcprivacy in Resources */,
 				EDBB1A6E51A12F6673561472 /* Rutea.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

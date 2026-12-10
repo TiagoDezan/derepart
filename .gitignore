@@ -13,3 +13,4 @@ dev-dist/
 
 # App Store assets (local)
 apps/ios/to_app_store/
+apps/android/to_play_store/

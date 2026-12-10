@@ -38,7 +38,7 @@ struct ScanView: View {
             Color(hex: 0x0A0F12).ignoresSafeArea()
             if let shot = Self.shotImage {
                 // DEBUG (App Store screenshots): a label photo stands in for the camera.
-                Image(uiImage: shot).resizable().scaledToFill().ignoresSafeArea()
+                Color.clear.overlay { Image(uiImage: shot).resizable().scaledToFill() }.clipped().ignoresSafeArea()
             } else if scannerAvailable {
                 LiveTextScanner(lines: $recognized, torch: torch)
                     .ignoresSafeArea()
@@ -125,8 +125,8 @@ struct ScanView: View {
                     .accessibilityIdentifier("scan.shutter")
                     Spacer()
                     Button { dismiss() } label: {
-                        Text("Listo").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.onMint)
-                            .frame(width: 64, height: 52).background(Theme.mint, in: Capsule())
+                        Text("Listo").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.onMint).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8)
+                            .frame(width: 72, height: 52).background(Theme.mint, in: Capsule())
                     }
                 }
                 .padding(.horizontal, 28)
