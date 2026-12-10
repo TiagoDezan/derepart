@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.rutea.android.core.AppModel
+import app.rutea.android.core.DaySummary
 import app.rutea.android.core.Fmt
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.RouteStatus
@@ -69,6 +70,7 @@ fun RutasScreen(model: AppModel) {
     var loaded by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var day by remember { mutableStateOf<java.time.LocalDate?>(null) }
     val isPro = model.store.isPro
 
     suspend fun load() {
@@ -80,6 +82,7 @@ fun RutasScreen(model: AppModel) {
     val visible = if (isPro) routes else routes.filter { (Fmt.parse(it.createdAt) ?: Instant.now()) >= limit }
 
     Column(Modifier.fillMaxSize().background(R.background).statusBarsPadding()) {
+        day?.let { DaySummaryPage(model, it) { day = null } }
         ScreenTitle("Rutas")
         PullToRefreshBox(refreshing, { scope.launch { refreshing = true; load(); refreshing = false } }, Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -93,7 +96,7 @@ fun RutasScreen(model: AppModel) {
                 items(visible, key = { it.id }) { r ->
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        Card(Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true }), padding = 14.dp) {
+                        Card(Modifier.combinedClickable(onClickLabel = "Resumen del día", onClick = { day = DaySummary.dayOf(r.startedAt ?: r.createdAt) }, onLongClick = { menu = true }), padding = 14.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(r.name, style = ts(16, FontWeight.Bold, R.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 val done = r.status == RouteStatus.COMPLETED

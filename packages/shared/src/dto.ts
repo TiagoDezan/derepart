@@ -214,6 +214,27 @@ export interface GeocodeResponse {
 }
 
 /** One search-as-you-type result: a business, a public building or an address. */
+/** A maneuver (OSRM vocabulary) and the stretch that follows it. The apps write the sentences, in the driver's language. */
+export interface DirectionStep {
+  type: string;
+  modifier: string | null;
+  /** Street or road the driver goes onto. */
+  road: string | null;
+  /** Roundabouts: which exit to take. */
+  exit: number | null;
+  distanceM: number;
+  lat: number;
+  lng: number;
+}
+
+export interface DirectionsDto {
+  distanceM: number;
+  durationS: number;
+  /** Encoded polyline, precision 5. */
+  geometry: string;
+  steps: DirectionStep[];
+}
+
 export interface PlaceSuggestion {
   /** "Ayuntamiento de Yunquera", "Mercadona" or "Calle Real, 4". */
   name: string;

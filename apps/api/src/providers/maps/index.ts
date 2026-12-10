@@ -25,7 +25,7 @@ export function createMapProvider(config: AppConfig, log?: { warn: (o: unknown, 
         return new ValhallaRouting(config.VALHALLA_URL, t, config.VALHALLA_MAX_MATRIX_LOCATIONS);
       case 'osrm':
       default:
-        return new OsrmRouting(config.OSRM_URL, config.OSRM_BIKE_URL, t, config.OSRM_MAX_TABLE_SIZE);
+        return new OsrmRouting(config.OSRM_URL, config.OSRM_BIKE_URL, t, config.OSRM_MAX_TABLE_SIZE, config.NOMINATIM_USER_AGENT);
     }
   })();
 
@@ -43,7 +43,15 @@ export function createMapProvider(config: AppConfig, log?: { warn: (o: unknown, 
     }
   });
 
-  return new CompositeMapProvider(geocoders, routing, config.OPTIMIZER_TIME_LIMIT_MS, log, new PhotonPlaces(config.PHOTON_URL, config.NOMINATIM_USER_AGENT, Math.min(t, 5000)));
+  return new CompositeMapProvider(
+    geocoders,
+    routing,
+    config.OPTIMIZER_TIME_LIMIT_MS,
+    log,
+    new PhotonPlaces(config.PHOTON_URL, config.NOMINATIM_USER_AGENT, Math.min(t, 5000)),
+    // Turn-by-turn always comes from OSRM, whatever engine orders the stops.
+    new OsrmRouting(config.OSRM_URL, config.OSRM_BIKE_URL, t, config.OSRM_MAX_TABLE_SIZE, config.NOMINATIM_USER_AGENT),
+  );
 }
 
 export type { MapProvider } from './types';

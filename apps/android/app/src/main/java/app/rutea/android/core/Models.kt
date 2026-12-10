@@ -43,6 +43,15 @@ enum class Priority(val label: String) {
 }
 
 @Serializable
+enum class PackageSize(val label: String) {
+    @SerialName("letter") LETTER("Carta"),
+    @SerialName("small") SMALL("Pequeño"),
+    @SerialName("medium") MEDIUM("Mediano"),
+    @SerialName("large") LARGE("Grande"),
+    @SerialName("xl") XL("Extra grande"),
+}
+
+@Serializable
 enum class FailureReason(val label: String) {
     @SerialName("absent") ABSENT("Cliente ausente"),
     @SerialName("wrong_address") WRONG_ADDRESS("Dirección incorrecta"),
@@ -57,6 +66,8 @@ enum class NavApp(val label: String) {
     @SerialName("waze") WAZE("Waze"),
     @SerialName("apple") APPLE("Apple Maps"),
     @SerialName("geo") GEO("App de mapas del móvil"),
+    /** Only on this phone: the server doesn't know it. */
+    @SerialName("rutea") RUTEA("Rutea"),
 }
 
 @Serializable data class LatLng(val lat: Double, val lng: Double)
@@ -92,6 +103,7 @@ data class DeliveryDto(
     val lng: Double? = null,
     val notes: String? = null,
     val priority: Priority = Priority.NORMAL,
+    val packageSize: PackageSize? = null,
     val timeWindowStart: String? = null,
     val timeWindowEnd: String? = null,
     val status: DeliveryStatus = DeliveryStatus.PENDING,
@@ -108,6 +120,10 @@ data class DeliveryDto(
     /** "Calle Real, 40, 2ºB" */
     val line1: String
         get() = if (street == null) formattedAddress else listOf(street, number, complement).filter { !it.isNullOrEmpty() }.joinToString(", ")
+
+    /** "Calle Real, 40": without the flat, for widgets, the voice and the recipient. */
+    val streetLine: String
+        get() = if (street == null) formattedAddress else listOf(street, number).filter { !it.isNullOrEmpty() }.joinToString(", ")
 
     /** "29130 Alhaurín de la Torre" */
     val line2: String get() = listOf(postalCode, city).filter { !it.isNullOrEmpty() }.joinToString(" ")
@@ -141,6 +157,7 @@ data class RouteSummaryDto(
     val plannedDurationS: Double? = null,
     val baselineDistanceM: Double? = null,
     val createdAt: String,
+    val startedAt: String? = null,
     val completedAt: String? = null,
 )
 
@@ -159,7 +176,10 @@ data class RouteDto(
     val plannedDurationS: Double? = null,
     val baselineDistanceM: Double? = null,
     val baselineDurationS: Double? = null,
+    val actualDistanceM: Double? = null,
     val createdAt: String,
+    val startedAt: String? = null,
+    val completedAt: String? = null,
     val plan: RoutePlanDto? = null,
     val deliveries: List<DeliveryDto> = emptyList(),
 ) {
@@ -292,6 +312,7 @@ data class NewDelivery(
     val lng: Double,
     val notes: String? = null,
     val priority: Priority = Priority.NORMAL,
+    val packageSize: PackageSize? = null,
     val timeWindowStart: String? = null,
     val timeWindowEnd: String? = null,
     val source: String = "manual",

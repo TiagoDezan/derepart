@@ -1,6 +1,10 @@
 package app.rutea.android.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
 
 /**
  * What the app needs from the server. [RemoteBackend] talks to apps/api;
@@ -14,6 +18,8 @@ interface Backend {
     suspend fun createRoute(name: String?, start: LatLng, label: String): RouteDto
     suspend fun deleteRoute(id: String)
     suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto
+    /** Phone, notes and size. An empty field clears it. */
+    suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?): RouteDto
     suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto
     suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?): OptimizeResultDto
     suspend fun start(routeId: String): RouteDto
@@ -24,6 +30,8 @@ interface Backend {
     suspend fun geocode(address: AddressFields): GeocodeResponse
     /** Search as you type; `near` only orders the results. */
     suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion>
+    /** Turn-by-turn directions, by car. */
+    suspend fun directions(from: LatLng, to: LatLng): DirectionsDto
     suspend fun stats(): StatsDto
     suspend fun deleteAccount()
     /** Sends a Google Play purchase so the server can verify Rutea Pro (AI label reading is checked there). */
@@ -42,6 +50,7 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     @Serializable private class Recognize(val text: String, val ocrConfidence: Double?, val allowAi: Boolean)
     @Serializable private class Suggest(val q: String, val lat: Double?, val lng: Double?)
     @Serializable private class Places(val places: List<PlaceSuggestion>)
+    @Serializable private class Directions(val from: LatLng, val to: LatLng)
     @Serializable private class Empty
     @Serializable private class Purchase(val productId: String, val purchaseToken: String)
     @Serializable private class PurchaseResult(val pro: Boolean)
@@ -54,6 +63,17 @@ class RemoteBackend(private val api: ApiClient) : Backend {
         api.post("/api/routes", CreateRoute(name, CreateRoute.Start(start.lat, start.lng, label)))
     override suspend fun deleteRoute(id: String) = api.delete("/api/routes/$id")
     override suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto = api.post("/api/routes/$routeId/deliveries", d)
+    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?): RouteDto {
+        // Nulls must travel, or a field could never be cleared. Priority and country too: older servers reset what is missing.
+        val body = buildJsonObject {
+            put("phone", phone)
+            put("notes", notes)
+            put("packageSize", size?.let { json.encodeToJsonElement(it) } ?: JsonNull)
+            put("priority", json.encodeToJsonElement(d.priority))
+            put("country", d.country)
+        }
+        return api.decode(api.send("PATCH", "/api/routes/$routeId/deliveries/${d.id}", body.toString()))
+    }
     override suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto =
         api.deleteReturning("/api/routes/$routeId/deliveries/$deliveryId")
     override suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?): OptimizeResultDto =
@@ -67,6 +87,7 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     override suspend fun geocode(address: AddressFields): GeocodeResponse = api.post("/api/geocode", address)
     override suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion> =
         api.post<Places, Suggest>("/api/geocode/suggest", Suggest(text, near?.lat, near?.lng)).places
+    override suspend fun directions(from: LatLng, to: LatLng): DirectionsDto = api.post("/api/directions", Directions(from, to))
     override suspend fun stats(): StatsDto = api.get("/api/stats")
     override suspend fun deleteAccount() = api.delete("/api/me")
     override suspend fun syncPurchase(productId: String, purchaseToken: String) {

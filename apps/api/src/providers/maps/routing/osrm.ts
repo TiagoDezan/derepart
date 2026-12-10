@@ -1,13 +1,14 @@
-import type { LatLng } from '@derepart/shared';
+import type { DirectionsDto, LatLng } from '@derepart/shared';
 import { AppError } from '../../../lib/errors';
 import { fetchJson, ProviderHttpError } from '../../../lib/http';
-import type { Matrix, ProviderCapabilities, RouteResult, RoutingOptions, RoutingProvider } from '../types';
+import type { DirectionsProvider, Matrix, ProviderCapabilities, RouteResult, RoutingOptions, RoutingProvider } from '../types';
 import { computeComplexity, type StepInfo } from './complexity';
 
 interface OsrmStep {
   name: string;
   ref?: string;
-  maneuver: { type: string; modifier?: string };
+  distance: number;
+  maneuver: { type: string; modifier?: string; exit?: number; location: [number, number] };
 }
 interface OsrmRouteResponse {
   code: string;
@@ -33,7 +34,7 @@ const NON_MANEUVERS = new Set(['depart', 'arrive', 'new name', 'notification', '
  * road classes. Point OSRM_URL at a self-hosted instance with the Spain extract for production;
  * the public demo is for development only.
  */
-export class OsrmRouting implements RoutingProvider {
+export class OsrmRouting implements RoutingProvider, DirectionsProvider {
   readonly name = 'osrm';
   readonly capabilities: ProviderCapabilities;
 
@@ -42,6 +43,8 @@ export class OsrmRouting implements RoutingProvider {
     private readonly bikeUrl: string,
     private readonly timeoutMs: number,
     maxTableSize: number,
+    /** The public server asks every application to say who it is. */
+    private readonly userAgent?: string,
   ) {
     this.capabilities = { traffic: false, roadPreferences: false, maxMatrixLocations: maxTableSize, maxRouteWaypoints: 200 };
   }
@@ -81,9 +84,37 @@ export class OsrmRouting implements RoutingProvider {
     };
   }
 
+  /** The steps OSRM already sends, for the in-app GPS. */
+  async directions(from: LatLng, to: LatLng): Promise<DirectionsDto> {
+    const url = `${this.carUrl.replace(/\/$/, '')}/route/v1/driving/${this.coords([from, to])}?overview=full&geometries=polyline&steps=true`;
+    const res = await this.call<OsrmRouteResponse>(url);
+    const route = res.routes[0];
+    if (!route) throw new AppError('ROUTE_IMPOSSIBLE');
+    return {
+      distanceM: route.distance,
+      durationS: route.duration,
+      geometry: route.geometry,
+      steps: route.legs.flatMap((l) =>
+        l.steps.map((s) => ({
+          type: s.maneuver.type,
+          modifier: s.maneuver.modifier ?? null,
+          road: s.name || s.ref || null,
+          exit: s.maneuver.exit ?? null,
+          distanceM: s.distance,
+          lat: s.maneuver.location[1],
+          lng: s.maneuver.location[0],
+        })),
+      ),
+    };
+  }
+
   private async call<T extends { code: string; message?: string }>(url: string): Promise<T> {
     try {
-      const res = await fetchJson<T>(url, { provider: this.name, timeoutMs: this.timeoutMs });
+      const res = await fetchJson<T>(url, {
+        provider: this.name,
+        timeoutMs: this.timeoutMs,
+        ...(this.userAgent ? { headers: { 'User-Agent': this.userAgent } } : {}),
+      });
       if (res.code !== 'Ok') throw mapOsrmCode(res.code, res.message);
       return res;
     } catch (err) {

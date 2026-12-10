@@ -1,6 +1,6 @@
 package app.rutea.android.core
 
-import android.app.Application
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,23 +10,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.Instant
 
-/** App state: session, the route of the day, the offline event queue and preferences (same as iOS AppModel). */
-class AppModel(app: Application) : AndroidViewModel(app) {
+/**
+ * App state: session, the route of the day, the offline event queue and preferences (same as iOS AppModel).
+ * One per process and not per screen: the arrival service and the notification buttons work without the activity.
+ */
+class AppModel private constructor(app: Context) {
     enum class Session { SIGNED_OUT, DEMO, SIGNED_IN }
 
-    private val ctx: Context get() = getApplication()
+    private val ctx: Context = app
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("rutea", Context.MODE_PRIVATE)
     val api = ApiClient(app)
     private val demo by lazy { DemoBackend(app) }
     private val remote by lazy { RemoteBackend(api) }
     val location = LocationService(app)
+    val records = LocalRecords(app.filesDir)
+    val guidance = Guidance(app, scope) { from, to -> backend.directions(from, to) }
     lateinit var store: Store
         private set
 
@@ -41,6 +48,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var appearance by mutableStateOf(prefs.getString("appearance", "system") ?: "system"); private set
     var navApp by mutableStateOf(runCatching { NavApp.valueOf(prefs.getString("navApp", "GOOGLE")!!) }.getOrDefault(NavApp.GOOGLE)); private set
 
+    /** Notice on arrival, also with another app in front. */
+    var arrivalAlerts by mutableStateOf(prefs.getBoolean("arrivalAlerts", true)); private set
+    /** "Entregado" asks for a photo or signature first. */
+    var askProof by mutableStateOf(prefs.getBoolean("askProof", false)); private set
+
+    /** Asked for from outside the screen that answers: widget, notifications, "Navegar" with Rutea's GPS. */
+    var link by mutableStateOf<AppLink?>(null)
+    var openGps by mutableStateOf(false)
+    var failingStop by mutableStateOf<String?>(null)
+
+    /** The activity is on screen. */
+    var inFront = false
+        set(v) { field = v; if (v) RoutePresence.update(ctx, this) }
+
     val backend: Backend get() = if (session == Session.DEMO) demo else remote
 
     private val outboxFile = File(app.filesDir, "outbox.json")
@@ -52,7 +73,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun start(demoFlag: Boolean, forcePro: Boolean) {
         if (started) return
         started = true
-        store = Store(ctx, viewModelScope, forcePro)
+        store = Store(ctx, scope, forcePro)
         store.onProPurchase = { id, token -> syncPro(id, token) }
         runCatching { pendingEvents.addAll(json.decodeFromString<List<ClientEvent>>(outboxFile.readText())) }
         when {
@@ -62,19 +83,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 route = runCatching { json.decodeFromString<RouteDto>(routeCacheFile.readText()) }.getOrNull()
             }
         }
-        viewModelScope.launch { store.load() }
-        if (session != Session.SIGNED_OUT) viewModelScope.launch { refresh() }
+        openRecords()
+        scope.launch { store.load() }
+        if (session != Session.SIGNED_OUT) scope.launch { refresh() }
     }
 
     fun chooseAppearance(v: String) { appearance = v; prefs.edit().putString("appearance", v).apply() }
     fun chooseNavApp(v: NavApp) { navApp = v; prefs.edit().putString("navApp", v.name).apply() }
 
+    fun chooseArrivalAlerts(v: Boolean) { arrivalAlerts = v; prefs.edit().putBoolean("arrivalAlerts", v).apply(); RoutePresence.update(ctx, this) }
+    fun chooseAskProof(v: Boolean) { askProof = v; prefs.edit().putBoolean("askProof", v).apply() }
+
     // region Session
+
+    /** The account is remembered so proofs and address notes are there without network too. */
+    private fun openRecords() {
+        if (session == Session.SIGNED_IN) me?.user?.id?.let { prefs.edit().putString("accountId", it).apply() }
+        records.use(when (session) { Session.DEMO -> "demo"; Session.SIGNED_IN -> prefs.getString("accountId", null); Session.SIGNED_OUT -> null })
+    }
 
     fun startDemo() {
         prefs.edit().putBoolean("demoMode", true).apply()
         session = Session.DEMO
-        viewModelScope.launch { refresh() }
+        openRecords()
+        scope.launch { refresh() }
     }
 
     /** Called once Supabase has a session (sign-in, confirmed sign-up or password reset). */
@@ -92,20 +124,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             busy = false
         }
         session = Session.SIGNED_IN
+        openRecords()
         // The welcome screen (and its coroutine scope) goes away now: keep loading in the model's scope.
-        viewModelScope.launch {
+        scope.launch {
             store.refreshEntitlements()
             refresh()
         }
     }
 
     fun signOut() {
-        viewModelScope.launch { api.auth.signOut() }
-        prefs.edit().putBoolean("demoMode", false).apply()
-        routeCacheFile.delete()
-        route = null
+        scope.launch { api.auth.signOut() }
+        prefs.edit().putBoolean("demoMode", false).remove("accountId").apply()
+        updateRoute(null)
         me = null
         session = Session.SIGNED_OUT
+        openRecords()
     }
 
     /** Server-side Pro (AI label reading is checked there). Only signed-in accounts have a server plan. */
@@ -117,6 +150,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     suspend fun deleteAccount() {
         try {
             backend.deleteAccount()
+            records.eraseAll()
             signOut()
         } catch (e: Exception) {
             error = e.message
@@ -129,7 +163,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     suspend fun refresh() {
         flushOutbox()
         try {
-            if (me == null) me = backend.me()
+            if (me == null) { me = backend.me(); openRecords() }
             val id = route?.id
             val fresh = id?.let { runCatching { backend.route(it) }.getOrNull() }
             if (fresh != null && fresh.status != RouteStatus.COMPLETED) updateRoute(fresh) else updateRoute(backend.activeRoute())
@@ -147,6 +181,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun updateRoute(r: RouteDto?) {
         route = r
         if (r != null) runCatching { routeCacheFile.writeText(json.encodeToString(r)) } else routeCacheFile.delete()
+        RoutePresence.update(ctx, this)
     }
 
     /** Creates today's route if there is none, starting where the driver is. */
@@ -170,12 +205,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             paywall = PaywallReason.STOPS
             false
         } else {
-            updateRoute(backend.addDelivery(r.id, d))
+            val door = records.place(d.placeKey)?.point  // the door the driver saved
+            updateRoute(backend.addDelivery(r.id, if (door == null) d else d.copy(lat = door.lat, lng = door.lng)))
             true
         }
     } catch (e: Exception) {
         error = e.message
         false
+    }
+
+    suspend fun updateDetails(d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?): Boolean {
+        val r = route ?: return false
+        return try { updateRoute(backend.updateDetails(r.id, d, phone, notes, size)); true } catch (e: Exception) { error = e.message; false }
     }
 
     suspend fun removeDelivery(d: DeliveryDto) {
@@ -220,7 +261,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val r = route ?: return
         val list = r.deliveries.map {
             if (it.id != d.id) it else when (kind) {
-                ClientEvent.Kind.DELIVERY_COMPLETED -> it.copy(status = DeliveryStatus.DELIVERED)
+                ClientEvent.Kind.DELIVERY_COMPLETED -> it.copy(status = DeliveryStatus.DELIVERED, deliveredAt = Instant.now().toString())
                 ClientEvent.Kind.DELIVERY_FAILED -> it.copy(status = DeliveryStatus.FAILED, failureReason = reason)
                 ClientEvent.Kind.DELIVERY_SKIPPED -> it.copy(status = DeliveryStatus.SKIPPED)
                 ClientEvent.Kind.DELIVERY_RESET -> it.copy(status = DeliveryStatus.PENDING)
@@ -228,10 +269,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
         }
         updateRoute(r.copy(deliveries = list, deliveriesDone = list.count { it.status == DeliveryStatus.DELIVERED }))
+        if (kind == ClientEvent.Kind.DELIVERY_COMPLETED) records.update(d.placeKey) { it.copy(visits = it.visits + 1) }
         vibrate(30)
         pendingEvents += ClientEvent(type = kind, deliveryId = d.id, reason = reason)
         saveOutbox()
-        viewModelScope.launch { flushOutbox() }
+        scope.launch { flushOutbox() }
+    }
+
+    /** "Entregado" from a notification. Another stop, or one already closed, changes nothing. */
+    suspend fun deliverFromOutside(stop: String) {
+        start(demoFlag = false, forcePro = false)  // the button may have woken the process up
+        if (route == null) refresh()
+        route?.deliveries?.firstOrNull { it.id == stop && it.status.isOpen }?.let { mark(it, ClientEvent.Kind.DELIVERY_COMPLETED) }
+        withTimeoutOrNull(7_000) { flushOutbox() }
+    }
+
+    /** When the driver gets to the stop, as well as it can be known now. */
+    suspend fun customerMoment(d: DeliveryDto): CustomerMessage.Moment {
+        val to = d.position ?: return CustomerMessage.Moment.OnTheWay
+        val here = location.current()
+        if (here != null) {
+            if (here.meters(to) < 80) return CustomerMessage.Moment.Here
+            if (guidance.state == Guidance.State.GUIDING && guidance.stopId == d.id) return CustomerMessage.Moment.Arriving(guidance.eta)
+            val time = withTimeoutOrNull(5_000) { runCatching { backend.directions(here, to) }.getOrNull()?.durationS }
+            if (time != null) return CustomerMessage.Moment.Arriving(Instant.now().plusSeconds(time.toLong()))
+        }
+        val planned = Fmt.parse(d.etaAt)
+        return if (planned != null && planned > Instant.now()) CustomerMessage.Moment.Arriving(planned) else CustomerMessage.Moment.OnTheWay
     }
 
     suspend fun flushOutbox() {
@@ -261,6 +325,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun navigate(context: Context, d: DeliveryDto) {
         val lat = d.lat ?: return
         val lng = d.lng ?: return
+        if (navApp == NavApp.RUTEA) { openGps = true; return }
+        guidance.end()  // two voices at once would be worse than none
         val intents = when (navApp) {
             NavApp.GOOGLE -> listOf(
                 Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=d")).setPackage("com.google.android.apps.maps"),
@@ -280,5 +346,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun call(context: Context, phone: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    companion object {
+        @SuppressLint("StaticFieldLeak")  // it only holds the application context
+        private var shared: AppModel? = null
+
+        fun get(context: Context): AppModel = shared ?: AppModel(context.applicationContext).also { shared = it }
     }
 }

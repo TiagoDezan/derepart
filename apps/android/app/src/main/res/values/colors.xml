@@ -3,4 +3,10 @@
     <color name="ink">#0E1A1F</color>
     <color name="background">#F4F6F5</color>
     <color name="studio_ink">#0E1A1F</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_ink">#0E1A1F</color>
+    <color name="widget_muted">#5A6670</color>
+    <color name="widget_accent">#0B7A55</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_track">#E3E8E6</color>
 </resources>

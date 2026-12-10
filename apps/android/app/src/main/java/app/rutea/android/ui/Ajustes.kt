@@ -43,7 +43,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.rutea.android.BuildConfig
 import app.rutea.android.core.AppModel
+import app.rutea.android.core.LocalRecords
 import app.rutea.android.core.NavApp
+import app.rutea.android.core.RoutePresence
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlanLimits
 import app.rutea.android.core.Store
@@ -54,7 +60,10 @@ fun AjustesScreen(model: AppModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmErase by remember { mutableStateOf(false) }
     val isPro = model.store.isPro
+    var blocked by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) { blocked = !model.location.fine || !RoutePresence.canNotify(context); onPauseOrDispose {} }
 
     Column(Modifier.fillMaxSize().background(R.background).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Text("Ajustes", style = ts(34, FontWeight.Black, R.ink), modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp))
@@ -84,10 +93,29 @@ fun AjustesScreen(model: AppModel) {
 
         Section("Navegación") {
             Text("Abrir destinos con", style = ts(13, color = R.muted), modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp))
-            listOf(NavApp.GOOGLE, NavApp.WAZE, NavApp.GEO).forEachIndexed { i, app ->
+            listOf(NavApp.RUTEA, NavApp.GOOGLE, NavApp.WAZE, NavApp.GEO).forEachIndexed { i, app ->
                 if (i > 0) Divider()
                 Item(app.label, trailing = { if (model.navApp == app) Icon(Icons.Filled.Check, "Seleccionado", tint = R.primary) }) { model.chooseNavApp(app) }
             }
+            Divider()
+            SwitchItem("Avisarme al llegar", model.arrivalAlerts) { model.chooseArrivalAlerts(it) }
+            if (model.arrivalAlerts && blocked) Item("Permite la ubicación exacta y las notificaciones", color = R.warnInk) { openAppSettings(context) }
+            Text(
+                "Durante la ruta, Rutea te avisa en cada parada para marcar la entrega, también con Waze o Maps abierto. Usa el GPS hasta que terminas.",
+                style = ts(13, color = R.muted), modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp),
+            )
+        }
+
+        Section("Entregas") {
+            SwitchItem("Pedir comprobante al entregar", model.askProof) { model.chooseAskProof(it) }
+            if (model.records.proofs.isNotEmpty() || model.records.places.isNotEmpty()) {
+                Divider()
+                Item("Borrar comprobantes y notas de direcciones", color = R.danger) { confirmErase = true }
+            }
+            Text(
+                "Los comprobantes, las notas y los puntos exactos se guardan solo en este móvil. Los comprobantes se borran a los ${LocalRecords.PROOF_DAYS} días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después.",
+                style = ts(13, color = R.muted), modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp),
+            )
         }
 
         Section("Apariencia") {
@@ -106,7 +134,7 @@ fun AjustesScreen(model: AppModel) {
 
         Section("Privacidad") {
             Text(
-                "La foto de la etiqueta se lee en el móvil y no se envía. La ubicación solo se usa para calcular la ruta y avisarte si te sales de ella.",
+                "La foto de la etiqueta se lee en el móvil y no se envía. La ubicación se usa para calcular la ruta, guiarte y avisarte al llegar, también con la pantalla apagada, solo mientras hay una ruta en curso.",
                 style = ts(13, color = R.muted), modifier = Modifier.padding(14.dp),
             )
             Divider()
@@ -131,6 +159,14 @@ fun AjustesScreen(model: AppModel) {
         Spacer(Modifier.size(16.dp))
     }
 
+    if (confirmErase) {
+        AlertDialog(
+            onDismissRequest = { confirmErase = false },
+            title = { Text("¿Borrar todos los comprobantes y notas de direcciones?") }, text = { Text("No se pueden recuperar.") },
+            confirmButton = { TextButton({ confirmErase = false; model.records.eraseAll() }) { Text("Borrar", color = R.danger) } },
+            dismissButton = { TextButton({ confirmErase = false }) { Text("Cancelar") } },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -147,6 +183,17 @@ private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit)
     if (title != null) SectionLabel(title) else Spacer(Modifier.size(16.dp))
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(R.surface).border(1.dp, R.line, shape), content = content)
+}
+
+@Composable
+private fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = ts(16, FontWeight.Medium, R.ink), modifier = Modifier.weight(1f))
+        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = R.primary, checkedThumbColor = R.onPrimary))
+    }
 }
 
 @Composable

@@ -1,4 +1,4 @@
-import { geocodeRequestSchema, placeSearchSchema, reverseGeocodeSchema, type PublicConfigDto, MAX_STOPS_PER_ROUTE } from '@derepart/shared';
+import { directionsSchema, geocodeRequestSchema, placeSearchSchema, reverseGeocodeSchema, type PublicConfigDto, MAX_STOPS_PER_ROUTE } from '@derepart/shared';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../auth/auth';
 import type { AppDeps } from '../context';
@@ -29,6 +29,13 @@ export function geoHttp(app: FastifyInstance, deps: AppDeps) {
     requireAuth(req);
     const { q, lat, lng } = placeSearchSchema.parse(req.body);
     return { places: await deps.maps.searchPlaces(q, lat != null && lng != null ? { lat, lng } : null) };
+  });
+
+  /** Directions to one stop for the in-app GPS. POST so that positions never end up in access logs. */
+  app.post('/api/directions', { config: geoLimit }, async (req) => {
+    requireAuth(req);
+    const { from, to } = directionsSchema.parse(req.body);
+    return deps.maps.directions(from, to);
   });
 
   app.get('/api/geocode/reverse', { config: geoLimit }, async (req) => {

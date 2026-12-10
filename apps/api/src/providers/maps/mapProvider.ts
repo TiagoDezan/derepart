@@ -2,6 +2,7 @@ import {
   decodePolyline,
   encodePolyline,
   OPTIMIZATION_PROFILES,
+  type DirectionsDto,
   type GeocodeCandidate,
   type GeocodeRequest,
   type GeocodeResponse,
@@ -16,6 +17,7 @@ import type { Solution } from '../../optimization/types';
 import { classify, nearbyQueries, normalizeQuery, rankNearby, scoreCandidate } from './addressMatching';
 import type {
   AddressQuery,
+  DirectionsProvider,
   GeocodingProvider,
   MapProvider,
   Matrix,
@@ -45,6 +47,7 @@ export class CompositeMapProvider implements MapProvider {
     private readonly optimizerTimeLimitMs: number,
     private readonly log: { warn: (obj: unknown, msg: string) => void } = console,
     private readonly places: PlaceProvider | null = null,
+    private readonly guide: DirectionsProvider | null = null,
   ) {
     if (geocoders.length === 0) throw new Error('Nenhum geocoder configurado');
   }
@@ -144,6 +147,11 @@ export class CompositeMapProvider implements MapProvider {
       }
     }
     return null;
+  }
+
+  async directions(from: LatLng, to: LatLng): Promise<DirectionsDto> {
+    if (!this.guide) throw new AppError('PROVIDER_UNAVAILABLE');
+    return this.guide.directions(from, to);
   }
 
   calculateRoute(origin: LatLng, destination: LatLng, waypoints: LatLng[], opts: RoutingOptions): Promise<RouteResult> {
