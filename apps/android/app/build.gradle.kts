@@ -20,12 +20,24 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.1"
         buildConfigField("String", "API_BASE_URL", quoted(secret("RUTEA_API_BASE_URL")))
+    }
+
+    // Upload key for Google Play: its file and passwords live outside git, in local.properties; without them the release is unsigned.
+    val uploadStore = secret("RELEASE_STORE_FILE").takeIf { it.isNotEmpty() }?.let { rootProject.file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (uploadStore != null) create("upload") {
+            storeFile = uploadStore
+            storePassword = secret("RELEASE_STORE_PASSWORD")
+            keyAlias = secret("RELEASE_KEY_ALIAS")
+            keyPassword = secret("RELEASE_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
+            if (uploadStore != null) signingConfig = signingConfigs.getByName("upload")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

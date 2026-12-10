@@ -67,7 +67,7 @@ object LabelParser {
         var line = raw
         val lower = line.lowercase()
         streetPrefixes.firstOrNull { lower.startsWith(it.first) }?.let { (prefix, full) ->
-            line = full + line.drop(prefix.length).trim()
+            line = full.trim() + " " + line.drop(prefix.length).trim()
         }
         // "Calle Real 40, 2ºB" → street "Calle Real", number "40", complement "2ºB"
         val m = numberRe.find(line) ?: return Triple(line.trim(), null, null)

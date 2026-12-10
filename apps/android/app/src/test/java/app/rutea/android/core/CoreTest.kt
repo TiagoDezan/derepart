@@ -7,6 +7,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CoreTest {
+    @Test fun streetTypeInFull() {
+        assertEquals("Calle Granada", LabelParser.parse("Marta Ruiz\nCalle Granada 20\n29015 Málaga").first.street)
+        assertEquals("Avenida Andalucía", LabelParser.parse("Avda. Andalucía 12").first.street)
+        assertEquals("Calle Real", LabelParser.parse("CALLE Real 40").first.street)
+    }
+
     @Test fun parsesSpanishLabel() {
         val (f, conf) = LabelParser.parse("DESTINATARIO\nLucía Romero\nC/ Real 40, 2ºB\n29130 Alhaurín de la Torre (Málaga)\nTel 612 345 678")
         assertEquals("29130", f.postalCode)
