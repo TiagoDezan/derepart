@@ -47,6 +47,7 @@ import app.rutea.android.core.DeliveryStatus
 import app.rutea.android.core.Fmt
 import app.rutea.android.core.LatLng
 import app.rutea.android.core.PackageSize
+import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.meters
 import app.rutea.android.core.nilIfEmpty
 import app.rutea.android.core.placeKey
@@ -90,7 +91,9 @@ fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
             }
             if (d.placeKey != null) PlaceMemoryFields(model, d, placeNote) { placeNote = it }
             if (d.status == DeliveryStatus.DELIVERED || model.records.proofs[d.id] != null) {
-                SecondaryButton(if (model.records.proofs[d.id] == null) "Añadir comprobante" else "Ver comprobante", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.Verified) { proof = true }
+                SecondaryButton(if (model.records.proofs[d.id] == null) "Añadir comprobante" else "Ver comprobante", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.Verified) {
+                    if (model.records.proofs[d.id] != null) proof = true else model.pro(PaywallReason.PROOF) { proof = true }
+                }
             }
         }
         PrimaryButton("Guardar", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), loading = saving, onClick = ::save)

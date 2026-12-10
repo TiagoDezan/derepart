@@ -92,6 +92,11 @@ class AppModel private constructor(app: Context) {
     fun chooseNavApp(v: NavApp) { navApp = v; prefs.edit().putString("navApp", v.name).apply() }
 
     fun chooseArrivalAlerts(v: Boolean) { arrivalAlerts = v; prefs.edit().putBoolean("arrivalAlerts", v).apply(); RoutePresence.update(ctx, this) }
+    /** A lapsed subscription must not ask for a proof that can't be saved. */
+    val asksProof: Boolean get() = askProof && store.isPro
+    /** Pro: runs `action`, or shows the plans. */
+    fun pro(reason: PaywallReason, action: () -> Unit) { if (store.isPro) action() else paywall = reason }
+
     fun chooseAskProof(v: Boolean) { askProof = v; prefs.edit().putBoolean("askProof", v).apply() }
 
     // region Session

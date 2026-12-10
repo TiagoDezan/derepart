@@ -30,6 +30,9 @@ final class AppModel: ObservableObject {
     @AppStorage("arrivalAlerts") var arrivalAlerts = true
     /// "Entregado" asks for a photo or signature first.
     @AppStorage("askProof") var askProof = false
+    /// Copied from Store: a lapsed subscription must not leave the driver with a GPS that doesn't guide or a proof they can't save.
+    @Published var isPro = UserDefaults.standard.bool(forKey: "wasPro")
+    var asksProof: Bool { askProof && isPro }
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
     /// Asks driving mode to open Rutea's own GPS.
@@ -42,7 +45,10 @@ final class AppModel: ObservableObject {
     private var recordChanges: AnyCancellable?
 
     var backend: Backend { session == .demo ? DemoBackend.shared : RemoteBackend() }
-    var navApp: NavApp { NavApp(rawValue: navAppRaw) ?? .apple }
+    var navApp: NavApp {
+        let chosen = NavApp(rawValue: navAppRaw) ?? .apple
+        return chosen == .rutea && !isPro ? .apple : chosen
+    }
 
     private let outboxURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("outbox.json")

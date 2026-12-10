@@ -103,6 +103,7 @@ import app.rutea.android.core.Fmt
 import app.rutea.android.core.Guidance
 import app.rutea.android.core.ManeuverIcon
 import app.rutea.android.core.NavApp
+import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteExport
@@ -142,7 +143,7 @@ fun DeliveryModeScreen(model: AppModel, onBack: () -> Unit) {
         model.failingStop = null
     }
 
-    fun deliver(d: DeliveryDto) { if (model.askProof) proving = d else model.mark(d, ClientEvent.Kind.DELIVERY_COMPLETED) }
+    fun deliver(d: DeliveryDto) { if (model.asksProof) proving = d else model.mark(d, ClientEvent.Kind.DELIVERY_COMPLETED) }
 
     val d = route.current
     when {
@@ -151,7 +152,7 @@ fun DeliveryModeScreen(model: AppModel, onBack: () -> Unit) {
             BackHandler(fullMap) { fullMap = false }
             FullMapScreen(model, embedded = !fullMap, onClose = { if (fullMap) fullMap = false else onBack() }, onDone = ::deliver, onFail = { failing = it })
         }
-        d != null -> StopCard(model, route, d, onBack, onMap = { fullMap = true }, onDone = ::deliver, onProof = { proving = it }, onFail = { failing = it }, onFinish = { confirmFinish = true },
+        d != null -> StopCard(model, route, d, onBack, onMap = { fullMap = true }, onDone = ::deliver, onProof = { stop -> model.pro(PaywallReason.PROOF) { proving = stop } }, onFail = { failing = it }, onFinish = { confirmFinish = true },
             onSummary = { summary = true }, onRecalc = { scope.launch { model.optimize(route.optimizationMode, model.store.isPro, fromHere = true) } })
         else -> Finished(route, onSummary = { summary = true }) { scope.launch { model.complete(); onBack() } }
     }
@@ -276,7 +277,7 @@ private fun StopCard(
             BigAction("Entregado", Icons.Filled.Check, R.success, R.onSuccess, null, Modifier.weight(1f)) { onDone(d) }
             BigAction("No entregado", Icons.Filled.Close, R.dangerSoft, R.danger, R.danger, Modifier.weight(1f)) { onFail(d) }
         }
-        if (!model.askProof) SecondaryButton("Entregar con foto o firma", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.PhotoCamera) { onProof(d) }
+        if (!model.asksProof) SecondaryButton("Entregar con foto o firma", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.PhotoCamera) { onProof(d) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             d.phone?.let { phone ->
                 SecondaryButton("Llamar", Modifier.weight(1f)) { model.call(context, phone) }

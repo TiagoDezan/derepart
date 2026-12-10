@@ -5,8 +5,8 @@ final class DeliveryDayTests: XCTestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
 
-    private func launch(_ extra: [String] = []) {
-        app.launchArguments = ["-demo", "-noSplash", "-forcePro", "-arrivalAlerts", "NO", "-askProof", "NO", "-AppleLanguages", "(\(env["SHOT_LANG"] ?? "es"))"] + extra
+    private func launch(_ extra: [String] = [], pro: Bool = true) {
+        app.launchArguments = ["-demo", "-noSplash", "-arrivalAlerts", "NO", "-AppleLanguages", "(\(env["SHOT_LANG"] ?? "es"))"] + (pro ? ["-forcePro", "-askProof", "NO"] : []) + extra
         app.launch()
         // Right after an install, iOS may have started the app itself (Live Activity), without these arguments.
         if !app.descendants(matching: .any)["hoy.main"].firstMatch.waitForExistence(timeout: 8) { app.terminate(); app.launch() }
@@ -93,5 +93,32 @@ final class DeliveryDayTests: XCTestCase {
         launch()
         startRoute()
         XCTAssertTrue(exists("delivery.placeNote"))
+    }
+
+    /// Without a subscription, also right after one ends (GPS and proofs still chosen in Ajustes).
+    func testFreePlan() {
+        launch(["-demoStops", "9", "-wasPro", "NO", "-askProof", "YES", "-navApp", "rutea"], pro: false)
+        startRoute()
+        shot("f0")
+        tap("delivery.proof")
+        XCTAssertTrue(exists("paywall.close")); shot("f1")
+        tap("paywall.close")
+        tap("delivery.map")
+        XCTAssertTrue(exists("gps.pro")); shot("f2")
+        XCTAssertFalse(app.staticTexts["gps.instruction"].exists, "the GPS is Pro")
+        tap("gps.pro")
+        XCTAssertTrue(exists("paywall.close"), "the plans open over the map")
+        tap("paywall.close")
+        tap("map.close")
+        tap("delivery.done")  // straight, without asking for a proof
+        tap("delivery.more")
+        app.buttons.matching(NSPredicate(format: "label IN {'Paradas y comprobantes', 'Stopps und Nachweise'}")).firstMatch.tap()
+        tap("summary.pdf")
+        XCTAssertTrue(exists("paywall.close")); shot("f3")
+        tap("paywall.close")
+        tap("summary.addProof")
+        XCTAssertTrue(exists("paywall.close"))
+        tap("paywall.close")
+        shot("f4")
     }
 }

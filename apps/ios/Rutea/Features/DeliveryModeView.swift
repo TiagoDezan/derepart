@@ -97,14 +97,14 @@ struct DeliveryModeView: View {
                         .frame(height: 150)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay(alignment: .bottomTrailing) {
-                            Label("Abrir GPS", systemImage: "location.north.circle.fill")
+                            Label(model.isPro ? "Abrir GPS" : "Abrir mapa", systemImage: "location.north.circle.fill")
                                 .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                                 .padding(.horizontal, 14).padding(.vertical, 10)
                                 .background(Color(hex: 0x0E1A1F), in: Capsule())
                                 .padding(12)
                         }
                 }
-                .accessibilityLabel("Abrir GPS")
+                .accessibilityLabel(model.isPro ? "Abrir GPS" : "Abrir mapa")
                 .accessibilityIdentifier("delivery.map")
 
                 Card(padding: 18) {
@@ -156,7 +156,7 @@ struct DeliveryModeView: View {
                 }
 
                 HStack(spacing: 12) {
-                    Button { if model.askProof { proving = d } else { model.mark(d, .delivery_completed) } } label: {
+                    Button { if model.asksProof { proving = d } else { model.mark(d, .delivery_completed) } } label: {
                         VStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 28, weight: .heavy)); Text("Entregado") }
                             .font(.system(size: 18, weight: .heavy))
                             .frame(maxWidth: .infinity, minHeight: 104)
@@ -174,8 +174,8 @@ struct DeliveryModeView: View {
                     }
                 }
 
-                if !model.askProof {
-                    Button { proving = d } label: { Label("Entregar con foto o firma", systemImage: "camera.fill") }
+                if !model.asksProof {
+                    Button { if model.isPro { proving = d } else { model.paywall = .proof } } label: { Label("Entregar con foto o firma", systemImage: "camera.fill") }
                         .buttonStyle(SecondaryButtonStyle())
                         .accessibilityIdentifier("delivery.proof")
                 }

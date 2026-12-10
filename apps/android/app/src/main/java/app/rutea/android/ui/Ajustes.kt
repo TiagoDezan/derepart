@@ -107,7 +107,7 @@ fun AjustesScreen(model: AppModel) {
         }
 
         Section("Entregas") {
-            SwitchItem("Pedir comprobante al entregar", model.askProof) { model.chooseAskProof(it) }
+            SwitchItem("Pedir comprobante al entregar", model.asksProof) { on -> if (on) model.pro(PaywallReason.PROOF) { model.chooseAskProof(true) } else model.chooseAskProof(false) }
             if (model.records.proofs.isNotEmpty() || model.records.places.isNotEmpty()) {
                 Divider()
                 Item("Borrar comprobantes y notas de direcciones", color = R.danger) { confirmErase = true }
