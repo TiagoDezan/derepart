@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// Chips to pick the parcel size; tapping the selected one clears it.
@@ -33,6 +34,8 @@ struct StopDetailsView: View {
     @State private var notes = ""
     @State private var size: PackageSize?
     @State private var saving = false
+    @State private var placeNote = ""
+    @State private var proof = false
 
     var body: some View {
         NavigationStack {
@@ -45,6 +48,8 @@ struct StopDetailsView: View {
                     }
                     PackageSizePicker(size: $size)
                     StopNotesFields(phone: $phone, notes: $notes)
+                    PlaceMemoryFields(delivery: delivery, note: $placeNote)
+                    if delivery.status == .delivered || model.records.proofs[delivery.id] != nil { proofButton }
                 }
                 .padding(20)
             }
@@ -57,6 +62,9 @@ struct StopDetailsView: View {
                     Button("Guardar") {
                         Task {
                             saving = true
+                            if placeNote.nilIfEmpty != model.records.place(delivery.placeKey)?.note {
+                                model.records.update(delivery.placeKey) { $0.note = placeNote.nilIfEmpty }
+                            }
                             if await model.updateDetails(delivery, phone: phone.nilIfEmpty, notes: notes.nilIfEmpty, size: size) { dismiss() }
                             saving = false
                         }
@@ -68,9 +76,21 @@ struct StopDetailsView: View {
                 phone = delivery.phone ?? ""
                 notes = delivery.notes ?? ""
                 size = delivery.packageSize
+                placeNote = model.records.place(delivery.placeKey)?.note ?? ""
+            }
+            .sheet(isPresented: $proof) {
+                if let p = model.records.proofs[delivery.id] { ProofView(proof: p) } else { ProofCaptureView(delivery: delivery) }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+    }
+
+    private var proofButton: some View {
+        Button { proof = true } label: {
+            Label(model.records.proofs[delivery.id] == nil ? "Añadir comprobante" : "Ver comprobante", systemImage: "checkmark.seal")
+        }
+        .buttonStyle(SecondaryButtonStyle())
+        .accessibilityIdentifier("stop.proof")
     }
 }
 
@@ -88,5 +108,68 @@ struct StopNotesFields: View {
                 .lineLimit(2...5)
                 .padding(12).background(Theme.surface2, in: RoundedRectangle(cornerRadius: 12))
         }
+    }
+}
+
+/// Kept for the address, not for this parcel: it comes back with the next delivery there.
+struct PlaceMemoryFields: View {
+    @EnvironmentObject var model: AppModel
+    let delivery: DeliveryDto
+    @Binding var note: String
+    @State private var searching = false
+    @State private var far: CLLocation?
+    @State private var problem: LocalizedStringKey?
+
+    private var point: LatLng? { model.records.place(delivery.placeKey)?.point }
+
+    var body: some View {
+        if delivery.placeKey != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Para la próxima vez en esta dirección").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted)
+                TextField("Código del portal, timbre, por dónde entrar…", text: $note, axis: .vertical)
+                    .lineLimit(1...4)
+                    .padding(12).background(Theme.surface2, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityIdentifier("place.note")
+                if point != nil {
+                    HStack {
+                        Label("Punto exacto guardado", systemImage: "mappin.circle.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.softInk)
+                        Spacer()
+                        Button("Quitar") { model.records.update(delivery.placeKey) { $0.lat = nil; $0.lng = nil } }.frame(minHeight: 44)
+                    }
+                } else {
+                    Button { locate() } label: {
+                        HStack { if searching { ProgressView() } else { Image(systemName: "mappin.and.ellipse") }; Text("Estoy en la puerta: guardar el punto exacto") }
+                            .font(.system(size: 15, weight: .semibold)).frame(minHeight: 44)
+                    }
+                    .disabled(searching)
+                    .accessibilityIdentifier("place.point")
+                }
+                if let problem { Text(problem).font(.system(size: 13)).foregroundStyle(Theme.warnInk) }
+                Text("Se guarda solo en este iPhone.").font(.system(size: 13)).foregroundStyle(Theme.muted)
+            }
+            .confirmationDialog(far.map { String(localized: "Estás a \(Fmt.distance(distance($0))) de la dirección. ¿Guardar este punto?") } ?? "",
+                                isPresented: Binding(get: { far != nil }, set: { if !$0 { far = nil } }), titleVisibility: .visible) {
+                Button("Guardar este punto") { if let far { save(far) } }
+                Button("Cancelar", role: .cancel) {}
+            }
+        }
+    }
+
+    private func distance(_ l: CLLocation) -> Double { delivery.coordinate.map { l.coordinate.meters(to: $0) } ?? 0 }
+
+    private func locate() {
+        Task {
+            searching = true
+            problem = nil
+            let here = await model.location.precise()
+            searching = false
+            guard let here else { problem = "No encontramos tu posición con precisión. Sal a un lugar abierto e inténtalo otra vez."; return }
+            if distance(here) > 300 { far = here } else { save(here) }
+        }
+    }
+
+    private func save(_ l: CLLocation) {
+        model.records.update(delivery.placeKey) { $0.lat = l.coordinate.latitude; $0.lng = l.coordinate.longitude }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }

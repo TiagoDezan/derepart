@@ -34,6 +34,7 @@ final class Guidance: ObservableObject {
     private var request: Task<Void, Never>?
     private var spoken: Set<String> = []
 
+    var stopId: String? { destination?.id }
     var eta: Date { .now.addingTimeInterval(remainingTime) }
 
     /// Guides to `stop`; the same stop again changes nothing.

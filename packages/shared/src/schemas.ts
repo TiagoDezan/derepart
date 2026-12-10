@@ -108,7 +108,15 @@ const windowRefinement = <T extends { timeWindowStart: string | null; timeWindow
 export const createDeliverySchema = deliveryBase.superRefine(windowRefinement);
 export type CreateDeliveryInput = z.input<typeof createDeliverySchema>;
 
-export const updateDeliverySchema = deliveryBase.partial().superRefine((v, ctx) =>
+// Defaults belong to new stops: kept here, saving a note would also reset priority, country and source.
+export const updateDeliverySchema = deliveryBase
+  .extend({
+    country: deliveryBase.shape.country.unwrap(),
+    priority: deliveryBase.shape.priority.unwrap(),
+    source: deliveryBase.shape.source.unwrap(),
+  })
+  .partial()
+  .superRefine((v, ctx) =>
   windowRefinement({ timeWindowStart: v.timeWindowStart ?? null, timeWindowEnd: v.timeWindowEnd ?? null }, ctx),
 );
 export type UpdateDeliveryInput = z.input<typeof updateDeliverySchema>;

@@ -403,7 +403,8 @@ struct ConfirmAddressView: View {
         let line = [[a.street, a.number].compactMap { $0 }.joined(separator: ", "), [a.postalCode, a.city].compactMap { $0 }.joined(separator: " ")]
             .filter { !$0.isEmpty }.joined(separator: ", ")
         // The warning travels with the stop, so it is there when the driver arrives.
-        let warning = approximate ? String(localized: "Ubicación aproximada: \(approximatePlace(c))") : nil
+        let door = model.records.place(PlaceMemory.key(street: a.street, number: a.number, postalCode: a.postalCode, city: a.city))?.point
+        let warning = approximate && door == nil ? String(localized: "Ubicación aproximada: \(approximatePlace(c))") : nil
         let d = NewDelivery(recipientName: name.nilIfEmpty, phone: phone.nilIfEmpty, street: a.street,
                             number: a.number, complement: complement.nilIfEmpty,
                             postalCode: a.postalCode, city: a.city, province: c.province,

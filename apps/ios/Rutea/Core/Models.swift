@@ -42,8 +42,8 @@ enum DeliveryStatus: String, Codable {
         switch self {
         case .pending: String(localized: "Pendiente")
         case .en_route: String(localized: "En camino")
-        case .delivered: "Entregado"
-        case .failed: "No entregado"
+        case .delivered: String(localized: "Entregado")
+        case .failed: String(localized: "No entregado")
         case .skipped: String(localized: "Saltado")
         }
     }
@@ -217,6 +217,7 @@ struct RouteSummaryDto: Codable, Identifiable, Hashable {
     var plannedDurationS: Double?
     var baselineDistanceM: Double?
     var createdAt: String
+    var startedAt: String? = nil
     var completedAt: String?
 }
 
@@ -235,6 +236,9 @@ struct RouteDto: Codable, Identifiable, Hashable {
     var baselineDistanceM: Double?
     var baselineDurationS: Double?
     var createdAt: String
+    var startedAt: String? = nil
+    var completedAt: String? = nil
+    var actualDistanceM: Double? = nil
     var plan: RoutePlanDto?
     var deliveries: [DeliveryDto]
 

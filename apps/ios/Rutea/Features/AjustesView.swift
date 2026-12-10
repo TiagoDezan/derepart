@@ -8,6 +8,7 @@ struct AjustesView: View {
     @State private var arrivalBlocked = false
     @State private var confirmDelete = false
     @State private var manage = false
+    @State private var confirmErase = false
 
     var body: some View {
         NavigationStack {
@@ -42,6 +43,14 @@ struct AjustesView: View {
                     Text("Durante la ruta, Rutea te avisa en cada parada para marcar la entrega, también con Waze o Maps abierto. Usa el GPS hasta que terminas.")
                 }
 
+                Section {
+                    Toggle("Pedir comprobante al entregar", isOn: $model.askProof).tint(Theme.primary)
+                    Button("Borrar comprobantes y notas de direcciones", role: .destructive) { confirmErase = true }
+                        .disabled(model.records.proofs.isEmpty && model.records.places.isEmpty)
+                } header: { Text("Entregas") } footer: {
+                    Text(String(localized: "Los comprobantes, las notas y los puntos exactos se guardan solo en este iPhone. Los comprobantes se borran a los \(LocalRecords.proofDays) días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después."))
+                }
+
                 Section("Apariencia") {
                     Picker("Tema", selection: $model.appearance) {
                         Text("Automático").tag("system")
@@ -73,6 +82,10 @@ struct AjustesView: View {
             .navigationTitle("Ajustes")
             .task(id: phase) { arrivalBlocked = await ArrivalMonitor.shared.isBlocked() }
             .manageSubscriptionsSheet(isPresented: $manage)
+            .alert("¿Borrar todos los comprobantes y notas de direcciones?", isPresented: $confirmErase) {
+                Button("Borrar", role: .destructive) { model.records.eraseAll() }
+                Button("Cancelar", role: .cancel) {}
+            } message: { Text("No se pueden recuperar.") }
             .alert("¿Eliminar tu cuenta?", isPresented: $confirmDelete) {
                 Button("Eliminar", role: .destructive) { Task { await model.deleteAccount() } }
                 Button("Cancelar", role: .cancel) {}

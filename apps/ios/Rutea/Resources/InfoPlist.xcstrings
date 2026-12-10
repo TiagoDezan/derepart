@@ -7,37 +7,37 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea nutzt die Kamera, um Adressen auf Paketetiketten zu lesen. Fotos werden nur gesendet, wenn du das Lesen mit KI aktivierst."
+            "value": "Rutea nutzt die Kamera, um Adressen auf Etiketten zu lesen und den Zustellnachweis zu fotografieren. Etikettenfotos werden nur gesendet, wenn du das Lesen mit KI aktivierst. Nachweise bleiben auf dem iPhone."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea uses the camera to read addresses from parcel labels. Photos are only sent if you turn on AI reading."
+            "value": "Rutea uses the camera to read addresses from parcel labels and to take the proof of delivery photo. Label photos are only sent if you turn on AI reading. Proofs stay on the iPhone."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea usa la cámara para leer las direcciones de las etiquetas de los paquetes. Las fotos solo se envían si activas la lectura con IA."
+            "value": "Rutea usa la cámara para leer las direcciones de las etiquetas y para la foto del comprobante de entrega. Las fotos de etiquetas solo se envían si activas la lectura con IA. Los comprobantes se quedan en el iPhone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea utilise l'appareil photo pour lire les adresses sur les étiquettes des colis. Les photos ne sont envoyées que si vous activez la lecture par IA."
+            "value": "Rutea utilise l'appareil photo pour lire les adresses sur les étiquettes et pour la photo de preuve de livraison. Les photos d'étiquettes ne sont envoyées que si vous activez la lecture par IA. Les preuves restent sur l'iPhone."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutea usa la fotocamera per leggere gli indirizzi sulle etichette dei pacchi. Le foto vengono inviate solo se attivi la lettura con IA."
+            "value": "Rutea usa la fotocamera per leggere gli indirizzi sulle etichette e per la foto della prova di consegna. Le foto delle etichette vengono inviate solo se attivi la lettura con IA. Le prove restano sull'iPhone."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Rutea usa a câmera para ler os endereços nas etiquetas dos pacotes. As fotos só são enviadas se você ativar a leitura com IA."
+            "value": "O Rutea usa a câmera para ler os endereços nas etiquetas e para a foto do comprovante de entrega. As fotos de etiquetas só são enviadas se você ativar a leitura com IA. Os comprovantes ficam no iPhone."
           }
         }
       }

@@ -48,7 +48,7 @@
 		<string>waze</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Rutea usa la cámara para leer las direcciones de las etiquetas de los paquetes. Las fotos solo se envían si activas la lectura con IA.</string>
+	<string>Rutea usa la cámara para leer las direcciones de las etiquetas y para la foto del comprobante de entrega. Las fotos de etiquetas solo se envían si activas la lectura con IA. Los comprobantes se quedan en el iPhone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Rutea usa tu ubicación para calcular la ruta desde donde estás y avisarte al llegar a cada parada, también con otra app abierta. No se guarda.</string>
 	<key>NSMicrophoneUsageDescription</key>
