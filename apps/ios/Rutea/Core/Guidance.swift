@@ -28,6 +28,8 @@ final class Guidance: ObservableObject {
     private var destination: DeliveryDto?
     private var progress: Double = 0
     private var offRouteCount = 0
+    /// How far the driver was from the road when the route was calculated (a car park, a farm); nil once on it.
+    private var startOffset: Double?
     private var lastRequest = Date.distantPast
     private var request: Task<Void, Never>?
     private var spoken: Set<String> = []
@@ -40,6 +42,8 @@ final class Guidance: ObservableObject {
         if stop.id == destination?.id, state != .failed { return }
         destination = stop
         Self.isGuiding = true
+        request?.cancel()
+        request = nil
         voice.stop()
         reset()
         state = .loading
@@ -61,7 +65,7 @@ final class Guidance: ObservableObject {
     }
 
     private func reset() {
-        path = nil; maneuver = nil; progress = 0; offRouteCount = 0; spoken = []
+        path = nil; maneuver = nil; progress = 0; offRouteCount = 0; startOffset = nil; spoken = []
         remainingDistance = 0; remainingTime = 0; distanceToManeuver = 0
     }
 
@@ -86,6 +90,7 @@ final class Guidance: ObservableObject {
             }
             reset()
             path = p
+            startOffset = p.locate(here.coordinate, from: 0).offset
             state = .guiding
             moved(to: here)
         }
@@ -97,7 +102,8 @@ final class Guidance: ObservableObject {
         guard state == .guiding, let path else { return }
 
         let spot = path.locate(here.coordinate, from: progress)
-        if spot.offset > max(45, here.horizontalAccuracy * 1.5) {
+        if spot.offset < 45 { startOffset = nil }
+        if spot.offset > max(45, here.horizontalAccuracy * 1.5, startOffset.map { $0 + 30 } ?? 0) {
             offRouteCount += 1
             if offRouteCount >= 3, Date.now.timeIntervalSince(lastRequest) > 10 { offRouteCount = 0; calculate(from: here) }
             return
