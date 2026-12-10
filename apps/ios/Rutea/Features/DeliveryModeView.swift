@@ -124,6 +124,21 @@ struct DeliveryModeView: View {
                             Label(d.legDistanceM.map { String(localized: "Navegar · \(Fmt.distance($0))") } ?? String(localized: "Navegar"), systemImage: "location.north.fill")
                         }
                         .buttonStyle(PrimaryButtonStyle())
+                        if route.openCount > 1 {
+                            Menu {
+                                ForEach(RouteExport.available) { app in
+                                    let stops = app.block(route)
+                                    Button(String(localized: "\(app.label): próximas \(stops.count) paradas")) {
+                                        if let url = app.url(stops) { UIApplication.shared.open(url) }
+                                    }
+                                }
+                            } label: {
+                                Label("Abrir la ruta en otro mapa", systemImage: "arrow.up.forward.app")
+                                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .accessibilityIdentifier("delivery.export")
+                        }
                     }
                 }
 
