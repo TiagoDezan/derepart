@@ -18,7 +18,46 @@ import com.android.billingclient.api.QueryPurchasesParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.Serializable
 import kotlin.coroutines.resume
+
+/**
+ * When the app asks for a review or offers Rutea Pro by itself (same as iOS). Kept on the phone; days are epoch days.
+ * Google Play has its own limit for the review dialog, whatever is asked here.
+ */
+@Serializable
+data class Nudges(
+    val routes: Int = 0,
+    val lastRoute: String? = null,
+    val reviewRoute: Int? = null,
+    val reviewDay: Long? = null,
+    val lastDay: Long? = null,
+    /** Days the app was used since the plans were last on screen. */
+    val useDays: Int = 0,
+    val offerDay: Long? = null,
+) {
+    fun opened(today: Long) = if (today == lastDay) this else copy(lastDay = today, useDays = useDays + 1)
+    fun finished(route: String) = if (route == lastRoute) this else copy(lastRoute = route, routes = routes + 1)
+
+    /** After the 3rd finished route, then every 10 routes and never within 60 days. */
+    fun asksReview(today: Long) =
+        if (reviewRoute == null || reviewDay == null) routes >= FIRST_REVIEW_ROUTES
+        else routes - reviewRoute >= REVIEW_ROUTES && today - reviewDay >= REVIEW_DAYS
+    fun reviewed(today: Long) = copy(reviewRoute = routes, reviewDay = today)
+
+    /** The 3rd day of use, then every 7 days if the app was used on 3 of them. Not on the day of a review. */
+    fun offersPro(today: Long) = useDays >= OFFER_USE_DAYS && today != reviewDay && (offerDay == null || today - offerDay >= OFFER_DAYS)
+    /** The plans were shown, for whatever reason. */
+    fun offered(today: Long) = copy(offerDay = today, useDays = 0)
+
+    companion object {
+        const val FIRST_REVIEW_ROUTES = 3
+        const val REVIEW_ROUTES = 10
+        const val REVIEW_DAYS = 60
+        const val OFFER_USE_DAYS = 3
+        const val OFFER_DAYS = 7
+    }
+}
 
 /**
  * Google Play Billing: one subscription "rutea_pro" with two base plans, "monthly" (2,99 €) and
@@ -38,6 +77,8 @@ class Store(context: Context, private val scope: CoroutineScope, forcePro: Boole
     private val prefs = context.getSharedPreferences("rutea", Context.MODE_PRIVATE)
     /** Starts with what the last check said, so that a subscriber keeps Pro while Google Play doesn't answer. */
     var isPro by mutableStateOf(forcePro || prefs.getBoolean("wasPro", false)); private set
+    /** Google Play has said whether there is a subscription. */
+    var checked by mutableStateOf(false); private set
     var purchasing by mutableStateOf(false)
     var lastError by mutableStateOf<String?>(null)
     /** Called with each active Rutea Pro purchase, so the server can verify the plan. */
@@ -98,6 +139,7 @@ class Store(context: Context, private val scope: CoroutineScope, forcePro: Boole
         } ?: return
         val active = purchases.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && PRODUCT_ID in it.products }
         isPro = forced || active.isNotEmpty()
+        checked = true
         if (!forced) prefs.edit().putBoolean("wasPro", isPro).apply()
         for (p in active) {
             acknowledge(p)

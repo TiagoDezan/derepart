@@ -17,7 +17,7 @@ struct RuteaApp: App {
                 .tint(Theme.primary)
                 .onChange(of: store.isPro, initial: true) { _, pro in model.isPro = pro }
                 .onOpenURL { model.open($0) }
-                .onChange(of: phase) { _, p in if p == .active { ArrivalMonitor.shared.update(model.route) } }
+                .onChange(of: phase) { _, p in if p == .active { model.appOpened(); ArrivalMonitor.shared.update(model.route) } }
                 .task {
                     store.onProTransaction = { [model] jws in await model.syncPro(jws) }
                     await store.load()
@@ -45,6 +45,8 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        .onChange(of: splash, initial: true) { _, on in model.splashing = on }
+        .onChange(of: model.paywall) { _, reason in if reason != nil { model.paywallShown() } }
         .onChange(of: model.session) { _, s in
             // After signing in, send the current Pro purchase to the server.
             if s == .signedIn { Task { await store.refreshEntitlements() } }
@@ -64,6 +66,8 @@ enum Tab: Hashable { case hoy, rutas, resumen, ajustes }
 
 struct MainView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var store: Store
+    @Environment(\.scenePhase) private var phase
     @State private var tab: Tab = .hoy
     @State private var scanning = false
 
@@ -96,7 +100,18 @@ struct MainView: View {
             if link == .scan { model.link = nil; scanning = true } else { scanning = false; tab = .hoy }  // HoyView opens the route
         }
         .task { await model.refresh() }
+        .task(id: quiet) {
+            guard quiet else { return }
+            try? await Task.sleep(for: .seconds(1))
+            // Nothing on top of Hoy: not even a sheet of its own.
+            let top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+            guard !Task.isCancelled, top?.presentedViewController == nil, model.offersPro(store) else { return }
+            model.paywall = .settings
+        }
     }
+
+    /// Hoy is in front, and the App Store has said whether there is a subscription.
+    private var quiet: Bool { phase == .active && !model.splashing && store.checked && tab == .hoy && !model.hideTabBar && !scanning }
 }
 
 /// Floating menu with the scanner as the central action.

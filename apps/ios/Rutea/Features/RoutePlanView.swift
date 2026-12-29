@@ -55,28 +55,53 @@ struct RoutePlanView: View {
     }
 
     private var modePicker: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(OptimizationMode.allCases.reversed()) { m in
                 let locked = !store.isPro && !PlanLimits.freeModes.contains(m)
-                Button {
-                    if locked { model.paywall = .mode } else { mode = m }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(m.label)
-                        if locked { Image(systemName: "lock.fill").font(.system(size: 10)) }
-                    }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(mode == m ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
-                    .shadow(color: mode == m ? .black.opacity(0.1) : .clear, radius: 2, y: 1)
+                modeButton(m.label, selected: !model.isFree && mode == m, locked: locked) {
+                    if locked { model.paywall = .mode } else { mode = m; model.isFree = false }
                 }
-                .accessibilityLabel(locked ? String(localized: "\(m.label), Pro") : m.label)
-                .accessibilityAddTraits(mode == m ? .isSelected : [])
             }
+            modeButton(String(localized: "Libre"), selected: model.isFree, locked: false) {
+                guard !model.isFree else { return }
+                model.isFree = true
+                if let r = model.route, needsPlan(r) { Task { await measure() } }
+            }
+            .accessibilityIdentifier("plan.free")
         }
         .padding(4)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 14))
+        .disabled(model.busy)
+    }
+
+    private func modeButton(_ label: String, selected: Bool, locked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Text(label).lineLimit(1).minimumScaleFactor(0.7)
+                if locked { Image(systemName: "lock.fill").font(.system(size: 9)) }
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(selected ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .shadow(color: selected ? .black.opacity(0.1) : .clear, radius: 2, y: 1)
+        }
+        .accessibilityLabel(locked ? String(localized: "\(label), Pro") : label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Without a plan, or with one that no longer holds.
+    private func needsPlan(_ r: RouteDto) -> Bool {
+        !r.isOptimized || r.plan?.stale != false || (model.firstStop.map { $0.id != r.current?.id } ?? false)
+    }
+
+    /// Distances and times of the driver's own order.
+    @discardableResult
+    private func measure() async -> Bool {
+        let done = await model.optimize(mode: model.route?.optimizationMode ?? .balanced, isPro: store.isPro, keepOrder: true)
+        if let route = model.route { withAnimation { camera = RouteMap.overview(route) } }
+        return done
     }
 
     @ViewBuilder private func totals(_ r: RouteDto) -> some View {
@@ -92,7 +117,7 @@ struct RoutePlanView: View {
             } else {
                 HStack {
                     Image(systemName: "sparkles").foregroundStyle(Theme.softInk)
-                    Text(r.isOptimized ? String(localized: "Hay cambios: vuelve a optimizar.") : String(localized: "Pulsa «Optimizar» para ordenar las \(r.deliveries.count) paradas."))
+                    Text(model.isFree ? String(localized: "Tú decides el orden: elige la primera parada y sal cuando quieras.") : r.isOptimized ? String(localized: "Hay cambios: vuelve a optimizar.") : String(localized: "Pulsa «Optimizar» para ordenar las \(r.deliveries.count) paradas."))
                         .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink)
                 }
             }
@@ -144,43 +169,31 @@ struct RoutePlanView: View {
         guard d?.id != model.firstStop?.id else { return }
         model.chooseFirstStop(d)
         Task {
+            if model.isFree { await measure(); return }
             await model.optimize(mode: mode, isPro: store.isPro)
             if let route = model.route { withAnimation { camera = RouteMap.overview(route) } }
         }
     }
 
     private func bottomBar(_ r: RouteDto) -> some View {
-        let needsOptimize = !r.isOptimized || r.plan?.stale == true || r.plan == nil || r.optimizationMode != mode
-            || (model.firstStop.map { $0.id != r.current?.id } ?? false)
-        return VStack(spacing: 0) { Button {
+        let needsOptimize = !model.isFree && (needsPlan(r) || r.optimizationMode != mode || model.planKeepsOrder)
+        return Button {
             Task {
                 if needsOptimize {
                     await model.optimize(mode: mode, isPro: store.isPro)
                     if let route = model.route { withAnimation { camera = RouteMap.overview(route) } }
                 } else {
+                    if needsPlan(r) { guard await measure() else { return } }
                     await model.startRoute()
-                    onStart()
+                    if model.route?.status == .in_progress { onStart() }
                 }
             }
         } label: {
             if model.busy { ProgressView().tint(Theme.onPrimary) } else { Text(needsOptimize ? "Optimizar ruta" : "Empezar ruta") }
         }
         .buttonStyle(PrimaryButtonStyle())
+        .disabled(model.busy)
         .accessibilityIdentifier("plan.main")
-            if needsOptimize {
-                Button("Empezar sin optimizar") {
-                    Task {
-                        guard await model.optimize(mode: r.optimizationMode, isPro: store.isPro, keepOrder: true) else { return }
-                        await model.startRoute()
-                        if model.route?.status == .in_progress { onStart() }
-                    }
-                }
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .disabled(model.busy)
-                .accessibilityIdentifier("plan.asIs")
-            }
-        }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
         .background { Theme.background.ignoresSafeArea() }
     }

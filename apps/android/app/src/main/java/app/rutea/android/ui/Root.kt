@@ -85,6 +85,8 @@ enum class HoyRoute { PLAN, DRIVE }
 @Composable
 fun RootScreen(model: AppModel, showSplash: Boolean) {
     var splash by remember { mutableStateOf(showSplash) }
+    LaunchedEffect(splash) { model.splashing = splash }
+    LaunchedEffect(model.paywall) { if (model.paywall != null) model.paywallShown() }
     Box(Modifier.fillMaxSize().background(R.background)) {
         when (model.session) {
             AppModel.Session.SIGNED_OUT -> WelcomeScreen(model)
@@ -145,7 +147,7 @@ fun MainScreen(model: AppModel) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (hideTabBar) Modifier else Modifier.navigationBarsPadding().padding(bottom = 92.dp))) {
             when (tab) {
-                Tab.HOY -> HoyScreen(model, path, openScanner = { scanning = true })
+                Tab.HOY -> HoyScreen(model, path, covered = scanning, openScanner = { scanning = true })
                 Tab.RUTAS -> RutasScreen(model)
                 Tab.RESUMEN -> ResumenScreen(model)
                 Tab.AJUSTES -> AjustesScreen(model)

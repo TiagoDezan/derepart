@@ -78,6 +78,10 @@ struct AjustesView: View {
                 }
 
                 Section {
+                    Link(destination: URL(string: "https://apps.apple.com/app/id6842566701?action=write-review")!) {
+                        Label("Valorar y escribir una reseña", systemImage: "star.fill")
+                    }
+                    .accessibilityIdentifier("ajustes.review")
                     LabeledContent("Versión", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
             }

@@ -73,6 +73,8 @@ dependencies {
     // Rutea Pro (Google Play Billing) e mapas (MapLibre + OpenFreeMap, sem chave)
     implementation(libs.billing)
     implementation(libs.maplibre)
+    // Valoración de Google Play sin salir de la app
+    implementation(libs.play.review)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

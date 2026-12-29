@@ -49,13 +49,13 @@ struct FirstStopCard: View {
 
     var body: some View {
         Button { picking = true } label: {
-            ChoiceRow(icon: "flag.fill", title: "Primera parada", value: model.firstStop?.line1 ?? String(localized: "La más eficiente"))
+            ChoiceRow(icon: "flag.fill", title: "Primera parada", value: model.firstStop?.line1 ?? (model.isFree ? model.route?.current?.line1 : nil) ?? String(localized: "La más eficiente"))
         }
         .buttonStyle(.plain)
         .disabled(model.busy)
         .accessibilityIdentifier("first.change")
         .sheet(isPresented: $picking) {
-            StopPickerView(title: "Primera parada", footer: "Las demás paradas se reordenan a partir de la que elijas.", automatic: true, onPick: onPick)
+            StopPickerView(title: "Primera parada", footer: model.isFree ? "Las demás paradas siguen en el mismo orden." : "Las demás paradas se reordenan a partir de la que elijas.", automatic: !model.isFree, onPick: onPick)
         }
     }
 }
@@ -111,7 +111,7 @@ struct StopPickerView: View {
                     .font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if automatic, model.firstStop?.id == d.id { Image(systemName: "checkmark").foregroundStyle(Theme.primary) }
+            if hidden == nil, d.id == (model.firstStop?.id ?? (model.isFree ? model.route?.current?.id : nil)) { Image(systemName: "checkmark").foregroundStyle(Theme.primary) }
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())

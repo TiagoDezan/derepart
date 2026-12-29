@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * App state: session, the route of the day, the offline event queue and preferences (same as iOS AppModel).
@@ -44,6 +45,7 @@ class AppModel private constructor(app: Context) {
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var paywall by mutableStateOf<PaywallReason?>(null)
+    var splashing by mutableStateOf(false)
     val pendingEvents = mutableStateListOf<ClientEvent>()
     var appearance by mutableStateOf(prefs.getString("appearance", "system") ?: "system"); private set
     var navApp by mutableStateOf(runCatching { NavApp.valueOf(prefs.getString("navApp", "GOOGLE")!!) }.getOrDefault(NavApp.GOOGLE)); private set
@@ -58,9 +60,40 @@ class AppModel private constructor(app: Context) {
     var openGps by mutableStateOf(false)
     var failingStop by mutableStateOf<String?>(null)
 
+    // Review and Pro reminders.
+    private var nudges = runCatching { json.decodeFromString<Nudges>(prefs.getString("nudges", null)!!) }.getOrDefault(Nudges())
+        set(v) { field = v; prefs.edit().putString("nudges", json.encodeToString(v)).apply() }
+    /** QA: both reminders are due, also in demo mode. */
+    private var nudgesDue = false
+    private fun today() = LocalDate.now().toEpochDay()
+
+    fun makeNudgesDue() {
+        nudgesDue = true
+        var n = Nudges()
+        for (day in 1 until Nudges.OFFER_USE_DAYS) n = n.opened(today() - day)
+        for (route in 1 until Nudges.FIRST_REVIEW_ROUTES) n = n.finished("$route")
+        nudges = n
+    }
+    fun paywallShown() { nudges = nudges.offered(today()) }
+
+    /** Hoy is on screen with nothing else going on: true shows the plans. */
+    fun offersPro(): Boolean {
+        if (session != Session.SIGNED_IN && !nudgesDue) return false
+        if (store.isPro || (!nudgesDue && (!store.checked || store.plans.isEmpty()))) return false
+        return route?.status != RouteStatus.IN_PROGRESS && link == null && paywall == null && error == null && nudges.offersPro(today())
+    }
+
+    /** The last stop is closed. True: a good moment to ask for a review. */
+    fun routeFinished(r: RouteDto): Boolean {
+        if ((session != Session.SIGNED_IN && !nudgesDue) || r.deliveries.none { it.status == DeliveryStatus.DELIVERED }) return false
+        nudges = nudges.finished(r.id)
+        return nudges.asksReview(today())
+    }
+    fun reviewAsked() { nudges = nudges.reviewed(today()) }
+
     /** The activity is on screen. */
     var inFront = false
-        set(v) { field = v; if (v) RoutePresence.update(ctx, this) }
+        set(v) { field = v; if (v) { nudges = nudges.opened(today()); RoutePresence.update(ctx, this) } }
 
     val backend: Backend get() = if (session == Session.DEMO) demo else remote
 
@@ -249,6 +282,19 @@ class AppModel private constructor(app: Context) {
         try { updateRoute(backend.removeDelivery(r.id, d.id)) } catch (e: Exception) { error = e.message }
     }
 
+    private var freeRouteId by mutableStateOf(prefs.getString("freeRoute", null))
+    private var keptRouteId by mutableStateOf(prefs.getString("keptRoute", null))
+
+    /**
+     * "Libre": the driver decides the order of this route and nothing is optimised. Kept on the phone, because
+     * for the server it isn't one more way of optimising.
+     */
+    val isFree: Boolean get() = route != null && freeRouteId == route?.id
+    /** The plan only measures the driver's own order: another mode still has to optimise it. */
+    val planKeepsOrder: Boolean get() = route != null && keptRouteId == route?.id
+
+    fun chooseFree(on: Boolean) { freeRouteId = if (on) route?.id else null; prefs.edit().putString("freeRoute", freeRouteId).apply() }
+
     /** `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan. */
     suspend fun optimize(mode: OptimizationMode, isPro: Boolean, fromHere: Boolean = false, keepOrder: Boolean = false): Boolean {
         val r = route ?: return false
@@ -262,6 +308,8 @@ class AppModel private constructor(app: Context) {
             val pos = if (fromHere) location.current() else null
             val res = backend.optimize(r.id, mode, pos, firstStop?.id, keepOrder)
             lastSavings = res.savings
+            keptRouteId = if (keepOrder) r.id else null
+            prefs.edit().putString("keptRoute", keptRouteId).apply()
             updateRoute(res.route)
             true
         } catch (e: Exception) {
@@ -280,7 +328,7 @@ class AppModel private constructor(app: Context) {
 
     /**
      * The driver goes to another stop now. It changes at once, also without network; then the distances and
-     * times are measured again from here (and with Pro, the rest of the stops are reordered too).
+     * times are measured again from here (and with Pro, unless the route is "Libre", the rest of the stops are reordered too).
      */
     fun goNext(d: DeliveryDto) {
         if (d.id == route?.current?.id) return
@@ -289,7 +337,7 @@ class AppModel private constructor(app: Context) {
             flushOutbox()
             val r = route ?: return@launch
             if (pendingEvents.isNotEmpty() || r.current?.id != d.id) return@launch
-            val res = runCatching { backend.optimize(r.id, r.optimizationMode, location.current(), d.id, keepOrder = !store.isPro) }.getOrNull() ?: return@launch
+            val res = runCatching { backend.optimize(r.id, r.optimizationMode, location.current(), d.id, keepOrder = !store.isPro || isFree) }.getOrNull() ?: return@launch
             // A stop closed in the meantime: what the server has now, not what it had then.
             val fresh = if (route?.current?.id == d.id) res.route else runCatching { backend.route(r.id) }.getOrNull()
             if (fresh != null && pendingEvents.isEmpty() && route?.id == fresh.id) updateRoute(fresh)

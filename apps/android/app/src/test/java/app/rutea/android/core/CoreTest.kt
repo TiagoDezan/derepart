@@ -130,4 +130,31 @@ class CoreTest {
         assertEquals(listOf(ManeuverIcon.U_TURN, ManeuverIcon.ARRIVE), path.maneuvers.map { it.icon })
         assertEquals(path.length / 2, path.maneuvers[0].at, 10.0)
     }
+
+    @Test fun reviewAfterThreeRoutesThenEveryTen() {
+        var n = Nudges()
+        fun finish(vararg ids: Int) { ids.forEach { n = n.finished("r$it") } }
+        finish(1, 2, 2, 2)
+        assertEquals(false, n.asksReview(100))  // the same route counts once
+        finish(3)
+        assertTrue(n.asksReview(100))
+        n = n.reviewed(100)
+        finish(*(4..12).toList().toIntArray())
+        assertEquals(false, n.asksReview(400))
+        finish(13)
+        assertEquals(false, n.asksReview(159))
+        assertTrue(n.asksReview(160))
+    }
+
+    @Test fun proOfferedOnTheThirdDayThenWeekly() {
+        var n = Nudges().opened(1).opened(1).opened(2)
+        assertEquals(false, n.offersPro(2))
+        n = n.opened(9)
+        assertTrue(n.offersPro(9))
+        assertEquals(false, n.finished("a").reviewed(9).offersPro(9))  // one thing a day
+        n = n.offered(9).opened(10).opened(11).opened(12)
+        assertEquals(false, n.offersPro(12))
+        assertTrue(n.offersPro(16))
+        assertEquals(false, Nudges().opened(1).opened(2).offered(2).opened(20).offersPro(20))  // hardly used since
+    }
 }
