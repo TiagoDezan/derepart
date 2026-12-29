@@ -1,5 +1,7 @@
 package app.rutea.android.ui
 
+import android.app.Activity
+import android.util.Log
 import android.Manifest
 import android.content.Intent
 import android.content.res.Configuration
@@ -110,8 +112,11 @@ import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteExport
 import app.rutea.android.core.RoutePresence
 import app.rutea.android.core.placeKey
+import com.google.android.play.core.review.ReviewManagerFactory
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 /** Driving mode: one stop at a time, big buttons, map preview that opens the full-screen GPS map. */
 @Composable
@@ -155,7 +160,20 @@ fun DeliveryModeScreen(model: AppModel, onBack: () -> Unit) {
         }
         d != null -> StopCard(model, route, d, onBack, onMap = { fullMap = true }, onDone = ::deliver, onProof = { stop -> model.pro(PaywallReason.PROOF) { proving = stop } }, onFail = { failing = it }, onFinish = { confirmFinish = true },
             onSummary = { summary = true }, onRecalc = { scope.launch { model.optimize(route.optimizationMode, model.store.isPro, fromHere = true) } })
-        else -> Finished(route, onSummary = { summary = true }) { scope.launch { model.complete(); onBack() } }
+        else -> {
+            LaunchedEffect(route.id) {
+                if (!model.routeFinished(route)) return@LaunchedEffect
+                delay(1_500)
+                if (summary) return@LaunchedEffect
+                model.reviewAsked()
+                // Google Play decides whether its dialog is shown, and doesn't say.
+                runCatching {
+                    val reviews = ReviewManagerFactory.create(context)
+                    reviews.launchReviewFlow(context as Activity, reviews.requestReviewFlow().await()).await()
+                }.onFailure { Log.w("Rutea", "Review dialog not available", it) }
+            }
+            Finished(route, onSummary = { summary = true }) { scope.launch { model.complete(); onBack() } }
+        }
     }
 
     proving?.let { ProofCapture(model, it) { proving = null } }

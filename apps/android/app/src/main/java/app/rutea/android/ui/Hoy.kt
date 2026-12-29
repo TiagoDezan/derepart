@@ -45,28 +45,40 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.rutea.android.core.AppModel
 import app.rutea.android.core.DeliveryStatus
 import app.rutea.android.core.Fmt
+import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlanLimits
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RouteStatus
 import app.rutea.android.core.StatsDto
+import kotlinx.coroutines.delay
 
 @Composable
-fun HoyScreen(model: AppModel, path: SnapshotStateList<HoyRoute>, openScanner: () -> Unit) {
+fun HoyScreen(model: AppModel, path: SnapshotStateList<HoyRoute>, covered: Boolean, openScanner: () -> Unit) {
     when (path.lastOrNull()) {
         HoyRoute.PLAN -> RoutePlanScreen(model, onBack = { path.removeAt(path.lastIndex) }, onStart = { path.clear(); path += HoyRoute.DRIVE }, openScanner = openScanner)
         HoyRoute.DRIVE -> DeliveryModeScreen(model, onBack = { path.removeAt(path.lastIndex) })
-        null -> HoyHome(model, openScanner, navigate = { path += it })
+        null -> HoyHome(model, covered, openScanner, navigate = { path += it })
     }
 }
 
 @Composable
-private fun HoyHome(model: AppModel, openScanner: () -> Unit, navigate: (HoyRoute) -> Unit) {
+private fun HoyHome(model: AppModel, covered: Boolean, openScanner: () -> Unit, navigate: (HoyRoute) -> Unit) {
     var stats by remember { mutableStateOf<StatsDto?>(null) }
     var adding by remember { mutableStateOf(false) }
     LaunchedEffect(model.session, model.route?.deliveriesDone) { stats = runCatching { model.backend.stats() }.getOrNull() }
+    // Now and then, with nothing on top of Hoy: the Pro plans.
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) { resumed = true; onPauseOrDispose { resumed = false } }
+    val quiet = resumed && !covered && !adding && !model.splashing
+    LaunchedEffect(quiet, model.store.checked, model.store.plans.isEmpty()) {
+        if (!quiet) return@LaunchedEffect
+        delay(1_000)
+        if (model.offersPro()) model.paywall = PaywallReason.SETTINGS
+    }
     val r = model.route
     val isPro = model.store.isPro
 

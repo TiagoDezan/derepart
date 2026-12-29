@@ -13662,6 +13662,40 @@
         }
       }
     },
+    "Valorar y escribir una reseña": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewerten und Rezension schreiben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rate and write a review"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noter et rédiger un avis"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valuta e scrivi una recensione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avaliar e escrever uma resenha"
+          }
+        }
+      }
+    },
     "Ver comprobante": {
       "extractionState": "manual",
       "localizations": {

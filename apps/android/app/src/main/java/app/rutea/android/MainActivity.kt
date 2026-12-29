@@ -20,12 +20,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MapLibre.getInstance(this)
-        // QA: adb shell am start -n app.rutea.android/.MainActivity --ez demo true --ez forcePro true --ez noSplash true
+        // QA: adb shell am start -n app.rutea.android/.MainActivity --ez demo true --ez forcePro true --ez noSplash true [--ez nudgesDue true]
         val debug = BuildConfig.DEBUG
         model.start(
             demoFlag = debug && intent.getBooleanExtra("demo", false),
             forcePro = debug && intent.getBooleanExtra("forcePro", false),
         )
+        if (debug && intent.getBooleanExtra("nudgesDue", false)) model.makeNudgesDue()
         if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
         if (savedInstanceState == null) follow(intent)
         val skipSplash = savedInstanceState != null || model.link != null || (debug && intent.getBooleanExtra("noSplash", false))

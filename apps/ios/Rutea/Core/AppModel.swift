@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var busy = false
     @Published var error: String?
     @Published var paywall: PaywallReason?
+    @Published var splashing = false
     @Published var pendingEvents: [ClientEvent] = []
     @Published var hideTabBar = false
     /// Opened from a widget or the Live Activity; the screen that handles it clears it.
@@ -55,6 +56,35 @@ final class AppModel: ObservableObject {
     private let routeCacheURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("route.json")
 
+    // MARK: - Review and Pro reminders
+
+    private(set) var nudges = (UserDefaults.standard.data(forKey: "nudges").flatMap { try? JSONDecoder().decode(Nudges.self, from: $0) }) ?? Nudges() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(nudges), forKey: "nudges") }
+    }
+    /// UI tests: both reminders are due, also in demo mode.
+    #if DEBUG
+    let nudgesDue = ProcessInfo.processInfo.arguments.contains("-nudgesDue")
+    #else
+    let nudgesDue = false
+    #endif
+
+    func appOpened() { nudges.opened(Nudges.day()) }
+    func paywallShown() { nudges.offered(Nudges.day()) }
+
+    /// Hoy is on screen with nothing else going on: true shows the plans.
+    func offersPro(_ store: Store) -> Bool {
+        guard session == .signedIn || nudgesDue, !store.isPro, !store.products.isEmpty || nudgesDue else { return false }
+        return route?.status != .in_progress && link == nil && paywall == nil && error == nil && nudges.offersPro(Nudges.day())
+    }
+
+    /// The last stop is closed. True: a good moment to ask for a review.
+    func routeFinished(_ r: RouteDto) -> Bool {
+        guard session == .signedIn || nudgesDue, r.deliveries.contains(where: { $0.status == .delivered }) else { return false }
+        nudges.finished(r.id)
+        return nudges.asksReview(Nudges.day())
+    }
+    func reviewAsked() { nudges.reviewed(Nudges.day()) }
+
     init() {
         try? FileManager.default.createDirectory(at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: outboxURL), let saved = try? JSONDecoder().decode([ClientEvent].self, from: data) {
@@ -75,6 +105,13 @@ final class AppModel: ObservableObject {
         openRecords()
         #if DEBUG
         if args.contains("-cleanRecords") { records.eraseAll() }
+        // The demo route always has the same id: one test must not leave the next one in "Libre".
+        if args.contains("-demo") { ["freeRoute", "keptRoute"].forEach(UserDefaults.standard.removeObject) }
+        if nudgesDue {
+            nudges = Nudges()
+            for day in 1..<Nudges.offerUseDays { nudges.opened(-day) }
+            for route in 1..<Nudges.firstReviewRoutes { nudges.finished("\(route)") }
+        }
         #endif
     }
 

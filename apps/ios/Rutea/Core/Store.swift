@@ -13,6 +13,50 @@ enum PaywallReason: String, Identifiable {
     var id: String { rawValue }
 }
 
+/// When the app asks for a review or offers Rutea Pro by itself. Kept on the phone; days are whole calendar days.
+/// The App Store shows its review dialog at most three times a year, whatever is asked here.
+struct Nudges: Codable, Equatable {
+    static let firstReviewRoutes = 3, reviewRoutes = 10, reviewDays = 60
+    static let offerUseDays = 3, offerDays = 7
+
+    private(set) var routes = 0
+    private(set) var lastRoute: String?
+    private(set) var reviewRoute: Int?
+    private(set) var reviewDay: Int?
+    private(set) var lastDay: Int?
+    /// Days the app was used since the plans were last on screen.
+    private(set) var useDays = 0
+    private(set) var offerDay: Int?
+
+    static func day(_ date: Date = .now) -> Int { Calendar.current.dateComponents([.day], from: DateComponents(calendar: .current, year: 2020, month: 1, day: 1).date!, to: date).day ?? 0 }
+
+    mutating func opened(_ today: Int) {
+        guard today != lastDay else { return }
+        lastDay = today
+        useDays += 1
+    }
+
+    mutating func finished(_ route: String) {
+        guard route != lastRoute else { return }
+        lastRoute = route
+        routes += 1
+    }
+
+    /// After the 3rd finished route, then every 10 routes and never within 60 days.
+    func asksReview(_ today: Int) -> Bool {
+        guard let reviewRoute, let reviewDay else { return routes >= Self.firstReviewRoutes }
+        return routes - reviewRoute >= Self.reviewRoutes && today - reviewDay >= Self.reviewDays
+    }
+    mutating func reviewed(_ today: Int) { reviewRoute = routes; reviewDay = today }
+
+    /// The 3rd day of use, then every 7 days if the app was used on 3 of them. Not on the day of a review.
+    func offersPro(_ today: Int) -> Bool {
+        useDays >= Self.offerUseDays && today != reviewDay && (offerDay.map { today - $0 >= Self.offerDays } ?? true)
+    }
+    /// The plans were shown, for whatever reason.
+    mutating func offered(_ today: Int) { offerDay = today; useDays = 0 }
+}
+
 /// StoreKit 2: one subscription group "Rutea Pro" with a monthly and a yearly product,
 /// a 3-day free trial as introductory offer (Apple's minimum).
 @MainActor
@@ -23,6 +67,8 @@ final class Store: ObservableObject {
     @Published private(set) var products: [Product] = []
     /// Starts with what the last check said, so that a subscriber never sees the free app while the App Store answers.
     @Published private(set) var isPro = UserDefaults.standard.bool(forKey: "wasPro")
+    /// The App Store has said whether there is a subscription.
+    @Published private(set) var checked = false
     @Published private(set) var trialEligible = true
     @Published var purchasing = false
     @Published var lastError: String?
@@ -67,6 +113,7 @@ final class Store: ObservableObject {
             }
         }
         isPro = pro
+        checked = true
         if !ProcessInfo.processInfo.arguments.contains("-forcePro") { UserDefaults.standard.set(pro, forKey: "wasPro") }
         for jws in signed { await onProTransaction?(jws) }
     }

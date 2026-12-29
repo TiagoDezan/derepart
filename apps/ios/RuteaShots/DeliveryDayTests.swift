@@ -60,7 +60,6 @@ final class DeliveryDayTests: XCTestCase {
     func testFreeStart() {
         launch(["-demoStops", "8"], pro: false)
         tap("hoy.main")
-        app.buttons["Equilibrada"].firstMatch.tap()  // the demo route keeps its id: another test may have left it in "Libre"
         tap("plan.main")
         shot("f0")
         tap("first.change")
@@ -106,6 +105,25 @@ final class DeliveryDayTests: XCTestCase {
         tap("delivery.done")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Calle San Miguel'")).firstMatch.waitForExistence(timeout: 6), "the others keep their order")
         shot("n3")
+    }
+
+    /// The app offers Pro by itself on Hoy, once, and asks for a review when a route ends. Free plan.
+    func testNudges() {
+        launch(["-demoStops", "2", "-nudgesDue"], pro: false)
+        XCTAssertTrue(exists("paywall.close"), "Pro is offered")
+        shot("v0")
+        tap("paywall.close")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertFalse(app.descendants(matching: .any)["paywall.close"].firstMatch.waitForExistence(timeout: 4), "only once")
+        tap("hoy.main")
+        tap("plan.free")
+        tap("plan.main")
+        tap("delivery.done")
+        tap("delivery.done")
+        XCTAssertTrue(exists("delivery.summary"))
+        Thread.sleep(forTimeInterval: 4)
+        shot("v1")
     }
 
     func testSummaryAtTheEnd() {

@@ -1,4 +1,5 @@
 import MapKit
+import StoreKit
 import SwiftUI
 
 /// Driving mode: one stop at a time, big buttons, map preview that opens the full-screen GPS map.
@@ -6,6 +7,7 @@ struct DeliveryModeView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.requestReview) private var requestReview
     @State private var fullMap = false
     @State private var editing: DeliveryDto?
     @State private var failing: DeliveryDto?
@@ -266,5 +268,12 @@ struct DeliveryModeView: View {
                 .buttonStyle(PrimaryButtonStyle())
         }
         .padding(24)
+        .task(id: route.id) {
+            guard model.routeFinished(route) else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, !summary else { return }
+            model.reviewAsked()
+            requestReview()
+        }
     }
 }

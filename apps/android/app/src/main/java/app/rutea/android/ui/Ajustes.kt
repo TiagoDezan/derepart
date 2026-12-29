@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -155,7 +156,14 @@ fun AjustesScreen(model: AppModel) {
             }
         }
 
-        Section(null) { Item("Versión", trailing = { Text(BuildConfig.VERSION_NAME, style = ts(15, color = R.muted)) }) }
+        Section(null) {
+            Item("Valorar y escribir una reseña", leading = { Icon(Icons.Filled.Star, null, tint = R.primary) }, color = R.primary) {
+                fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                open("market://details?id=app.rutea.android").onFailure { open("https://play.google.com/store/apps/details?id=app.rutea.android") }
+            }
+            Divider()
+            Item("Versión", trailing = { Text(BuildConfig.VERSION_NAME, style = ts(15, color = R.muted)) })
+        }
         Spacer(Modifier.size(16.dp))
     }
 

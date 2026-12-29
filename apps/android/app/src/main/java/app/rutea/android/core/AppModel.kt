@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * App state: session, the route of the day, the offline event queue and preferences (same as iOS AppModel).
@@ -44,6 +45,7 @@ class AppModel private constructor(app: Context) {
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var paywall by mutableStateOf<PaywallReason?>(null)
+    var splashing by mutableStateOf(false)
     val pendingEvents = mutableStateListOf<ClientEvent>()
     var appearance by mutableStateOf(prefs.getString("appearance", "system") ?: "system"); private set
     var navApp by mutableStateOf(runCatching { NavApp.valueOf(prefs.getString("navApp", "GOOGLE")!!) }.getOrDefault(NavApp.GOOGLE)); private set
@@ -58,9 +60,40 @@ class AppModel private constructor(app: Context) {
     var openGps by mutableStateOf(false)
     var failingStop by mutableStateOf<String?>(null)
 
+    // Review and Pro reminders.
+    private var nudges = runCatching { json.decodeFromString<Nudges>(prefs.getString("nudges", null)!!) }.getOrDefault(Nudges())
+        set(v) { field = v; prefs.edit().putString("nudges", json.encodeToString(v)).apply() }
+    /** QA: both reminders are due, also in demo mode. */
+    private var nudgesDue = false
+    private fun today() = LocalDate.now().toEpochDay()
+
+    fun makeNudgesDue() {
+        nudgesDue = true
+        var n = Nudges()
+        for (day in 1 until Nudges.OFFER_USE_DAYS) n = n.opened(today() - day)
+        for (route in 1 until Nudges.FIRST_REVIEW_ROUTES) n = n.finished("$route")
+        nudges = n
+    }
+    fun paywallShown() { nudges = nudges.offered(today()) }
+
+    /** Hoy is on screen with nothing else going on: true shows the plans. */
+    fun offersPro(): Boolean {
+        if (session != Session.SIGNED_IN && !nudgesDue) return false
+        if (store.isPro || (!nudgesDue && (!store.checked || store.plans.isEmpty()))) return false
+        return route?.status != RouteStatus.IN_PROGRESS && link == null && paywall == null && error == null && nudges.offersPro(today())
+    }
+
+    /** The last stop is closed. True: a good moment to ask for a review. */
+    fun routeFinished(r: RouteDto): Boolean {
+        if ((session != Session.SIGNED_IN && !nudgesDue) || r.deliveries.none { it.status == DeliveryStatus.DELIVERED }) return false
+        nudges = nudges.finished(r.id)
+        return nudges.asksReview(today())
+    }
+    fun reviewAsked() { nudges = nudges.reviewed(today()) }
+
     /** The activity is on screen. */
     var inFront = false
-        set(v) { field = v; if (v) RoutePresence.update(ctx, this) }
+        set(v) { field = v; if (v) { nudges = nudges.opened(today()); RoutePresence.update(ctx, this) } }
 
     val backend: Backend get() = if (session == Session.DEMO) demo else remote
 
