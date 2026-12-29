@@ -281,6 +281,15 @@ final class AppModel: ObservableObject {
         UserDefaults.standard.set(d?.id, forKey: "firstStop")
     }
 
+    /// "Libre": the driver decides the order of this route and nothing is optimised. Kept on the phone, because
+    /// for the server it isn't one more way of optimising.
+    var isFree: Bool {
+        get { route != nil && UserDefaults.standard.string(forKey: "freeRoute") == route?.id }
+        set { objectWillChange.send(); UserDefaults.standard.set(newValue ? route?.id : nil, forKey: "freeRoute") }
+    }
+    /// The plan only measures the driver's own order: another mode still has to optimise it.
+    var planKeepsOrder: Bool { route != nil && UserDefaults.standard.string(forKey: "keptRoute") == route?.id }
+
     /// `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan.
     @discardableResult
     func optimize(mode: OptimizationMode, isPro: Bool, fromHere: Bool = false, keepOrder: Bool = false) async -> Bool {
@@ -296,6 +305,7 @@ final class AppModel: ObservableObject {
             let pos = fromHere ? await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) } : nil
             let res = try await backend.optimize(r.id, mode: mode, position: pos, first: firstStop?.id, keepOrder: keepOrder)
             lastSavings = res.savings
+            UserDefaults.standard.set(keepOrder ? r.id : nil, forKey: "keptRoute")
             setRoute(res.route)
             return true
         } catch {
@@ -311,14 +321,14 @@ final class AppModel: ObservableObject {
     }
 
     /// The driver goes to another stop now. It changes at once, also without network; then the distances and
-    /// times are measured again from here (and with Pro, the rest of the stops are reordered too).
+    /// times are measured again from here (and with Pro, unless the route is "Libre", the rest of the stops are reordered too).
     func goNext(_ d: DeliveryDto) {
         guard d.id != route?.current?.id, let sent = mark(d, .delivery_next) else { return }
         Task {
             await sent.value
             guard let r = route, pendingEvents.isEmpty, r.current?.id == d.id else { return }
             let here = await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) }
-            guard let res = try? await backend.optimize(r.id, mode: r.optimizationMode, position: here, first: d.id, keepOrder: !isPro) else { return }
+            guard let res = try? await backend.optimize(r.id, mode: r.optimizationMode, position: here, first: d.id, keepOrder: !isPro || isFree) else { return }
             // A stop closed in the meantime: what the server has now, not what it had then.
             let fresh = route?.current?.id == d.id ? res.route : try? await backend.route(r.id)
             if let fresh, pendingEvents.isEmpty, route?.id == fresh.id { setRoute(fresh) }

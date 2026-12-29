@@ -60,6 +60,7 @@ final class DeliveryDayTests: XCTestCase {
     func testFreeStart() {
         launch(["-demoStops", "8"], pro: false)
         tap("hoy.main")
+        app.buttons["Equilibrada"].firstMatch.tap()  // the demo route keeps its id: another test may have left it in "Libre"
         tap("plan.main")
         shot("f0")
         tap("first.change")
@@ -83,17 +84,28 @@ final class DeliveryDayTests: XCTestCase {
         shot("f6")
     }
 
-    /// The order the stops were added in, without optimising.
-    func testStartWithoutOptimizing() {
+    /// "Libre": the order the stops were added in, the first one the driver wants, and nothing optimised.
+    func testFreeMode() {
         launch(["-demoStops", "5"], pro: false)
         tap("hoy.main")
-        tap("first.change")
-        XCTAssertTrue(label("stop.pick.1").contains("Calle San Miguel"), "the list shows the order that will be followed")
-        app.buttons["Cerrar"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 1)
-        tap("plan.asIs")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Calle San Miguel'")).firstMatch.waitForExistence(timeout: 6))
+        tap("plan.free")
+        XCTAssertTrue(label("first.change").contains("Calle San Miguel"), "in the order they were added")
         shot("n0")
+        tap("first.change")
+        shot("n1")
+        tap("stop.pick.3")
+        XCTAssertTrue(label("first.change").contains("Calle Carretería"), label("first.change"))
+        shot("n2")
+        // Another mode has to optimise again; back in "Libre" the route can start as it is.
+        app.buttons["Equilibrada"].firstMatch.tap()
+        XCTAssertEqual(label("plan.main"), "Optimizar ruta")
+        tap("plan.free")
+        XCTAssertEqual(label("plan.main"), "Empezar ruta")
+        tap("plan.main")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Calle Carretería'")).firstMatch.waitForExistence(timeout: 6))
+        tap("delivery.done")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Calle San Miguel'")).firstMatch.waitForExistence(timeout: 6), "the others keep their order")
+        shot("n3")
     }
 
     func testSummaryAtTheEnd() {

@@ -62,9 +62,10 @@ fun StartPointCard(model: AppModel) {
 @Composable
 fun FirstStopCard(model: AppModel, onPick: (DeliveryDto?) -> Unit) {
     var picking by remember { mutableStateOf(false) }
-    ChoiceRow(Icons.Filled.Flag, "Primera parada", model.firstStop?.line1 ?: "La más eficiente", enabled = !model.busy) { picking = true }
+    ChoiceRow(Icons.Filled.Flag, "Primera parada", (model.firstStop ?: model.route?.current?.takeIf { model.isFree })?.line1 ?: "La más eficiente", enabled = !model.busy) { picking = true }
     if (picking) {
-        StopPicker(model, "Primera parada", "Las demás paradas se reordenan a partir de la que elijas.", automatic = true, onDismiss = { picking = false }, onPick = onPick)
+        val footer = if (model.isFree) "Las demás paradas siguen en el mismo orden." else "Las demás paradas se reordenan a partir de la que elijas."
+        StopPicker(model, "Primera parada", footer, automatic = !model.isFree, onDismiss = { picking = false }, onPick = onPick)
     }
 }
 
@@ -101,7 +102,8 @@ fun StopPicker(
         }
         model.route?.ordered.orEmpty().forEachIndexed { idx, d ->
             if (!d.status.isOpen || d.id == hidden) return@forEachIndexed
-            PickRow(chosen = automatic && model.firstStop?.id == d.id, onClick = { onDismiss(); onPick(d) }) {
+            val first = model.firstStop ?: model.route?.current?.takeIf { model.isFree }
+            PickRow(chosen = hidden == null && first?.id == d.id, onClick = { onDismiss(); onPick(d) }) {
                 StopDot(d.sequence ?: (idx + 1), d.status, d.priority)
                 Column(Modifier.weight(1f)) {
                     Text(d.line1, style = ts(16, FontWeight.SemiBold, R.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)

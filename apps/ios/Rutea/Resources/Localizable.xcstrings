@@ -4183,40 +4183,6 @@
         }
       }
     },
-    "Empezar sin optimizar": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ohne Optimierung starten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start without optimizing"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commencer sans optimiser"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inizia senza ottimizzare"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Começar sem otimizar"
-          }
-        }
-      }
-    },
     "En %@, %@": {
       "extractionState": "manual",
       "localizations": {
@@ -7560,6 +7526,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lida no iPhone"
+          }
+        }
+      }
+    },
+    "Libre": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libera"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livre"
           }
         }
       }
@@ -13310,6 +13310,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Termos"
+          }
+        }
+      }
+    },
+    "Tú decides el orden: elige la primera parada y sal cuando quieras.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bestimmst die Reihenfolge: Wähle den ersten Stopp und fahr los, wann du willst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You decide the order: choose the first stop and leave whenever you want."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous décidez de l'ordre : choisissez le premier arrêt et partez quand vous voulez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decidi tu l'ordine: scegli la prima fermata e parti quando vuoi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você decide a ordem: escolha a primeira parada e saia quando quiser."
           }
         }
       }

@@ -48,7 +48,7 @@ struct DeliveryModeView: View {
         .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
         .sheet(isPresented: $summary) { DaySummaryView(day: model.route.flatMap { Fmt.parse($0.startedAt ?? $0.createdAt) } ?? .now) }
         .sheet(isPresented: $choosing) {
-            StopPickerView(title: "Ir a otra parada", footer: model.isPro ? "Las demás paradas se reordenan a partir de la que elijas." : "Las demás paradas siguen en el mismo orden.",
+            StopPickerView(title: "Ir a otra parada", footer: model.isPro && !model.isFree ? "Las demás paradas se reordenan a partir de la que elijas." : "Las demás paradas siguen en el mismo orden.",
                            hidden: model.route?.current?.id) { d in if let d { model.goNext(d) } }
         }
         .sheet(item: $editing) { d in StopDetailsView(delivery: d) }

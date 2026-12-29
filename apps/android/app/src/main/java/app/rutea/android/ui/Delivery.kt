@@ -298,7 +298,7 @@ private fun StopCard(
     }
     if (details) StopDetails(model, d) { details = false }
     if (choosing) {
-        val footer = if (model.store.isPro) "Las demás paradas se reordenan a partir de la que elijas." else "Las demás paradas siguen en el mismo orden."
+        val footer = if (model.store.isPro && !model.isFree) "Las demás paradas se reordenan a partir de la que elijas." else "Las demás paradas siguen en el mismo orden."
         StopPicker(model, "Ir a otra parada", footer, hidden = d.id, onDismiss = { choosing = false }) { it?.let(model::goNext) }
     }
 }
