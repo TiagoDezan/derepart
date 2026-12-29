@@ -118,6 +118,16 @@ final class RuteaShots: XCTestCase {
         shot("14_summary", wait: 2.5)
     }
 
+    /// The 1.2 change: the plan with "Libre" in the mode menu, optimised and in the driver's own order.
+    func testPlan12() {
+        let app = launch(pro: true)
+        tap(app, "hoy.main")
+        tap(app, "plan.main")
+        shot("03_plan", wait: 3)
+        tap(app, "plan.free")
+        shot("15_free", wait: 3)
+    }
+
     /// The Live Activity card. The system must be in the same language: it draws the card.
     func testLockScreen11() {
         let app = launch(pro: true, extra: ["-askProof", "NO", "-activity.dismissedRoute", "none"])
