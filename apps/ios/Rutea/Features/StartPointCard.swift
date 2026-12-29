@@ -11,24 +11,110 @@ struct StartPointCard: View {
     }
 
     var body: some View {
-        Button { picking = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "location.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.softInk)
-                    .frame(width: 40, height: 40).background(Theme.soft, in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Salida").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
-                    Text(label).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                }
-                Spacer()
-                Text("Cambiar").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.primary)
-            }
-            .padding(12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line))
-        }
+        Button { picking = true } label: { ChoiceRow(icon: "location.fill", title: "Salida", value: label) }
         .buttonStyle(.plain)
         .accessibilityIdentifier("start.change")
         .sheet(isPresented: $picking) { StartPickerView().environmentObject(model) }
+    }
+}
+
+/// "Salida: Mi ubicación — Cambiar".
+struct ChoiceRow: View {
+    let icon: String
+    let title: LocalizedStringKey
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.softInk)
+                .frame(width: 40, height: 40).background(Theme.soft, in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
+                Text(value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            }
+            Spacer()
+            Text("Cambiar").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.primary)
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line))
+    }
+}
+
+/// Which stop the route begins with: the one the plan suggests, or any other the driver prefers.
+struct FirstStopCard: View {
+    @EnvironmentObject var model: AppModel
+    var onPick: (DeliveryDto?) -> Void
+    @State private var picking = false
+
+    var body: some View {
+        Button { picking = true } label: {
+            ChoiceRow(icon: "flag.fill", title: "Primera parada", value: model.firstStop?.line1 ?? String(localized: "La más eficiente"))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.busy)
+        .accessibilityIdentifier("first.change")
+        .sheet(isPresented: $picking) {
+            StopPickerView(title: "Primera parada", footer: "Las demás paradas se reordenan a partir de la que elijas.", automatic: true, onPick: onPick)
+        }
+    }
+}
+
+/// Any open stop of the route, in its current order.
+struct StopPickerView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let title: LocalizedStringKey
+    let footer: LocalizedStringKey
+    /// Offers "let the app decide" (nil).
+    var automatic = false
+    /// The stop they are already going to.
+    var hidden: String?
+    var onPick: (DeliveryDto?) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if automatic {
+                    Button { dismiss(); onPick(nil) } label: {
+                        HStack {
+                            Label("La más eficiente", systemImage: "sparkles").foregroundStyle(Theme.primary)
+                            Spacer()
+                            if model.firstStop == nil { Image(systemName: "checkmark").foregroundStyle(Theme.primary) }
+                        }
+                    }
+                    .accessibilityIdentifier("stop.automatic")
+                }
+                Section {
+                    ForEach(Array((model.route?.ordered ?? []).enumerated()), id: \.element.id) { idx, d in
+                        if d.status.isOpen, d.id != hidden {
+                            Button { dismiss(); onPick(d) } label: { row(d, idx + 1) }
+                                .accessibilityIdentifier("stop.pick.\(idx + 1)")
+                        }
+                    }
+                } footer: { Text(footer) }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ d: DeliveryDto, _ number: Int) -> some View {
+        let away = model.location.last.flatMap { here in d.coordinate.map { here.coordinate.meters(to: $0) } }
+        return HStack(spacing: 12) {
+            StopDot(number: d.sequence ?? number, status: d.status, priority: d.priority)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(d.line1).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text([d.recipientName, d.city, d.priority != .normal ? d.priority.label : nil, away.map { String(localized: "a \(Fmt.distance($0))") }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if automatic, model.firstStop?.id == d.id { Image(systemName: "checkmark").foregroundStyle(Theme.primary) }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 

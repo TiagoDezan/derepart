@@ -18,6 +18,8 @@ export interface SolveInput {
   /** 'free' = open route ending at the last stop; 'origin' = round trip; number = fixed end node. */
   end: 'free' | 'origin' | number;
   weights: { time: number; distance: number };
+  /** Node that must be visited first (the driver's choice). */
+  first?: number | null;
   timeLimitMs?: number;
   seed?: number;
   /** How many distinct good solutions to return (for the simplicity tie-break). */
@@ -50,7 +52,7 @@ export interface Solution {
 
 export interface SolveResult extends Solution {
   alternatives: Solution[];
-  method: 'trivial' | 'exact-dp' | 'exact-search' | 'ils';
+  method: 'trivial' | 'given' | 'exact-dp' | 'exact-search' | 'ils';
   iterations: number;
   elapsedMs: number;
 }

@@ -54,6 +54,48 @@ final class DeliveryDayTests: XCTestCase {
         XCTAssertTrue(exists("proof.share"))
     }
 
+    private func label(_ id: String) -> String { app.descendants(matching: .any)[id].firstMatch.label }
+
+    /// The driver picks the first stop, and later any other one, whatever the plan says. Free plan.
+    func testFreeStart() {
+        launch(["-demoStops", "8"], pro: false)
+        tap("hoy.main")
+        tap("plan.main")
+        shot("f0")
+        tap("first.change")
+        shot("f1")
+        let chosen = app.descendants(matching: .any)["stop.pick.4"].firstMatch.label
+        tap("stop.pick.4")
+        shot("f2")
+        let street = chosen.components(separatedBy: ", ").first { $0.rangeOfCharacter(from: .letters) != nil } ?? chosen
+        XCTAssertTrue(label("first.change").contains(street), "\(label("first.change")) / \(chosen)")
+        tap("plan.main")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", street)).firstMatch.waitForExistence(timeout: 6), "driving to \(street)")
+        shot("f3")
+        tap("delivery.other")
+        shot("f4")
+        let other = app.descendants(matching: .any)["stop.pick.3"].firstMatch.label.components(separatedBy: ", ").first { $0.rangeOfCharacter(from: .letters) != nil } ?? ""
+        tap("stop.pick.3")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", other)).firstMatch.waitForExistence(timeout: 6), "driving to \(other)")
+        Thread.sleep(forTimeInterval: 2)
+        shot("f5")
+        tap("delivery.done")
+        shot("f6")
+    }
+
+    /// The order the stops were added in, without optimising.
+    func testStartWithoutOptimizing() {
+        launch(["-demoStops", "5"], pro: false)
+        tap("hoy.main")
+        tap("first.change")
+        XCTAssertTrue(label("stop.pick.1").contains("Calle San Miguel"), "the list shows the order that will be followed")
+        app.buttons["Cerrar"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        tap("plan.asIs")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Calle San Miguel'")).firstMatch.waitForExistence(timeout: 6))
+        shot("n0")
+    }
+
     func testSummaryAtTheEnd() {
         launch()
         startRoute()

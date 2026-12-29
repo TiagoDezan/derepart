@@ -242,12 +242,35 @@ struct RouteDto: Codable, Identifiable, Hashable {
     var plan: RoutePlanDto?
     var deliveries: [DeliveryDto]
 
-    var ordered: [DeliveryDto] { deliveries.sorted { ($0.sequence ?? .max, $0.id) < ($1.sequence ?? .max, $1.id) } }
+    /// Planned order; stops without a place yet go last, in the order they were added (as the server sends them).
+    var ordered: [DeliveryDto] {
+        deliveries.enumerated().sorted { ($0.element.sequence ?? .max, $0.offset) < ($1.element.sequence ?? .max, $1.offset) }.map(\.element)
+    }
     var current: DeliveryDto? {
         ordered.first { $0.status == .en_route } ?? ordered.first { $0.status == .pending }
     }
     var openCount: Int { deliveries.filter { $0.status.isOpen }.count }
     var isOptimized: Bool { deliveries.contains { $0.sequence != nil } }
+
+    /// The driver goes to this stop now: it takes the first open place and the others move back one, in the
+    /// same order (same rule as the server). Distances and times no longer hold until the route is measured again.
+    mutating func moveToFront(_ id: String) {
+        let open = ordered.filter(\.status.isOpen)
+        guard let chosen = open.first(where: { $0.id == id }), chosen.id != current?.id else { return }
+        var places = open.compactMap(\.sequence)
+        var last = deliveries.compactMap(\.sequence).max() ?? 0
+        while places.count < open.count { last += 1; places.append(last) }
+        for (place, d) in zip(places, [chosen] + open.filter { $0.id != id }) {
+            guard let i = deliveries.firstIndex(where: { $0.id == d.id }) else { continue }
+            deliveries[i].sequence = place
+            deliveries[i].status = d.id == id && status == .in_progress ? .en_route : .pending
+            deliveries[i].legDistanceM = nil
+            deliveries[i].legDurationS = nil
+            deliveries[i].etaAt = nil
+            deliveries[i].windowViolated = false
+        }
+        plan?.stale = true
+    }
 }
 
 struct OptimizeResultDto: Codable { var route: RouteDto; var savings: Savings? }
@@ -360,7 +383,10 @@ struct NewDelivery: Codable, Hashable {
 
 /// Client events, also queued offline (mirrors clientEventSchema).
 struct ClientEvent: Codable, Identifiable, Hashable {
-    enum Kind: String, Codable { case delivery_completed, delivery_failed, delivery_skipped, delivery_reset, off_route_detected }
+    enum Kind: String, Codable { case delivery_completed, delivery_failed, delivery_skipped, delivery_reset, off_route_detected
+        /// The driver goes to this stop now, whatever the plan says.
+        case delivery_next
+    }
     var id: String = UUID().uuidString.lowercased()
     var type: Kind
     var deliveryId: String?

@@ -85,7 +85,7 @@ actor DemoBackend: Backend {
         return r
     }
 
-    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto {
+    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Bool) async throws -> OptimizeResultDto {
         guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
         let open = r.deliveries.filter { $0.status.isOpen && $0.coordinate != nil }
         guard !open.isEmpty else { throw APIError(code: "NO_DELIVERIES") }
@@ -93,10 +93,19 @@ actor DemoBackend: Backend {
         let pts = open.map { LatLng(lat: $0.lat!, lng: $0.lng!) }
 
         let baseline = Self.length(origin, Array(pts.indices), pts)
-        var order = Self.nearestNeighbour(origin, pts)
-        // Urgent first, like the server solver's priority handling.
-        order.sort { (open[$0].priority == .urgent ? 0 : 1) < (open[$1].priority == .urgent ? 0 : 1) }
-        order = Self.twoOpt(origin, order, pts)
+        let chosen = open.firstIndex { $0.id == first }
+        var order: [Int]
+        if keepOrder {
+            order = pts.indices.sorted { (open[$0].sequence ?? .max, $0) < (open[$1].sequence ?? .max, $1) }
+            if let chosen { order.removeAll { $0 == chosen }; order.insert(chosen, at: 0) }
+        } else {
+            // The rest is planned from the stop the driver chose, when there is one.
+            let from = chosen.map { pts[$0] } ?? origin
+            order = Self.nearestNeighbour(from, pts).filter { $0 != chosen }
+            // Urgent first, like the server solver's priority handling.
+            order.sort { (open[$0].priority == .urgent ? 0 : 1) < (open[$1].priority == .urgent ? 0 : 1) }
+            order = (chosen.map { [$0] } ?? []) + Self.twoOpt(from, order, pts)
+        }
         let optimized = Self.length(origin, order, pts)
 
         let doneCount = r.deliveries.filter { !$0.status.isOpen }.count
@@ -145,6 +154,7 @@ actor DemoBackend: Backend {
             case .delivery_failed: r.deliveries[i].status = .failed; r.deliveries[i].failureReason = e.reason
             case .delivery_skipped: r.deliveries[i].status = .skipped
             case .delivery_reset: r.deliveries[i].status = .pending
+            case .delivery_next: r.moveToFront(r.deliveries[i].id)
             case .off_route_detected: break
             }
         }

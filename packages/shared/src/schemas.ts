@@ -152,6 +152,10 @@ export const optimizeRouteSchema = z.object({
   /** ISO datetime of departure, defaults to now. Used for time windows and ETAs. */
   departureAt: z.iso.datetime({ offset: true }).nullish().transform((v) => v ?? null),
   optimizationMode: z.enum(OPTIMIZATION_MODES).optional(),
+  /** The driver wants to visit this stop first; the rest is planned from it. */
+  firstDeliveryId: z.uuid().nullish().transform((v) => v ?? null),
+  /** Only measure the current order (distances, times, line on the map): the driver decides the sequence. */
+  keepOrder: z.boolean().default(false),
 });
 export type OptimizeRouteInput = z.input<typeof optimizeRouteSchema>;
 

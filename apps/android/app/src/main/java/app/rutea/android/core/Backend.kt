@@ -17,11 +17,13 @@ interface Backend {
     suspend fun route(id: String): RouteDto
     suspend fun createRoute(name: String?, start: LatLng, label: String): RouteDto
     suspend fun deleteRoute(id: String)
+    suspend fun updateStart(routeId: String, start: LatLng, label: String): RouteDto
     suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto
     /** Phone, notes and size. An empty field clears it. */
     suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?): RouteDto
     suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto
-    suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?): OptimizeResultDto
+    /** `first`: the stop the driver wants to begin with. `keepOrder`: only measure the order as it is. */
+    suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Boolean): OptimizeResultDto
     suspend fun start(routeId: String): RouteDto
     suspend fun sendEvents(routeId: String, events: List<ClientEvent>): RouteDto
     suspend fun complete(routeId: String): RouteDto
@@ -44,7 +46,8 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     @Serializable private class CreateRoute(val name: String?, val start: Start, val optimizationMode: String = "balanced") {
         @Serializable class Start(val lat: Double, val lng: Double, val label: String)
     }
-    @Serializable private class Optimize(val position: LatLng?, val optimizationMode: OptimizationMode)
+    @Serializable private class UpdateStart(val start: CreateRoute.Start)
+    @Serializable private class Optimize(val position: LatLng?, val optimizationMode: OptimizationMode, val firstDeliveryId: String?, val keepOrder: Boolean)
     @Serializable private class Events(val events: List<ClientEvent>)
     @Serializable private class Complete(val skipRemaining: Boolean = true)
     @Serializable private class Recognize(val text: String, val ocrConfidence: Double?, val allowAi: Boolean)
@@ -62,6 +65,8 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     override suspend fun createRoute(name: String?, start: LatLng, label: String): RouteDto =
         api.post("/api/routes", CreateRoute(name, CreateRoute.Start(start.lat, start.lng, label)))
     override suspend fun deleteRoute(id: String) = api.delete("/api/routes/$id")
+    override suspend fun updateStart(routeId: String, start: LatLng, label: String): RouteDto =
+        api.decode(api.send("PATCH", "/api/routes/$routeId", json.encodeToString(UpdateStart(CreateRoute.Start(start.lat, start.lng, label)))))
     override suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto = api.post("/api/routes/$routeId/deliveries", d)
     override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?): RouteDto {
         // Nulls must travel, or a field could never be cleared. Priority and country too: older servers reset what is missing.
@@ -76,8 +81,8 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     }
     override suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto =
         api.deleteReturning("/api/routes/$routeId/deliveries/$deliveryId")
-    override suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?): OptimizeResultDto =
-        api.post("/api/routes/$routeId/optimize", Optimize(position, mode))
+    override suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Boolean): OptimizeResultDto =
+        api.post("/api/routes/$routeId/optimize", Optimize(position, mode, first, keepOrder))
     override suspend fun start(routeId: String): RouteDto = api.post("/api/routes/$routeId/start", Empty())
     override suspend fun sendEvents(routeId: String, events: List<ClientEvent>): RouteDto =
         api.post<EventsResult, Events>("/api/routes/$routeId/events", Events(events)).route

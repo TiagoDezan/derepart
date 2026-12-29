@@ -270,29 +270,59 @@ final class AppModel: ObservableObject {
         do { setRoute(try await backend.removeDelivery(r.id, d.id)) } catch { self.error = error.localizedDescription }
     }
 
-    func optimize(mode: OptimizationMode, isPro: Bool, fromHere: Bool = false) async {
-        guard let r = route else { return }
+    /// The stop the driver wants to begin with, chosen before leaving. nil: the plan decides.
+    var firstStop: DeliveryDto? {
+        guard let r = route, r.status != .in_progress, let id = UserDefaults.standard.string(forKey: "firstStop") else { return nil }
+        return r.deliveries.first { $0.id == id && $0.status.isOpen }
+    }
+
+    func chooseFirstStop(_ d: DeliveryDto?) {
+        objectWillChange.send()
+        UserDefaults.standard.set(d?.id, forKey: "firstStop")
+    }
+
+    /// `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan.
+    @discardableResult
+    func optimize(mode: OptimizationMode, isPro: Bool, fromHere: Bool = false, keepOrder: Bool = false) async -> Bool {
+        guard let r = route else { return false }
         if !isPro {
-            if r.openCount > PlanLimits.freeStops { paywall = .stops; return }
-            if !PlanLimits.freeModes.contains(mode) { paywall = .mode; return }
-            if fromHere { paywall = .recalc; return }
+            if r.openCount > PlanLimits.freeStops { paywall = .stops; return false }
+            if !PlanLimits.freeModes.contains(mode) { paywall = .mode; return false }
+            if fromHere { paywall = .recalc; return false }
         }
         busy = true
         defer { busy = false }
         do {
             let pos = fromHere ? await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) } : nil
-            let res = try await backend.optimize(r.id, mode: mode, position: pos)
+            let res = try await backend.optimize(r.id, mode: mode, position: pos, first: firstStop?.id, keepOrder: keepOrder)
             lastSavings = res.savings
             setRoute(res.route)
+            return true
         } catch {
             self.error = error.localizedDescription
+            return false
         }
     }
 
     func startRoute() async {
         guard let r = route else { return }
         if r.status == .in_progress { return }
-        do { setRoute(try await backend.start(r.id)) } catch { self.error = error.localizedDescription }
+        do { setRoute(try await backend.start(r.id)); chooseFirstStop(nil) } catch { self.error = error.localizedDescription }
+    }
+
+    /// The driver goes to another stop now. It changes at once, also without network; then the distances and
+    /// times are measured again from here (and with Pro, the rest of the stops are reordered too).
+    func goNext(_ d: DeliveryDto) {
+        guard d.id != route?.current?.id, let sent = mark(d, .delivery_next) else { return }
+        Task {
+            await sent.value
+            guard let r = route, pendingEvents.isEmpty, r.current?.id == d.id else { return }
+            let here = await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) }
+            guard let res = try? await backend.optimize(r.id, mode: r.optimizationMode, position: here, first: d.id, keepOrder: !isPro) else { return }
+            // A stop closed in the meantime: what the server has now, not what it had then.
+            let fresh = route?.current?.id == d.id ? res.route : try? await backend.route(r.id)
+            if let fresh, pendingEvents.isEmpty, route?.id == fresh.id { setRoute(fresh) }
+        }
     }
 
     func complete() async {
@@ -313,6 +343,7 @@ final class AppModel: ObservableObject {
         case .delivery_failed: r.deliveries[i].status = .failed; r.deliveries[i].failureReason = reason
         case .delivery_skipped: r.deliveries[i].status = .skipped
         case .delivery_reset: r.deliveries[i].status = .pending
+        case .delivery_next: r.moveToFront(d.id)
         case .off_route_detected: break
         }
         r.deliveriesDone = r.deliveries.filter { $0.status == .delivered }.count

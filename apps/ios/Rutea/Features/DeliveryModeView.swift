@@ -14,6 +14,7 @@ struct DeliveryModeView: View {
     @State private var summary = false
     @State private var camera: MapCameraPosition = .automatic
     @State private var confirmFinish = false
+    @State private var choosing = false
     @Environment(\.verticalSizeClass) private var vSize
 
     var body: some View {
@@ -46,6 +47,10 @@ struct DeliveryModeView: View {
         .fullScreenCover(isPresented: $fullMap) { FullMapView() }
         .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
         .sheet(isPresented: $summary) { DaySummaryView(day: model.route.flatMap { Fmt.parse($0.startedAt ?? $0.createdAt) } ?? .now) }
+        .sheet(isPresented: $choosing) {
+            StopPickerView(title: "Ir a otra parada", footer: model.isPro ? "Las demás paradas se reordenan a partir de la que elijas." : "Las demás paradas siguen en el mismo orden.",
+                           hidden: model.route?.current?.id) { d in if let d { model.goNext(d) } }
+        }
         .sheet(item: $editing) { d in StopDetailsView(delivery: d) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
@@ -196,6 +201,12 @@ struct DeliveryModeView: View {
                         .accessibilityIdentifier("delivery.message")
                     }
                     Button("Saltar") { model.mark(d, .delivery_skipped) }.buttonStyle(SecondaryButtonStyle())
+                }
+
+                if route.openCount > 1 {
+                    Button { choosing = true } label: { Label("Ir a otra parada", systemImage: "arrow.triangle.swap") }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("delivery.other")
                 }
 
                 if !model.pendingEvents.isEmpty {

@@ -1,6 +1,9 @@
 import { LATENESS_WEIGHT, PRIORITY_ARRIVAL_WEIGHT } from '@derepart/shared';
 import type { Evaluation, SolveInput, SolverStop } from './types';
 
+/** Cost of leaving the origin towards any stop other than the chosen first one: more than any real route. */
+const WRONG_FIRST_STOP = 1e6;
+
 /**
  * Builds the objective for one problem instance. Every cost term is ≥ 0, so a partial
  * route's cost is a valid lower bound (used by the exact search to prune).
@@ -36,6 +39,8 @@ export class Objective {
     this.arc = durations.map((row, i) =>
       Float64Array.from(row, (t, j) => (weights.time * t) / this.avgT + (weights.distance * distances[i][j]) / avgD),
     );
+    // A price and not a hard rule: every search method keeps working, and none can prefer to pay it.
+    if (input.first != null) for (const s of stops) if (s.node !== input.first) this.arc[0][s.node] += WRONG_FIRST_STOP;
     for (const s of stops) this.stopByNode.set(s.node, s);
     this.hasTimeTerms = stops.some(
       (s) => s.priority !== 'normal' || s.windowStartS != null || s.windowEndS != null,

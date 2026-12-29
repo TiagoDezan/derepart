@@ -84,6 +84,26 @@ describe('solver — exactness', () => {
 });
 
 describe('solver — behaviour', () => {
+  it('starts with the stop the driver chose and plans the rest from there', () => {
+    for (const n of [6, 12, 20]) {
+      const m = randomInstance(n, 7 + n);
+      const base: SolveInput = { ...m, stops: stopsFor(n), end: 'free', weights, timeLimitMs: 200 };
+      const free = solve(base);
+      const chosen = free.order[free.order.length - 1]; // the one it would leave for the end
+      const res = solve({ ...base, first: chosen });
+      expect(res.order[0]).toBe(chosen);
+      expect([...res.order].sort((a, b) => a - b)).toEqual(stopsFor(n).map((s) => s.node));
+      if (n === 6) {
+        const input = { ...base, first: chosen };
+        expect(new Objective(input).cost(res.order)).toBeCloseTo(bruteForce(input), 6);
+      }
+    }
+    // Also against an urgent stop somewhere else.
+    const m = randomInstance(8, 3);
+    const stops = stopsFor(8).map((s) => (s.node === 2 ? { ...s, priority: 'urgent' as const } : s));
+    expect(solve({ ...m, stops, end: 'free', weights, first: 5 }).order[0]).toBe(5);
+  });
+
   it('beats insertion order clearly on a 40-stop instance and stays within the time budget', () => {
     const m = randomInstance(40, 99);
     const input: SolveInput = { ...m, stops: stopsFor(40), end: 'free', weights, timeLimitMs: 800 };

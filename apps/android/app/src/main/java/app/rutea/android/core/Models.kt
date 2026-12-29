@@ -183,11 +183,36 @@ data class RouteDto(
     val plan: RoutePlanDto? = null,
     val deliveries: List<DeliveryDto> = emptyList(),
 ) {
-    val ordered: List<DeliveryDto> get() = deliveries.sortedWith(compareBy({ it.sequence ?: Int.MAX_VALUE }, { it.id }))
+    /** Planned order; stops without a place yet go last, in the order they were added (the sort is stable). */
+    val ordered: List<DeliveryDto> get() = deliveries.sortedBy { it.sequence ?: Int.MAX_VALUE }
     val current: DeliveryDto?
         get() = ordered.firstOrNull { it.status == DeliveryStatus.EN_ROUTE } ?: ordered.firstOrNull { it.status == DeliveryStatus.PENDING }
     val openCount: Int get() = deliveries.count { it.status.isOpen }
     val isOptimized: Boolean get() = deliveries.any { it.sequence != null }
+
+    /**
+     * The driver goes to this stop now: it takes the first open place and the others move back one, in the
+     * same order (same rule as the server). Distances and times no longer hold until the route is measured again.
+     */
+    fun movedToFront(id: String): RouteDto {
+        val open = ordered.filter { it.status.isOpen }
+        val chosen = open.firstOrNull { it.id == id } ?: return this
+        if (chosen.id == current?.id) return this
+        val places = open.mapNotNull { it.sequence }.toMutableList()
+        var last = deliveries.maxOfOrNull { it.sequence ?: 0 } ?: 0
+        while (places.size < open.size) places += ++last
+        val place = (listOf(chosen) + open.filter { it.id != id }).mapIndexed { i, d -> d.id to places[i] }.toMap()
+        return copy(
+            plan = plan?.copy(stale = true),
+            deliveries = deliveries.map { d ->
+                val sequence = place[d.id] ?: return@map d
+                d.copy(
+                    sequence = sequence, legDistanceM = null, legDurationS = null, etaAt = null, windowViolated = false,
+                    status = if (d.id == id && status == RouteStatus.IN_PROGRESS) DeliveryStatus.EN_ROUTE else DeliveryStatus.PENDING,
+                )
+            },
+        )
+    }
 }
 
 @Serializable data class OptimizeResultDto(val route: RouteDto, val savings: Savings? = null)
@@ -335,6 +360,8 @@ data class ClientEvent(
         @SerialName("delivery_failed") DELIVERY_FAILED,
         @SerialName("delivery_skipped") DELIVERY_SKIPPED,
         @SerialName("delivery_reset") DELIVERY_RESET,
+        /** The driver goes to this stop now, whatever the plan says. */
+        @SerialName("delivery_next") DELIVERY_NEXT,
         @SerialName("off_route_detected") OFF_ROUTE_DETECTED,
     }
 }

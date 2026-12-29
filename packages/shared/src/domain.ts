@@ -44,6 +44,7 @@ export const ROUTE_EVENT_TYPES = [
   'delivery_failed',
   'delivery_skipped',
   'delivery_reset',
+  'delivery_next',
   'off_route_detected',
 ] as const;
 export type RouteEventType = (typeof ROUTE_EVENT_TYPES)[number];
@@ -54,6 +55,7 @@ export const CLIENT_EVENT_TYPES = [
   'delivery_failed',
   'delivery_skipped',
   'delivery_reset',
+  'delivery_next',
   'off_route_detected',
 ] as const;
 export type ClientEventType = (typeof CLIENT_EVENT_TYPES)[number];

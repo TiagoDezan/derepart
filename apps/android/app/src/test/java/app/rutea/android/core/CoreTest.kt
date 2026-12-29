@@ -39,6 +39,27 @@ class CoreTest {
         assertEquals("—", Fmt.distance(null))
     }
 
+    @Test fun anyStopCanBeNext() {
+        fun stop(id: String, sequence: Int?, status: DeliveryStatus) =
+            DemoBackend.delivery("r", NewDelivery(street = id, formattedAddress = id, lat = 36.6, lng = -4.5)).copy(id = id, sequence = sequence, status = status, etaAt = "x")
+        val r = DemoBackend.sampleRoute(LatLng(36.6, -4.5)).copy(
+            status = RouteStatus.IN_PROGRESS,
+            deliveries = listOf(
+                stop("a", 1, DeliveryStatus.DELIVERED), stop("b", 2, DeliveryStatus.EN_ROUTE), stop("c", 3, DeliveryStatus.PENDING),
+                stop("d", 4, DeliveryStatus.PENDING), stop("e", null, DeliveryStatus.PENDING),
+            ),
+        )
+        val moved = r.movedToFront("d")
+        assertEquals("d", moved.current?.id)
+        assertEquals(listOf("a", "d", "b", "c", "e"), moved.ordered.map { it.id })
+        assertEquals(listOf(1, 2, 3, 4, 5), moved.ordered.map { it.sequence })
+        assertEquals("x", moved.ordered[0].etaAt)
+        assertNull(moved.ordered[1].etaAt)
+        assertEquals("e", r.movedToFront("e").current?.id)
+        assertEquals(r, r.movedToFront("a")) // already delivered
+        assertEquals(r, r.movedToFront("b")) // already next
+    }
+
     @Test fun freePlanLimits() {
         assertEquals(10, PlanLimits.FREE_STOPS)
         assertEquals(setOf(OptimizationMode.BALANCED), PlanLimits.freeModes)
