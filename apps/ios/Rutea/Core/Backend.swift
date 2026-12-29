@@ -14,7 +14,8 @@ protocol Backend {
     func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
-    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto
+    /// `first`: the stop the driver wants to begin with. `keepOrder`: only measure the order as it is.
+    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Bool) async throws -> OptimizeResultDto
     func start(_ routeId: String) async throws -> RouteDto
     func sendEvents(_ routeId: String, _ events: [ClientEvent]) async throws -> RouteDto
     func complete(_ routeId: String) async throws -> RouteDto
@@ -48,7 +49,7 @@ struct RemoteBackend: Backend {
         var optimizationMode = "balanced"
         struct Start: Encodable { var lat: Double; var lng: Double; var label: String }
     }
-    private struct Optimize: Encodable { var position: LatLng?; var optimizationMode: OptimizationMode }
+    private struct Optimize: Encodable { var position: LatLng?; var optimizationMode: OptimizationMode; var firstDeliveryId: String?; var keepOrder: Bool }
     private struct Events: Encodable { var events: [ClientEvent] }
     private struct Complete: Encodable { var skipRemaining = true }
     private struct Recognize: Encodable { var text: String; var ocrConfidence: Double?; var allowAi: Bool }
@@ -88,8 +89,8 @@ struct RemoteBackend: Backend {
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto {
         try await api.deleteReturning("/api/routes/\(routeId)/deliveries/\(deliveryId)")
     }
-    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?) async throws -> OptimizeResultDto {
-        try await api.post("/api/routes/\(routeId)/optimize", Optimize(position: position, optimizationMode: mode))
+    func optimize(_ routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Bool) async throws -> OptimizeResultDto {
+        try await api.post("/api/routes/\(routeId)/optimize", Optimize(position: position, optimizationMode: mode, firstDeliveryId: first, keepOrder: keepOrder))
     }
     func start(_ routeId: String) async throws -> RouteDto { try await api.post("/api/routes/\(routeId)/start", Nothing()) }
     func sendEvents(_ routeId: String, _ events: [ClientEvent]) async throws -> RouteDto {

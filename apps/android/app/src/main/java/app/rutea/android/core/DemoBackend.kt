@@ -67,6 +67,11 @@ class DemoBackend(private val context: Context) : Backend {
 
     override suspend fun deleteRoute(id: String) = locked { store.remove(id); Unit }
 
+    override suspend fun updateStart(routeId: String, start: LatLng, label: String) = locked {
+        val r = get(routeId)
+        r.copy(start = RouteStart(label, start.lat, start.lng), plan = r.plan?.copy(stale = true)).also { store[routeId] = it }
+    }
+
     override suspend fun addDelivery(routeId: String, d: NewDelivery) = locked {
         val r = get(routeId)
         val list = (r.deliveries + delivery(routeId, d)).map { it.copy(sequence = null) }
@@ -84,7 +89,7 @@ class DemoBackend(private val context: Context) : Backend {
         r.copy(deliveries = list, deliveriesTotal = list.size).also { store[routeId] = it }
     }
 
-    override suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?) = locked {
+    override suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Boolean) = locked {
         var r = get(routeId)
         val open = r.deliveries.filter { it.status.isOpen && it.position != null }
         if (open.isEmpty()) throw ApiError("NO_DELIVERIES")
@@ -92,10 +97,15 @@ class DemoBackend(private val context: Context) : Backend {
         val pts = open.map { it.position!! }
 
         val baseline = length(origin, pts.indices.toList(), pts)
-        var order = nearestNeighbour(origin, pts)
-        // Urgent first, like the server solver's priority handling.
-        order = order.sortedBy { if (open[it].priority == Priority.URGENT) 0 else 1 }
-        order = twoOpt(origin, order, pts)
+        val chosen = listOfNotNull(open.indexOfFirst { it.id == first }.takeIf { it >= 0 })
+        val order = if (keepOrder) {
+            chosen + (pts.indices - chosen.toSet()).sortedBy { open[it].sequence ?: Int.MAX_VALUE }
+        } else {
+            // The rest is planned from the stop the driver chose, when there is one. Urgent first, like the server.
+            val from = chosen.firstOrNull()?.let { pts[it] } ?: origin
+            val rest = (nearestNeighbour(from, pts) - chosen.toSet()).sortedBy { if (open[it].priority == Priority.URGENT) 0 else 1 }
+            chosen + twoOpt(from, rest, pts)
+        }
         val optimized = length(origin, order, pts)
 
         val doneCount = r.deliveries.count { !it.status.isOpen }
@@ -127,16 +137,21 @@ class DemoBackend(private val context: Context) : Backend {
     override suspend fun start(routeId: String) = locked { get(routeId).copy(status = RouteStatus.IN_PROGRESS, startedAt = Instant.now().toString()).also { store[routeId] = it } }
 
     override suspend fun sendEvents(routeId: String, events: List<ClientEvent>) = locked {
-        val r = get(routeId)
-        val list = r.deliveries.toMutableList()
+        var r = get(routeId)
+        var list = r.deliveries.toMutableList()
         for (e in events) {
+            if (e.type == ClientEvent.Kind.DELIVERY_NEXT) {
+                r = r.copy(deliveries = list).movedToFront(e.deliveryId ?: continue)
+                list = r.deliveries.toMutableList()
+                continue
+            }
             val i = list.indexOfFirst { it.id == e.deliveryId }.takeIf { it >= 0 } ?: continue
             list[i] = when (e.type) {
                 ClientEvent.Kind.DELIVERY_COMPLETED -> list[i].copy(status = DeliveryStatus.DELIVERED, deliveredAt = e.occurredAt)
                 ClientEvent.Kind.DELIVERY_FAILED -> list[i].copy(status = DeliveryStatus.FAILED, failureReason = e.reason)
                 ClientEvent.Kind.DELIVERY_SKIPPED -> list[i].copy(status = DeliveryStatus.SKIPPED)
                 ClientEvent.Kind.DELIVERY_RESET -> list[i].copy(status = DeliveryStatus.PENDING)
-                ClientEvent.Kind.OFF_ROUTE_DETECTED -> list[i]
+                ClientEvent.Kind.DELIVERY_NEXT, ClientEvent.Kind.OFF_ROUTE_DETECTED -> list[i]
             }
         }
         r.copy(

@@ -32,6 +32,11 @@ import { formatClock, windowOffsetS } from './timeWindows';
 const OPEN = OPEN_DELIVERY_STATUSES as DeliveryStatus[];
 const LOCKED_STATUSES = ['completed', 'cancelled'];
 
+/** Planned order; stops added afterwards go last, oldest first. */
+function bySequence(a: { sequence: number | null; createdAt: Date }, b: { sequence: number | null; createdAt: Date }) {
+  return (a.sequence ?? 1e9) - (b.sequence ?? 1e9) || a.createdAt.getTime() - b.createdAt.getTime();
+}
+
 export class RoutesService {
   constructor(private readonly deps: AppDeps) {}
 
@@ -305,10 +310,21 @@ export class RoutesService {
       };
     });
 
+    // The driver's choice: a stop to begin with, or the whole order as it is.
+    const firstIdx = input.firstDeliveryId ? open.findIndex((d) => d.id === input.firstDeliveryId) : -1;
+    if (input.firstDeliveryId && firstIdx < 0) throw new AppError('NOT_FOUND');
+    const first = firstIdx < 0 ? null : firstIdx + 1;
+    const order = input.keepOrder
+      ? open
+          .map((d, i) => ({ d, node: i + 1 }))
+          .sort((a, b) => Number(b.node === first) - Number(a.node === first) || bySequence(a.d, b.d))
+          .map((x) => x.node)
+      : null;
+
     const opts = { vehicle: route.vehicleType as VehicleType, mode, departureAt: departure };
     let result;
     try {
-      result = await this.deps.maps.optimizeRoute({ points, stops, end, opts });
+      result = await this.deps.maps.optimizeRoute({ points, stops, end, opts, first, order });
     } catch (err) {
       if (err instanceof AppError && err.code === 'ROUTE_IMPOSSIBLE' && Array.isArray(err.details?.unreachableNodes)) {
         const ids = (err.details.unreachableNodes as number[]).map((n) => open[n - 1]?.id).filter(Boolean);
@@ -431,6 +447,8 @@ export class RoutesService {
       method: solution.method,
       provider: plan.provider,
       fromPosition: input.position != null,
+      chosenFirst: first != null,
+      keptOrder: order != null,
       distanceM: Math.round(totals.distanceM),
       durationS: Math.round(totals.durationS),
       elapsedMs: solution.elapsedMs,
@@ -507,6 +525,10 @@ export class RoutesService {
         }
         applied++;
         if (!ev.deliveryId) continue;
+        if (ev.type === 'delivery_next') {
+          await this.moveToFront(routeId, ev.deliveryId, tx);
+          continue;
+        }
         const at = new Date(ev.occurredAt);
         const set: Partial<typeof deliveries.$inferInsert> =
           ev.type === 'delivery_completed'
@@ -573,6 +595,37 @@ export class RoutesService {
   // ---------------------------------------------------------------------------
   // Helpers
 
+  /**
+   * The driver goes to this stop now: it takes the first open place and the others move back one,
+   * in the same order. Distances and times no longer hold until the route is measured again.
+   */
+  private async moveToFront(routeId: string, deliveryId: string, db: Db) {
+    const open = await db
+      .select({ id: deliveries.id, sequence: deliveries.sequence, createdAt: deliveries.createdAt })
+      .from(deliveries)
+      .where(and(eq(deliveries.routeId, routeId), inArray(deliveries.status, OPEN)));
+    open.sort(bySequence);
+    const chosen = open.find((d) => d.id === deliveryId);
+    if (!chosen || chosen === open[0]) return; // already closed (events can arrive late), or already next
+    const places = open.flatMap((d) => (d.sequence == null ? [] : [d.sequence]));
+    const [{ last }] = await db
+      .select({ last: sql<number>`coalesce(max(${deliveries.sequence}), 0)::int` })
+      .from(deliveries)
+      .where(eq(deliveries.routeId, routeId));
+    for (let next = last + 1; places.length < open.length; next++) places.push(next);
+    const order = [chosen, ...open.filter((d) => d !== chosen)];
+    for (const [i, d] of order.entries()) {
+      await db
+        .update(deliveries)
+        .set({ sequence: places[i], legDistanceM: null, legDurationS: null, etaAt: null, windowViolated: false })
+        .where(eq(deliveries.id, d.id));
+    }
+    const [route] = await db.select().from(routes).where(eq(routes.id, routeId));
+    if (route.plan && !route.plan.stale) {
+      await db.update(routes).set({ plan: { ...route.plan, stale: true } }).where(eq(routes.id, routeId));
+    }
+  }
+
   /** The first open stop (by sequence) is "en route"; the other open stops are pending. */
   private async refreshEnRoute(routeId: string, db: Db = this.db) {
     const open = await db
@@ -580,7 +633,7 @@ export class RoutesService {
       .from(deliveries)
       .where(and(eq(deliveries.routeId, routeId), inArray(deliveries.status, OPEN)));
     if (open.length === 0) return;
-    open.sort((a, b) => (a.sequence ?? 1e9) - (b.sequence ?? 1e9) || a.createdAt.getTime() - b.createdAt.getTime());
+    open.sort(bySequence);
     await db.update(deliveries).set({ status: 'en_route' }).where(eq(deliveries.id, open[0].id));
     const others = open.slice(1).map((o) => o.id);
     if (others.length) await db.update(deliveries).set({ status: 'pending' }).where(inArray(deliveries.id, others));

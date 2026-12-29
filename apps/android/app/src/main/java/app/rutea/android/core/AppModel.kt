@@ -189,14 +189,34 @@ class AppModel private constructor(app: Context) {
         RoutePresence.update(ctx, this)
     }
 
-    /** Creates today's route if there is none, starting where the driver is. */
-    private suspend fun ensureRoute(): RouteDto {
+    /** Creates today's route if there is none, starting where the driver is (or at the start they chose). */
+    private suspend fun ensureRoute(place: GeocodeCandidate? = null): RouteDto {
         route?.takeIf { it.status != RouteStatus.COMPLETED }?.let { return it }
-        val start = location.current() ?: LatLng(36.62226, -4.49986)
-        val r = backend.createRoute("Ruta del ${Fmt.day(Instant.now().toString())}", start, "Mi ubicación")
+        val start = place?.let { LatLng(it.lat, it.lng) } ?: location.current() ?: LatLng(36.62226, -4.49986)
+        val r = backend.createRoute("Ruta del ${Fmt.day(Instant.now().toString())}", start, place?.formattedAddress ?: "Mi ubicación")
         updateRoute(r)
         return r
     }
+
+    /** Changes where the route starts: an address, or null for the current location. */
+    suspend fun setStart(place: GeocodeCandidate?) {
+        try {
+            val r = route?.takeIf { it.status != RouteStatus.COMPLETED } ?: run { ensureRoute(place); return }
+            val start = place?.let { LatLng(it.lat, it.lng) } ?: location.current()
+            if (start == null) { error = "No encontramos tu ubicación. Revisa el permiso de ubicación."; return }
+            updateRoute(backend.updateStart(r.id, start, place?.formattedAddress ?: "Mi ubicación"))
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+
+    private var firstStopId by mutableStateOf(prefs.getString("firstStop", null))
+
+    /** The stop the driver wants to begin with, chosen before leaving. null: the plan decides. */
+    val firstStop: DeliveryDto?
+        get() = route?.takeIf { it.status != RouteStatus.IN_PROGRESS }?.deliveries?.firstOrNull { it.id == firstStopId && it.status.isOpen }
+
+    fun chooseFirstStop(d: DeliveryDto?) { firstStopId = d?.id; prefs.edit().putString("firstStop", d?.id).apply() }
 
     /** Where to look for places first: the driver, or the start of the route. */
     val searchCenter: LatLng?
@@ -229,21 +249,24 @@ class AppModel private constructor(app: Context) {
         try { updateRoute(backend.removeDelivery(r.id, d.id)) } catch (e: Exception) { error = e.message }
     }
 
-    suspend fun optimize(mode: OptimizationMode, isPro: Boolean, fromHere: Boolean = false) {
-        val r = route ?: return
+    /** `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan. */
+    suspend fun optimize(mode: OptimizationMode, isPro: Boolean, fromHere: Boolean = false, keepOrder: Boolean = false): Boolean {
+        val r = route ?: return false
         if (!isPro) {
-            if (r.openCount > PlanLimits.FREE_STOPS) { paywall = PaywallReason.STOPS; return }
-            if (mode !in PlanLimits.freeModes) { paywall = PaywallReason.MODE; return }
-            if (fromHere) { paywall = PaywallReason.RECALC; return }
+            if (r.openCount > PlanLimits.FREE_STOPS) { paywall = PaywallReason.STOPS; return false }
+            if (mode !in PlanLimits.freeModes) { paywall = PaywallReason.MODE; return false }
+            if (fromHere) { paywall = PaywallReason.RECALC; return false }
         }
         busy = true
-        try {
+        return try {
             val pos = if (fromHere) location.current() else null
-            val res = backend.optimize(r.id, mode, pos)
+            val res = backend.optimize(r.id, mode, pos, firstStop?.id, keepOrder)
             lastSavings = res.savings
             updateRoute(res.route)
+            true
         } catch (e: Exception) {
             error = e.message
+            false
         } finally {
             busy = false
         }
@@ -252,7 +275,25 @@ class AppModel private constructor(app: Context) {
     suspend fun startRoute() {
         val r = route ?: return
         if (r.status == RouteStatus.IN_PROGRESS) return
-        try { updateRoute(backend.start(r.id)) } catch (e: Exception) { error = e.message }
+        try { updateRoute(backend.start(r.id)); chooseFirstStop(null) } catch (e: Exception) { error = e.message }
+    }
+
+    /**
+     * The driver goes to another stop now. It changes at once, also without network; then the distances and
+     * times are measured again from here (and with Pro, the rest of the stops are reordered too).
+     */
+    fun goNext(d: DeliveryDto) {
+        if (d.id == route?.current?.id) return
+        mark(d, ClientEvent.Kind.DELIVERY_NEXT, flush = false)
+        scope.launch {
+            flushOutbox()
+            val r = route ?: return@launch
+            if (pendingEvents.isNotEmpty() || r.current?.id != d.id) return@launch
+            val res = runCatching { backend.optimize(r.id, r.optimizationMode, location.current(), d.id, keepOrder = !store.isPro) }.getOrNull() ?: return@launch
+            // A stop closed in the meantime: what the server has now, not what it had then.
+            val fresh = if (route?.current?.id == d.id) res.route else runCatching { backend.route(r.id) }.getOrNull()
+            if (fresh != null && pendingEvents.isEmpty() && route?.id == fresh.id) updateRoute(fresh)
+        }
     }
 
     suspend fun complete() {
@@ -262,15 +303,15 @@ class AppModel private constructor(app: Context) {
     }
 
     /** Marks a stop. Applied locally at once, queued, and sent when there is network. */
-    fun mark(d: DeliveryDto, kind: ClientEvent.Kind, reason: FailureReason? = null) {
-        val r = route ?: return
+    fun mark(d: DeliveryDto, kind: ClientEvent.Kind, reason: FailureReason? = null, flush: Boolean = true) {
+        val r = (route ?: return).let { if (kind == ClientEvent.Kind.DELIVERY_NEXT) it.movedToFront(d.id) else it }
         val list = r.deliveries.map {
             if (it.id != d.id) it else when (kind) {
                 ClientEvent.Kind.DELIVERY_COMPLETED -> it.copy(status = DeliveryStatus.DELIVERED, deliveredAt = Instant.now().toString())
                 ClientEvent.Kind.DELIVERY_FAILED -> it.copy(status = DeliveryStatus.FAILED, failureReason = reason)
                 ClientEvent.Kind.DELIVERY_SKIPPED -> it.copy(status = DeliveryStatus.SKIPPED)
                 ClientEvent.Kind.DELIVERY_RESET -> it.copy(status = DeliveryStatus.PENDING)
-                ClientEvent.Kind.OFF_ROUTE_DETECTED -> it
+                ClientEvent.Kind.DELIVERY_NEXT, ClientEvent.Kind.OFF_ROUTE_DETECTED -> it
             }
         }
         updateRoute(r.copy(deliveries = list, deliveriesDone = list.count { it.status == DeliveryStatus.DELIVERED }))
@@ -278,7 +319,7 @@ class AppModel private constructor(app: Context) {
         vibrate(30)
         pendingEvents += ClientEvent(type = kind, deliveryId = d.id, reason = reason)
         saveOutbox()
-        scope.launch { flushOutbox() }
+        if (flush) scope.launch { flushOutbox() }
     }
 
     /** "Entregado" from a notification. Another stop, or one already closed, changes nothing. */

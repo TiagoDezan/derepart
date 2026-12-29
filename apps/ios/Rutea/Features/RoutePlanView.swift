@@ -29,6 +29,10 @@ struct RoutePlanView: View {
 
                     VStack(spacing: 14) {
                         modePicker
+                        VStack(spacing: 8) {
+                            StartPointCard()
+                            if route.openCount > 1 { FirstStopCard { d in begin(with: d) } }
+                        }
                         totals(route)
                         stopList(route)
                     }
@@ -120,6 +124,7 @@ struct RoutePlanView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { editing = d }
                 .contextMenu {
+                    if d.status.isOpen { Button { begin(with: d) } label: { Label("Empezar por esta parada", systemImage: "flag.fill") } }
                     Button { editing = d } label: { Label("Notas y tamaño", systemImage: "square.and.pencil") }
                     Button(role: .destructive) { Task { await model.removeDelivery(d) } } label: { Label("Quitar parada", systemImage: "trash") }
                 }
@@ -134,9 +139,20 @@ struct RoutePlanView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
     }
 
+    /// nil: back to the order the app suggests.
+    private func begin(with d: DeliveryDto?) {
+        guard d?.id != model.firstStop?.id else { return }
+        model.chooseFirstStop(d)
+        Task {
+            await model.optimize(mode: mode, isPro: store.isPro)
+            if let route = model.route { withAnimation { camera = RouteMap.overview(route) } }
+        }
+    }
+
     private func bottomBar(_ r: RouteDto) -> some View {
         let needsOptimize = !r.isOptimized || r.plan?.stale == true || r.plan == nil || r.optimizationMode != mode
-        return Button {
+            || (model.firstStop.map { $0.id != r.current?.id } ?? false)
+        return VStack(spacing: 0) { Button {
             Task {
                 if needsOptimize {
                     await model.optimize(mode: mode, isPro: store.isPro)
@@ -151,6 +167,20 @@ struct RoutePlanView: View {
         }
         .buttonStyle(PrimaryButtonStyle())
         .accessibilityIdentifier("plan.main")
+            if needsOptimize {
+                Button("Empezar sin optimizar") {
+                    Task {
+                        guard await model.optimize(mode: r.optimizationMode, isPro: store.isPro, keepOrder: true) else { return }
+                        await model.startRoute()
+                        if model.route?.status == .in_progress { onStart() }
+                    }
+                }
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(model.busy)
+                .accessibilityIdentifier("plan.asIs")
+            }
+        }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
         .background { Theme.background.ignoresSafeArea() }
     }

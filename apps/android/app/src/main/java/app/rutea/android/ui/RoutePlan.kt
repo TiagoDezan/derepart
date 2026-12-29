@@ -28,12 +28,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +58,7 @@ import app.rutea.android.core.OptimizationMode
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlanLimits
 import app.rutea.android.core.RouteDto
+import app.rutea.android.core.RouteStatus
 import kotlinx.coroutines.launch
 
 /** Plan screen: map, route profile, totals vs. original order, list of stops and "Empezar". */
@@ -67,6 +70,12 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
     val scope = rememberCoroutineScope()
     var details by remember { mutableStateOf<DeliveryDto?>(null) }
     val isPro = model.store.isPro
+    /** null: back to the order the app suggests. */
+    fun begin(d: DeliveryDto?) {
+        if (d?.id == model.firstStop?.id) return
+        model.chooseFirstStop(d)
+        scope.launch { model.optimize(mode, isPro); cameraTick++ }
+    }
 
     Column(Modifier.fillMaxSize().background(R.background)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -81,13 +90,18 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 ModePicker(mode, isPro) { m -> if (!isPro && m !in PlanLimits.freeModes) model.paywall = PaywallReason.MODE else mode = m }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StartPointCard(model)
+                    if (route.openCount > 1) FirstStopCard(model) { begin(it) }
+                }
                 Totals(route)
-                StopList(route, onOpen = { details = it }, onRemove = { d -> scope.launch { model.removeDelivery(d) } }, openScanner = openScanner)
+                StopList(route, onFirst = { begin(it) }, onOpen = { details = it }, onRemove = { d -> scope.launch { model.removeDelivery(d) } }, openScanner = openScanner)
             }
         }
         // Bottom bar: opaque, above the system navigation bar.
-        val needsOptimize = !route.isOptimized || route.plan?.stale == true || route.plan == null || route.optimizationMode != mode
-        Box(Modifier.fillMaxWidth().background(R.background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+        val needsOptimize = !route.isOptimized || route.plan?.stale == true || route.plan == null || route.optimizationMode != mode ||
+            model.firstStop?.let { it.id != route.current?.id } == true
+        Column(Modifier.fillMaxWidth().background(R.background).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
             PrimaryButton(if (needsOptimize) "Optimizar ruta" else "Empezar ruta", loading = model.busy) {
                 scope.launch {
                     if (needsOptimize) {
@@ -98,6 +112,18 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
                         onStart()
                     }
                 }
+            }
+            if (needsOptimize) {
+                TextButton(
+                    {
+                        scope.launch {
+                            if (!model.optimize(route.optimizationMode, isPro, keepOrder = true)) return@launch
+                            model.startRoute()
+                            if (model.route?.status == RouteStatus.IN_PROGRESS) onStart()
+                        }
+                    },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !model.busy,
+                ) { Text("Empezar sin optimizar", style = ts(15, FontWeight.SemiBold, R.primary)) }
             }
         }
     }
@@ -159,7 +185,7 @@ private fun RowScope.Metric(value: String, label: String, color: Color = R.ink) 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StopList(r: RouteDto, onOpen: (DeliveryDto) -> Unit, onRemove: (DeliveryDto) -> Unit, openScanner: () -> Unit) {
+private fun StopList(r: RouteDto, onFirst: (DeliveryDto) -> Unit, onOpen: (DeliveryDto) -> Unit, onRemove: (DeliveryDto) -> Unit, openScanner: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.clip(shape).background(R.surface).border(1.dp, R.line, shape)) {
         r.ordered.forEachIndexed { idx, d ->
@@ -181,6 +207,10 @@ private fun StopList(r: RouteDto, onOpen: (DeliveryDto) -> Unit, onRemove: (Deli
                     if (!d.status.isOpen) Text(d.status.label, style = ts(12, FontWeight.SemiBold, R.muted))
                 }
                 DropdownMenu(menu, { menu = false }) {
+                    if (d.status.isOpen) DropdownMenuItem(
+                        text = { Text("Empezar por esta parada") }, leadingIcon = { Icon(Icons.Filled.Flag, null) },
+                        onClick = { menu = false; onFirst(d) },
+                    )
                     DropdownMenuItem(
                         text = { Text("Quitar parada", color = R.danger) }, leadingIcon = { Icon(Icons.Filled.Delete, null, tint = R.danger) },
                         onClick = { menu = false; onRemove(d) },

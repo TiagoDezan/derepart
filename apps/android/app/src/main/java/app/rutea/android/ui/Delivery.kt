@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RoundaboutRight
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.Straight
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TurnLeft
 import androidx.compose.material.icons.filled.TurnRight
 import androidx.compose.material.icons.filled.TurnSlightLeft
@@ -199,6 +200,7 @@ private fun StopCard(
     val index = route.ordered.indexOfFirst { it.id == d.id } + 1
     var menu by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().background(R.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -285,6 +287,7 @@ private fun StopCard(
             }
             SecondaryButton("Saltar", Modifier.weight(1f)) { model.mark(d, ClientEvent.Kind.DELIVERY_SKIPPED) }
         }
+        if (route.openCount > 1) SecondaryButton("Ir a otra parada", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.SwapVert) { choosing = true }
         if (model.pendingEvents.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CloudUpload, null, tint = R.muted, modifier = Modifier.size(16.dp))
@@ -294,6 +297,10 @@ private fun StopCard(
         }
     }
     if (details) StopDetails(model, d) { details = false }
+    if (choosing) {
+        val footer = if (model.store.isPro) "Las demás paradas se reordenan a partir de la que elijas." else "Las demás paradas siguen en el mismo orden."
+        StopPicker(model, "Ir a otra parada", footer, hidden = d.id, onDismiss = { choosing = false }) { it?.let(model::goNext) }
+    }
 }
 
 /** What the driver wrote down the last time they were at this address. */

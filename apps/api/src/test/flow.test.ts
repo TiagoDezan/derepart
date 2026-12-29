@@ -177,6 +177,35 @@ describe('full delivery flow (API)', () => {
     expect(ds[1].status).toBe('en_route');
   });
 
+  it('lets the driver go to any stop, whatever the plan says', async () => {
+    const before = (await alice.req<RouteDto>('GET', `/api/routes/${routeId}`)).body;
+    const open = before.deliveries.filter((d) => d.status === 'en_route' || d.status === 'pending');
+    const chosen = open[3];
+    const event = { id: crypto.randomUUID(), type: 'delivery_next', deliveryId: chosen.id, occurredAt: new Date().toISOString() };
+    const moved = await alice.req<{ route: RouteDto }>('POST', `/api/routes/${routeId}/events`, { events: [event] });
+    expect(moved.status).toBe(200);
+    const expected = [chosen.id, ...open.filter((d) => d.id !== chosen.id).map((d) => d.id)];
+    const openIds = (r: RouteDto) => r.deliveries.filter((d) => d.status === 'en_route' || d.status === 'pending').map((d) => d.id);
+    expect(openIds(moved.body.route)).toEqual(expected);
+    expect(moved.body.route.deliveries.map((d) => d.sequence)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(moved.body.route.deliveries.find((d) => d.id === chosen.id)?.status).toBe('en_route');
+    expect(moved.body.route.plan?.stale).toBe(true);
+
+    // Measured again without touching the order the driver chose.
+    const kept = await alice.req<OptimizeResultDto>('POST', `/api/routes/${routeId}/optimize`, { keepOrder: true, firstDeliveryId: chosen.id });
+    expect(kept.status).toBe(200);
+    expect(openIds(kept.body.route)).toEqual(expected);
+    expect(kept.body.route.plan?.stale).toBe(false);
+    expect(kept.body.route.deliveries.every((d) => d.etaAt && d.legDistanceM != null)).toBe(true);
+
+    // Or with the rest optimised from there.
+    const other = expected[4];
+    const planned = await alice.req<OptimizeResultDto>('POST', `/api/routes/${routeId}/optimize`, { firstDeliveryId: other });
+    expect(openIds(planned.body.route)[0]).toBe(other);
+    const unknown = await alice.req('POST', `/api/routes/${routeId}/optimize`, { firstDeliveryId: crypto.randomUUID() });
+    expect(unknown.status).toBe(404);
+  });
+
   it('records a failed delivery with a reason and completes the route', async () => {
     const route = (await alice.req<RouteDto>('GET', `/api/routes/${routeId}`)).body;
     const current = route.deliveries.find((d) => d.status === 'en_route')!;

@@ -11,9 +11,9 @@ import {
 } from '@derepart/shared';
 import { AppError } from '../../lib/errors';
 import { TtlCache } from '../../lib/http';
-import { sanitizeMatrix } from '../../optimization/evaluator';
+import { Objective, sanitizeMatrix } from '../../optimization/evaluator';
 import { solve } from '../../optimization/solver';
-import type { Solution } from '../../optimization/types';
+import type { Solution, SolveInput, SolveResult } from '../../optimization/types';
 import { classify, nearbyQueries, normalizeQuery, rankNearby, scoreCandidate } from './addressMatching';
 import type {
   AddressQuery,
@@ -225,15 +225,17 @@ export class CompositeMapProvider implements MapProvider {
     if (clean.unreachable.length) {
       throw new AppError('ROUTE_IMPOSSIBLE', { unreachableNodes: clean.unreachable });
     }
-    const solution = solve({
+    const problem: SolveInput = {
       durations: clean.durations,
       distances: clean.distances,
       stops: req.stops,
       end: req.end,
       weights: { time: profile.time, distance: profile.distance },
+      first: req.first,
       timeLimitMs: req.timeLimitMs ?? this.optimizerTimeLimitMs,
       alternatives: profile.preferSimple ? 3 : 1,
-    });
+    };
+    const solution = req.order ? measure(problem, req.order) : solve(problem);
 
     const pointsFor = (s: Solution) => [
       req.points[0],
@@ -261,6 +263,7 @@ export class CompositeMapProvider implements MapProvider {
       const candidates = solution.alternatives.filter(
         (a) =>
           a.order.join() !== solution.order.join() &&
+          (req.first == null || a.order[0] === req.first) &&
           a.evaluation.lateNodes.length <= solution.evaluation.lateNodes.length &&
           (a.evaluation.cost <= solution.evaluation.cost * (1 + profile.simplicityTolerancePct) ||
             a.evaluation.totalS - bestTime <= profile.simplicityToleranceS),
@@ -286,6 +289,11 @@ export class CompositeMapProvider implements MapProvider {
       simplerAlternativeChosen,
     };
   }
+}
+
+/** The driver's own order, evaluated like any other solution. */
+function measure(problem: SolveInput, order: number[]): SolveResult {
+  return { order, evaluation: new Objective(problem).evaluate(order), alternatives: [], method: 'given', iterations: 0, elapsedMs: 0 };
 }
 
 function range(a: number, b: number) {

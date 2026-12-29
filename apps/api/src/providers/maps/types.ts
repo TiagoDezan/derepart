@@ -96,6 +96,10 @@ export interface OptimizeRequest {
   stops: SolverStop[];
   end: 'free' | 'origin' | number;
   opts: RoutingOptions;
+  /** Node that must be visited first. */
+  first?: number | null;
+  /** Nodes already in the order to follow: nothing is optimised, only measured. */
+  order?: number[] | null;
   timeLimitMs?: number;
 }
 
