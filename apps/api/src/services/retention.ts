@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { deliveries, routes, userSettings } from '../db/schema';
+import { deliveries, driverPositions, routes, userSettings } from '../db/schema';
 
 /**
  * Privacy retention: after `retention_days` (per user), personal data of finished routes is
@@ -9,6 +9,8 @@ import { deliveries, routes, userSettings } from '../db/schema';
  * Unfinished routes untouched for twice the period are treated the same way.
  */
 export async function purgeExpiredPersonalData(db: Db, defaultDays: number, now = new Date()): Promise<number> {
+  // A driver who never closed the route: their last position does not outlive the day.
+  await db.delete(driverPositions).where(lt(driverPositions.at, new Date(now.getTime() - 12 * 3_600_000)));
   const candidates = await db
     .select({ id: routes.id, plan: routes.plan, completedAt: routes.completedAt, updatedAt: routes.updatedAt, days: userSettings.retentionDays })
     .from(routes)

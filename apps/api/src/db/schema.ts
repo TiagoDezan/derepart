@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -12,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { RoutePlanDto } from '@derepart/shared';
+import type { MembershipRole, RoutePlanDto } from '@derepart/shared';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -22,11 +23,12 @@ const updatedAt = () =>
     .$onUpdate(() => new Date());
 
 /**
- * Tenancy: every business row carries `org_id`. Today each user gets a personal
- * organisation; a delivery company later becomes one org with many drivers.
+ * Tenancy: every business row carries `org_id`. Each user has one personal organisation;
+ * a delivery company (`kind = 'company'`) is one more, shared by its managers and drivers.
  */
 export const organizations = pgTable('organizations', {
   id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').$type<'personal' | 'company'>().notNull().default('personal'),
   name: text('name').notNull(),
   createdAt: createdAt(),
 });
@@ -55,10 +57,29 @@ export const memberships = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: text('role').notNull().default('owner'),
+    role: text('role').$type<MembershipRole>().notNull().default('owner'),
+    /** The driver lets the company see where they are while driving one of its routes. */
+    shareLocation: boolean('share_location').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('memberships_org_user_uq').on(t.orgId, t.userId), index('memberships_user_idx').on(t.userId)],
+);
+
+/** One-use code that lets a person into a company. */
+export const companyInvites = pgTable(
+  'company_invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    role: text('role').$type<MembershipRole>().notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('company_invites_code_uq').on(t.code), index('company_invites_org_idx').on(t.orgId)],
 );
 
 export const sessions = pgTable(
@@ -165,10 +186,11 @@ export const routes = pgTable(
     orgId: uuid('org_id')
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
-    /** Driver of the route. */
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Driver of the route; null = a company route nobody has yet. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Company routes: the day it is for ('YYYY-MM-DD') and when the driver leaves ('HH:MM'). */
+    scheduledOn: date('scheduled_on', { mode: 'string' }),
+    departTime: text('depart_time'),
     vehicleId: uuid('vehicle_id').references(() => vehicles.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     status: text('status').notNull().default('draft'),
@@ -204,8 +226,22 @@ export const routes = pgTable(
     index('routes_org_idx').on(t.orgId),
     index('routes_user_status_idx').on(t.userId, t.status),
     index('routes_user_created_idx').on(t.userId, t.createdAt),
+    index('routes_org_day_idx').on(t.orgId, t.scheduledOn),
   ],
 );
+
+/** Last known place of a driver on a company route: one row, overwritten, gone when the route ends. */
+export const driverPositions = pgTable('driver_positions', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  routeId: uuid('route_id')
+    .notNull()
+    .references(() => routes.id, { onDelete: 'cascade' }),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+});
 
 export const deliveries = pgTable(
   'deliveries',

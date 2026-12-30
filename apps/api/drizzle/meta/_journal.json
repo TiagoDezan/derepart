@@ -50,6 +50,13 @@
       "when": 1798621930850,
       "tag": "0006_places_and_vehicles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798623134288,
+      "tag": "0007_fleet",
+      "breakpoints": true
     }
   ]
 }

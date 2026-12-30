@@ -143,6 +143,43 @@ export const createRouteSchema = z.object({
 });
 export type CreateRouteInput = z.input<typeof createRouteSchema>;
 
+const companyDay = {
+  driverId: z.uuid().nullish().transform((v) => v ?? null),
+  scheduledOn: z.iso.date(),
+  departTime: timeOfDaySchema.nullish().transform((v) => v ?? null),
+};
+export const createCompanyRouteSchema = createRouteSchema.omit({ vehicleId: true }).extend(companyDay);
+export type CreateCompanyRouteInput = z.input<typeof createCompanyRouteSchema>;
+
+/** Only what is sent changes; `driverId: null` takes the route away from its driver. */
+export const updateCompanyRouteSchema = z.object({
+  driverId: z.uuid().nullish(),
+  scheduledOn: z.iso.date().optional(),
+  departTime: timeOfDaySchema.nullish(),
+});
+export type UpdateCompanyRouteInput = z.infer<typeof updateCompanyRouteSchema>;
+
+export const MAX_SPLIT_DRIVERS = 15;
+export const splitRouteSchema = z.object({
+  driverIds: z
+    .array(z.uuid())
+    .min(2, 'Escolha pelo menos dois motoristas')
+    .max(MAX_SPLIT_DRIVERS)
+    .refine((v) => new Set(v).size === v.length, 'Motorista repetido'),
+});
+
+export const companySchema = z.object({ name: trimmed(80).min(1, 'Informe o nome da empresa') });
+export const inviteSchema = z.object({ role: z.enum(['dispatcher', 'driver']).default('driver') });
+export const memberRoleSchema = z.object({ role: z.enum(['dispatcher', 'driver']) });
+/** Typed by hand: spaces, dashes and lower case do not matter. */
+export const joinCompanySchema = z.object({
+  code: z
+    .string()
+    .max(40)
+    .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, '')),
+});
+export const shareLocationSchema = z.object({ shareLocation: z.boolean() });
+
 export const updateRouteSchema = z.object({
   name: optionalText(80),
   start: routeStartSchema.optional(),

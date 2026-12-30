@@ -5,6 +5,7 @@ import type {
   FailureReason,
   NavApp,
   OptimizationMode,
+  MembershipRole,
   PackageSize,
   PlaceKind,
   Priority,
@@ -160,6 +161,14 @@ export interface RouteSummaryDto {
   completedAt: string | null;
   createdAt: string;
   piiPurged: boolean;
+  /** Set on the routes of a company; null on the driver's own. */
+  company: { id: string; name: string } | null;
+  /** null = a company route nobody has yet. */
+  driver: { id: string; name: string } | null;
+  /** Day of a company route, 'YYYY-MM-DD'. */
+  scheduledOn: string | null;
+  /** When the driver leaves, 'HH:MM'. */
+  departTime: string | null;
 }
 
 export interface RouteDto extends RouteSummaryDto {
@@ -313,7 +322,41 @@ export interface StatsDto {
   savedFuelL: number | null;
 }
 
+// ---- companies ----
+
+export interface CompanyDto {
+  id: string;
+  name: string;
+  role: MembershipRole;
+  /** The caller lets the company see where they are while driving one of its routes. */
+  shareLocation: boolean;
+}
+
+export interface CompanyMemberDto {
+  userId: string;
+  name: string;
+  email: string;
+  role: MembershipRole;
+  shareLocation: boolean;
+  vehicleType: VehicleType;
+}
+
+export interface CompanyInviteDto {
+  id: string;
+  code: string;
+  role: MembershipRole;
+  expiresAt: string;
+}
+
+export interface DriverPositionDto extends LatLng {
+  driver: { id: string; name: string };
+  routeId: string;
+  at: string;
+}
+
 export interface PublicConfigDto {
+  /** Companies with several drivers can be created and joined on this server. */
+  fleet: boolean;
   /** 'supabase': sign in with Supabase Auth in the app; 'local': /api/auth/* endpoints. */
   authProvider: 'local' | 'supabase';
   mapProvider: string;

@@ -6,6 +6,7 @@ import type { Db } from '../db/client';
 import { memberships, organizations, sessions, users, userSettings, vehicles } from '../db/schema';
 import { hashPassword, randomToken, sha256, verifyPassword } from '../lib/crypto';
 import { AppError } from '../lib/errors';
+import { leaveCompanies } from '../modules/fleet/membership';
 import type { ExternalIdentity, TokenVerifier } from './supabase';
 
 export const SESSION_COOKIE = 'derepart_session';
@@ -47,6 +48,17 @@ export class AuthService {
     return org.id;
   }
 
+  /** The user's own workspace, never a company they work for. */
+  private async personalOrg(userId: string): Promise<string | null> {
+    const [m] = await this.deps.db
+      .select({ orgId: memberships.orgId })
+      .from(memberships)
+      .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+      .where(and(eq(memberships.userId, userId), eq(organizations.kind, 'personal')))
+      .limit(1);
+    return m?.orgId ?? null;
+  }
+
   // ---- local mode -----------------------------------------------------------
 
   async register(input: RegisterInput, userAgent: string | null) {
@@ -77,9 +89,9 @@ export class AuthService {
       throw new AppError('INVALID_CREDENTIALS');
     }
     if (!(await verifyPassword(input.password, user.passwordHash))) throw new AppError('INVALID_CREDENTIALS');
-    const [m] = await db.select().from(memberships).where(eq(memberships.userId, user.id)).limit(1);
-    if (!m) throw new AppError('FORBIDDEN');
-    return this.createSession(user.id, m.orgId, userAgent);
+    const orgId = await this.personalOrg(user.id);
+    if (!orgId) throw new AppError('FORBIDDEN');
+    return this.createSession(user.id, orgId, userAgent);
   }
 
   private async createSession(userId: string, orgId: string, userAgent: string | null) {
@@ -128,10 +140,7 @@ export class AuthService {
     const cached = this.provisioned.get(id.userId);
     if (cached) return { userId: id.userId, orgId: cached };
     const { db } = this.deps;
-    const find = async () => {
-      const [m] = await db.select({ orgId: memberships.orgId }).from(memberships).where(eq(memberships.userId, id.userId)).limit(1);
-      return m?.orgId ?? null;
-    };
+    const find = () => this.personalOrg(id.userId);
     let orgId = await find();
     if (!orgId) {
       const name = id.name ?? titleFromEmail(id.email);
@@ -170,11 +179,13 @@ export class AuthService {
 
   /**
    * Deletes the account. Org rows cascade when the user was its only member.
+   * A company goes on with its next manager; without one, it is deleted too.
    * In supabase mode the Supabase Auth user is deleted too (the API connects as "postgres").
    */
   async deleteAccount(ctx: AuthContext) {
     const { db } = this.deps;
     await db.transaction(async (tx) => {
+      await leaveCompanies(tx as unknown as Db, ctx.userId);
       const members = await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.orgId, ctx.orgId));
       await tx.delete(users).where(eq(users.id, ctx.userId));
       if (members.length <= 1) await tx.delete(organizations).where(eq(organizations.id, ctx.orgId));

@@ -61,7 +61,13 @@ export interface RouteCounts {
   failed: number;
 }
 
-export function toRouteSummaryDto(r: RouteRow, counts: RouteCounts): RouteSummaryDto {
+/** Who a route belongs to; empty for the driver's own routes. */
+export interface RouteOwners {
+  company: { id: string; name: string } | null;
+  driver: { id: string; name: string } | null;
+}
+
+export function toRouteSummaryDto(r: RouteRow, counts: RouteCounts, owners: RouteOwners): RouteSummaryDto {
   return {
     id: r.id,
     name: r.name,
@@ -82,6 +88,9 @@ export function toRouteSummaryDto(r: RouteRow, counts: RouteCounts): RouteSummar
     completedAt: iso(r.completedAt),
     createdAt: r.createdAt.toISOString(),
     piiPurged: r.piiPurgedAt != null,
+    ...owners,
+    scheduledOn: r.scheduledOn,
+    departTime: r.departTime,
   };
 }
 
@@ -95,7 +104,7 @@ export function sortDeliveries<T extends { sequence: number | null; createdAt: D
   });
 }
 
-export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher): RouteDto {
+export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher, owners: RouteOwners): RouteDto {
   const deliveries = sortDeliveries(rows).map((d) => toDeliveryDto(d, cipher));
   const counts = {
     total: deliveries.length,
@@ -103,7 +112,7 @@ export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher
     failed: deliveries.filter((d) => d.status === 'failed').length,
   };
   return {
-    ...toRouteSummaryDto(r, counts),
+    ...toRouteSummaryDto(r, counts, owners),
     vehicle: {
       id: r.vehicleId,
       type: r.vehicleType as VehicleType,

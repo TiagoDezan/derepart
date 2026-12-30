@@ -15,6 +15,7 @@ export function geoHttp(app: FastifyInstance, deps: AppDeps, routes: RoutesServi
     roadPreferences: deps.maps.capabilities.roadPreferences,
     geocoders: deps.maps.geocoderNames,
     aiProvider: deps.ai.name,
+    fleet: deps.config.FLEET_ENABLED ?? false,
     maxStops: MAX_STOPS_PER_ROUTE,
   }));
 

@@ -12,6 +12,7 @@ import type { AppDeps } from './context';
 import { AppError, errorHandler } from './lib/errors';
 import { accountHttp } from './modules/account.http';
 import { billingHttp } from './modules/billing.http';
+import { fleetHttp } from './modules/fleet/fleet.http';
 import { geoHttp } from './modules/geo.http';
 import { recognitionHttp } from './modules/recognition/recognition.http';
 import { routesHttp } from './modules/routes/routes.http';
@@ -70,6 +71,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean | object 
   const routesService = routesHttp(app, deps);
   accountHttp(app, deps, routesService);
   geoHttp(app, deps, routesService);
+  fleetHttp(app, deps, routesService);
   recognitionHttp(app, deps);
   statsHttp(app, deps);
   billingHttp(app, deps);
