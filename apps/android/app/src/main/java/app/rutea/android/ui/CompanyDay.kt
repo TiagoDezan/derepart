@@ -102,15 +102,16 @@ fun CompanyDayPage(fleet: CompanyModel, onClose: () -> Unit) {
     var map by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { fleet.loadMembers() }
+    LaunchedEffect(Unit) { fleet.loadMembers(); fleet.app.loadCompanies() }
     Polling(30, fleet.day) { fleet.loadRoutes() }
 
     val given = fleet.routes.filter { it.driver != null || it.status == RouteStatus.COMPLETED }
     val open = fleet.routes - given.toSet()
     val onRoad = fleet.routes.count { it.status == RouteStatus.IN_PROGRESS }
     CardPage(fleet.company.name, onClose, action = { CircleIconButton(Icons.Filled.Groups, "Equipo", tint = R.primary) { team = true } }, bottom = {
-        PrimaryButton("Nueva ruta", icon = Icons.Filled.Add) { creating = true }
+        if (fleet.company.canPlan) PrimaryButton("Nueva ruta", icon = Icons.Filled.Add) { creating = true }
     }) {
+        CompanyPlanNotice(fleet.app, fleet.company)
         DayBar(fleet.day, fleet::choose)
         if (fleet.day == LocalDate.now() && onRoad > 0) RowCard {
             InfoRow(Icons.Filled.Map, "Ver en el mapa", if (onRoad == 1) "1 repartidor en ruta" else "$onRoad repartidores en ruta", onClick = { map = true }) { Chevron() }
@@ -141,14 +142,9 @@ private fun DayBar(day: LocalDate, onPick: (LocalDate) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val near = listOf(today.minusDays(1), today, today.plusDays(1))
-    @Composable
-    fun segment(on: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) = Box(
-        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) R.surface else Color.Transparent).semantics { selected = on }.clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content() }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(R.surface2).padding(4.dp)) {
-        near.forEach { d -> segment(d == day, Modifier.weight(1f), { onPick(d) }) { Text(Day.label(d), style = ts(14, FontWeight.SemiBold, R.ink), maxLines = 1) } }
-        segment(day !in near, Modifier.weight(1f), { picking = true }) {
+        near.forEach { d -> Segment(d == day, Modifier.weight(1f), { onPick(d) }) { Text(Day.label(d), style = ts(14, FontWeight.SemiBold, R.ink), maxLines = 1) } }
+        Segment(day !in near, Modifier.weight(1f), { picking = true }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.CalendarMonth, "Elegir día", tint = R.ink, modifier = Modifier.size(18.dp))
                 if (day !in near) Text(Day.short(day), style = ts(14, FontWeight.SemiBold, R.ink), maxLines = 1)
@@ -157,6 +153,12 @@ private fun DayBar(day: LocalDate, onPick: (LocalDate) -> Unit) {
     }
     if (picking) DayDialog(day, null, { picking = false }, onPick)
 }
+
+@Composable
+internal fun Segment(on: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) = Box(
+    modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) R.surface else Color.Transparent).semantics { selected = on }.clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+) { content() }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

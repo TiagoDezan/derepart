@@ -59,4 +59,14 @@ class FleetTest {
     }
 
     private fun DemoFleet.route(id: String) = store.getValue(id)
+
+    @Test fun planDecidesWhatAManagerCanDo() {
+        fun company(plan: String) = json.decodeFromString<CompanyDto>("""{"id":"c","name":"Sur","role":"owner","shareLocation":false,"plan":$plan}""")
+        fun plan(active: Boolean, max: Int, drivers: Int) = """{"active":$active,"maxDrivers":$max,"drivers":$drivers,"until":null,"store":null}"""
+        assertFalse(company(plan(false, 0, 0)).canPlan)
+        assertTrue(company(plan(true, 5, 5)).canPlan)
+        assertTrue(company(plan(true, 5, 5)).plan!!.isFull)
+        assertFalse(company(plan(true, 5, 6)).canPlan)
+        assertTrue(company("null").canPlan) // a driver is told nothing about it
+    }
 }

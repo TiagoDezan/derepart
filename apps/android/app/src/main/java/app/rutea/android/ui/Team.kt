@@ -55,10 +55,11 @@ fun TeamPage(fleet: CompanyModel, onClose: () -> Unit) {
     var inviting by remember { mutableStateOf(false) }
     var me by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(inviting) { fleet.loadMembers() }
+    LaunchedEffect(inviting) { fleet.loadMembers(); fleet.app.loadCompanies() }
     val managers = fleet.members.filter { it.role != CompanyRole.DRIVER }.sortedWith(compareBy({ it.userId != fleet.myId }, { it.name }))
 
-    CardPage("Equipo", onClose, bottom = { PrimaryButton("Invitar", icon = Icons.Filled.Add) { inviting = true } }) {
+    CardPage("Equipo", onClose, bottom = { if (fleet.company.plan?.active != false) PrimaryButton("Invitar", icon = Icons.Filled.Add) { inviting = true } }) {
+        CompanyPlanNotice(fleet.app, fleet.company, inviting = true)
         RowCard {
             Rows(managers) { m ->
                 InfoRow(fleet.nameOf(m), m.role.label, { Avatar(m.name, fleet.color(m.userId)) }, onClick = { if (m.userId == fleet.myId) me = true else opened = m.userId }) { Chevron() }
@@ -110,7 +111,9 @@ private fun InvitePage(fleet: CompanyModel, onClose: () -> Unit) {
                 }
             }
         }
-        PrimaryButton("Código para un repartidor", icon = Icons.Filled.Add, loading = working) { make(CompanyRole.DRIVER) }
+        val full = fleet.company.plan?.isFull == true
+        PrimaryButton("Código para un repartidor", icon = Icons.Filled.Add, enabled = !full, loading = working) { make(CompanyRole.DRIVER) }
+        if (full) Footnote("Tu plan ya está completo. Para invitar a otro repartidor, cambia de plan en Equipo.")
         if (fleet.company.role == CompanyRole.OWNER) {
             SecondaryButton("Código para un gestor", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.Add) { if (!working) make(CompanyRole.DISPATCHER) }
             Footnote("Un gestor crea y reparte rutas. Solo el dueño puede nombrar gestores.")

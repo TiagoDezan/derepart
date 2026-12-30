@@ -136,7 +136,7 @@ fun PaywallSheet(model: AppModel, reason: PaywallReason, onDismiss: () -> Unit) 
     }
 }
 
-private fun open(context: android.content.Context, url: String) {
+internal fun open(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 }
 
@@ -144,11 +144,11 @@ private fun euros(micros: Long): String =
     NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-ES")).apply { currency = Currency.getInstance("EUR") }.format(micros / 1_000_000.0)
 
 @Composable
-private fun Link(text: String, onClick: () -> Unit) =
+internal fun Link(text: String, onClick: () -> Unit) =
     Text(text, style = ts(13, color = R.muted), modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(6.dp))
 
 @Composable
-private fun Perk(title: String, detail: String) {
+internal fun Perk(title: String, detail: String? = null) {
     Row(verticalAlignment = Alignment.Top) {
         Box(Modifier.size(24.dp).clip(CircleShape).background(RuteaColors.mint), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Check, null, tint = RuteaColors.onMint, modifier = Modifier.size(14.dp))
@@ -156,13 +156,13 @@ private fun Perk(title: String, detail: String) {
         Spacer(Modifier.size(12.dp))
         Column {
             Text(title, style = ts(15, FontWeight.Bold, R.ink))
-            Text(detail, style = ts(13, color = R.muted))
+            if (detail != null) Text(detail, style = ts(13, color = R.muted))
         }
     }
 }
 
 @Composable
-private fun PlanRow(title: String, price: String, detail: String, on: Boolean, onClick: () -> Unit) {
+internal fun PlanRow(title: String, price: String, detail: String?, on: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(if (on) R.soft.copy(alpha = 0.5f) else R.surface)
@@ -174,7 +174,7 @@ private fun PlanRow(title: String, price: String, detail: String, on: Boolean, o
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = ts(16, FontWeight.Bold, R.ink))
-            Text(detail, style = ts(13, color = R.muted))
+            if (detail != null) Text(detail, style = ts(13, color = R.muted))
         }
         Text(price, style = ts(16, FontWeight.Black, R.ink))
     }

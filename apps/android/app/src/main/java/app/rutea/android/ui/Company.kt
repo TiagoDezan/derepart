@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocationOn
@@ -191,6 +192,7 @@ fun CompanyMePage(model: AppModel, company: CompanyDto, onClose: () -> Unit) {
     val owner = c.role == CompanyRole.OWNER
     var leaving by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { blocked = !model.location.fine; onPauseOrDispose {} }
     val share = rememberLocationRequest { blocked = !model.location.fine; scope.launch { model.setShareLocation(c.id, true) } }
@@ -198,6 +200,11 @@ fun CompanyMePage(model: AppModel, company: CompanyDto, onClose: () -> Unit) {
     CardPage(c.name, onClose) {
         RowCard {
             InfoRow(Icons.Filled.Business, c.name, "Tu papel: ${c.role.label}", onClick = if (owner) ({ renaming = true }) else null) { if (owner) Change() }
+        }
+        c.plan?.takeIf { owner }?.let { p ->
+            RowCard {
+                InfoRow(Icons.Filled.CreditCard, "Plan Rutea Empresas", if (p.active) "${p.drivers} de ${p.maxDrivers} repartidores" else "Sin plan activo", onClick = { choosing = true }) { Chevron() }
+            }
         }
         RowCard {
             Column(Modifier.toggleable(c.shareLocation, role = Role.Switch) { on -> if (on) share() else scope.launch { model.setShareLocation(c.id, false) } }) {
@@ -213,13 +220,14 @@ fun CompanyMePage(model: AppModel, company: CompanyDto, onClose: () -> Unit) {
         if (!owner) Footnote("Si sales de la empresa, las rutas que no hayas empezado vuelven a ella.")
         RowCard { ActionRow(if (owner) "Eliminar empresa" else "Salir de la empresa", R.danger) { leaving = true } }
     }
+    if (choosing) CompanyPlanPage(model, c.id) { choosing = false }
     if (renaming) NameDialog(c.name, "Guardar", onDismiss = { renaming = false }) { name ->
         scope.launch { try { model.backend.renameCompany(c.id, name); model.loadCompanies() } catch (e: Exception) { model.error = e.message } }
     }
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text(if (owner) "¿Eliminar la empresa?" else "¿Salir de la empresa?") },
-        text = { Text(if (owner) "Se borran todas sus rutas, también las de tus repartidores. No se pueden recuperar." else "Para volver a entrar necesitarás otro código.") },
+        text = { Text(if (owner) "Se borran todas sus rutas, también las de tus repartidores. No se pueden recuperar. La suscripción no se cancela sola: hazlo en Google Play o en la App Store." else "Para volver a entrar necesitarás otro código.") },
         confirmButton = {
             TextButton({
                 leaving = false

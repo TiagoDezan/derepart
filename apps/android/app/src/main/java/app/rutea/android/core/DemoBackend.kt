@@ -307,6 +307,8 @@ class DemoBackend(private val context: Context, private val fleet: DemoFleet = D
     companion object {
         /** QA: --ez demoTruck true. */
         var withTruck = false
+        /** QA: --ez demoNoPlan true, the company without Rutea Empresas. */
+        var noPlan = false
         /** QA: --es demoFleet manager|driver|new. */
         var fleetRole: String? = null
 

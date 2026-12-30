@@ -33,7 +33,7 @@ class DemoFleet : FleetBackend {
         enabled = true
         if (role == "new") return
         val manager = role == "manager"
-        company = CompanyDto("demo-company", "Reparto Sur", if (manager) CompanyRole.OWNER else CompanyRole.DRIVER)
+        company = CompanyDto("demo-company", "Reparto Sur", if (manager) CompanyRole.OWNER else CompanyRole.DRIVER, plan = if (!manager) null else if (DemoBackend.noPlan) CompanyPlan(drivers = 3) else CompanyPlan(true, 5, 3, store = "google"))
         fun member(id: String, name: String, r: CompanyRole, shares: Boolean, v: VehicleIdentity = VehicleIdentity()) = CompanyMemberDto(id, name, "$id@rutea.app", r, shares, v)
         members = listOf(
             member("demo", "Repartidor", own().role, false),
@@ -73,7 +73,7 @@ class DemoFleet : FleetBackend {
 
     override suspend fun createCompany(name: String) = locked {
         members = listOf(CompanyMemberDto("demo", "Repartidor", "demo@rutea.app", CompanyRole.OWNER, false, vehicle.identity))
-        CompanyDto("demo-company", name, CompanyRole.OWNER).also { company = it }
+        CompanyDto("demo-company", name, CompanyRole.OWNER, plan = CompanyPlan(true, 5, store = "google")).also { company = it }
     }
 
     override suspend fun joinCompany(code: String) = locked {

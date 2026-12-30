@@ -20,9 +20,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MapLibre.getInstance(this)
-        // QA: adb shell am start -n app.rutea.android/.MainActivity --ez demo true --ez forcePro true --ez noSplash true [--ez nudgesDue true] [--ez demoTruck true] [--es demoFleet manager|driver|new]
+        // QA: adb shell am start -n app.rutea.android/.MainActivity --ez demo true --ez forcePro true --ez noSplash true [--ez nudgesDue true] [--ez demoTruck true] [--es demoFleet manager|driver|new [--ez demoNoPlan true]]
         val debug = BuildConfig.DEBUG
         app.rutea.android.core.DemoBackend.withTruck = debug && intent.getBooleanExtra("demoTruck", false)
+        app.rutea.android.core.DemoBackend.noPlan = debug && intent.getBooleanExtra("demoNoPlan", false)
         app.rutea.android.core.DemoBackend.fleetRole = if (debug) intent.getStringExtra("demoFleet") else null
         if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
         if (debug) intent.getStringExtra("apiToken")?.let { model.api.auth.useTestToken(it) }

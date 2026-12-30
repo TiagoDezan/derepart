@@ -166,7 +166,10 @@ struct CompanyPlanView: View {
         store.lastError = nil
         if await store.purchase(product, accountID: me) {
             await activate(String(localized: "La compra está hecha, pero aún no hemos podido activarla. Espera un momento y toca Restaurar compras."))
-        } else if let e = store.lastError { problem = e }
+        } else if let e = store.lastError {
+            store.lastError = nil  // shown here, and not again by Ajustes
+            problem = e
+        }
     }
 
     /// The store has answered; the plan counts once the server has checked it.

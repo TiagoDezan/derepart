@@ -44,6 +44,9 @@ class ApiError(val code: String, private val serverMessage: String? = null) : Ex
             "FORBIDDEN" to "No tienes permiso para hacer esto.",
             "NOT_FOUND" to "Ya no existe o ya no tienes acceso.",
             "INVITE_NOT_FOUND" to "Este código no existe, ya se ha usado o ha caducado.",
+            "COMPANY_PLAN_REQUIRED" to "La empresa no tiene un plan activo. El dueño puede elegirlo en Ajustes > Empresa.",
+            "COMPANY_PLAN_FULL" to "La empresa ya tiene todos los repartidores de su plan.",
+            "COMPANY_NO_PLACE" to "Ahora mismo no hay sitio en esta empresa. Avisa a quien te dio el código: puedes volver a usarlo.",
             "ALREADY_MEMBER" to "Ya formas parte de esta empresa.",
             "PLAN_LIMIT" to "Has llegado al límite del plan gratuito.",
         )

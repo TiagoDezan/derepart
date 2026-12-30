@@ -25,6 +25,22 @@ enum class CompanyRole(val label: String) {
     val isManager: Boolean get() = this != DRIVER
 }
 
+/** Rutea Empresas, paid by the owner of the company. */
+@Serializable
+data class CompanyPlan(
+    val active: Boolean = false,
+    /** Drivers it covers and how many there are; managers don't count. */
+    val maxDrivers: Int = 0,
+    val drivers: Int = 0,
+    val until: String? = null,
+    /** Where it was bought: "apple" or "google". */
+    val store: String? = null,
+) {
+    val isFull: Boolean get() = active && drivers >= maxDrivers
+    /** After going to a smaller plan. Nothing is lost, but no route can be planned. */
+    val isOver: Boolean get() = active && drivers > maxDrivers
+}
+
 @Serializable
 data class CompanyDto(
     val id: String,
@@ -32,7 +48,12 @@ data class CompanyDto(
     val role: CompanyRole = CompanyRole.DRIVER,
     /** This person lets the company see where they are while driving one of its routes. */
     val shareLocation: Boolean = false,
-)
+    /** Only managers get it. */
+    val plan: CompanyPlan? = null,
+) {
+    /** Without a plan, or with more drivers than it covers, the server takes no new routes. */
+    val canPlan: Boolean get() = plan?.let { it.active && !it.isOver } ?: true
+}
 
 @Serializable
 data class VehicleIdentity(val type: VehicleType = VehicleType.CAR, val plate: String? = null, val brand: String? = null, val model: String? = null) {
@@ -127,7 +148,7 @@ class RemoteFleet(private val api: ApiClient) : FleetBackend {
     override suspend fun joinCompany(code: String): CompanyDto = try {
         api.post("/api/companies/join", Code(code))
     } catch (e: ApiError) {
-        throw when (e.code) { "NOT_FOUND" -> ApiError("INVITE_NOT_FOUND"); "CONFLICT" -> ApiError("ALREADY_MEMBER"); else -> e }
+        throw when (e.code) { "NOT_FOUND" -> ApiError("INVITE_NOT_FOUND"); "CONFLICT" -> ApiError("ALREADY_MEMBER"); "COMPANY_PLAN_REQUIRED", "COMPANY_PLAN_FULL" -> ApiError("COMPANY_NO_PLACE"); else -> e }
     }
     override suspend fun renameCompany(id: String, name: String): CompanyDto = api.patch(path(id), json.encodeToString(Name(name)))
     override suspend fun deleteCompany(id: String) = api.delete(path(id))
