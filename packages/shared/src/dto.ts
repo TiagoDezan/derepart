@@ -337,6 +337,8 @@ export interface CompanyPlanDto {
   maxDrivers: number;
   drivers: number;
   until: string | null;
+  /** Where the owner changes or cancels it. */
+  store: 'apple' | 'google' | null;
 }
 
 export interface CompanyDto {

@@ -18,12 +18,29 @@ enum CompanyRole: String, Codable {
     }
 }
 
+/// Rutea Empresas, paid by the owner of the company.
+struct CompanyPlan: Codable, Hashable {
+    var active = false
+    /// Drivers it covers and how many there are; managers don't count.
+    var maxDrivers = 0
+    var drivers = 0
+    var until: String?
+    /// Where it was bought: "apple" or "google".
+    var store: String?
+
+    var isFull: Bool { active && drivers >= maxDrivers }
+    /// After going to a smaller plan. Nothing is lost, but no route can be planned.
+    var isOver: Bool { active && drivers > maxDrivers }
+}
+
 struct CompanyDto: Codable, Identifiable, Hashable {
     var id: String
     var name: String
     var role: CompanyRole
     /// This person lets the company see where they are while driving one of its routes.
     var shareLocation: Bool
+    /// Only managers get it.
+    var plan: CompanyPlan?
 }
 
 struct VehicleIdentity: Codable, Hashable {
@@ -141,6 +158,7 @@ extension RemoteBackend: FleetBackend {
             switch e.code {
             case "NOT_FOUND": throw APIError(code: "INVITE_NOT_FOUND")
             case "CONFLICT": throw APIError(code: "ALREADY_MEMBER")
+            case "COMPANY_PLAN_REQUIRED", "COMPANY_PLAN_FULL": throw APIError(code: "COMPANY_NO_PLACE")
             default: throw e
             }
         }

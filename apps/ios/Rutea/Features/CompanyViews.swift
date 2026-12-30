@@ -142,6 +142,7 @@ struct CompanyMeView: View {
     let company: CompanyDto
     @State private var leaving = false
     @State private var renaming = false
+    @State private var choosing = false
     @State private var name = ""
 
     private var current: CompanyDto { model.companies.first { $0.id == company.id } ?? company }
@@ -153,6 +154,14 @@ struct CompanyMeView: View {
                     if current.role == .owner {
                         Button("Cambiar") { name = current.name; renaming = true }.font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.primary)
                     }
+                }
+            }
+            if current.role == .owner, let plan = current.plan {
+                RowCard {
+                    Button { choosing = true } label: {
+                        InfoRow(icon: "creditcard.fill", title: String(localized: "Plan Rutea Empresas"), detail: plan.active ? String(localized: "\(plan.drivers) de \(plan.maxDrivers) repartidores") : String(localized: "Sin plan activo")) { Chevron() }
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("company.plan")
                 }
             }
             RowCard {
@@ -181,11 +190,12 @@ struct CompanyMeView: View {
                 .accessibilityIdentifier("company.leave")
             }
         }
+        .sheet(isPresented: $choosing) { CompanyPlanView(companyId: company.id) }
         .alert(current.role == .owner ? "¿Eliminar la empresa?" : "¿Salir de la empresa?", isPresented: $leaving) {
             Button(current.role == .owner ? "Eliminar" : "Salir", role: .destructive) { Task { await leave() } }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text(current.role == .owner ? "Se borran todas sus rutas, también las de tus repartidores. No se pueden recuperar." : "Para volver a entrar necesitarás otro código.")
+            Text(current.role == .owner ? "Se borran todas sus rutas, también las de tus repartidores. No se pueden recuperar. La suscripción no se cancela sola: hazlo en la App Store o en Google Play." : "Para volver a entrar necesitarás otro código.")
         }
         .alert("Nombre de la empresa", isPresented: $renaming) {
             TextField("Nombre", text: $name)

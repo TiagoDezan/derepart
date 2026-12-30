@@ -77,7 +77,7 @@ async function driversOf(db: Db, ownerId: string): Promise<number> {
 export async function companyPlan(db: Db, play: PlayVerifier | null, orgId: string): Promise<CompanyPlanDto> {
   const owner = await ownerOf(db, orgId);
   const row = owner ? await current(db, play, owner) : null;
-  return { active: !!row, maxDrivers: row?.maxDrivers ?? 0, drivers: owner ? await driversOf(db, owner) : 0, until: row?.until.toISOString() ?? null };
+  return { active: !!row, maxDrivers: row?.maxDrivers ?? 0, drivers: owner ? await driversOf(db, owner) : 0, until: row?.until.toISOString() ?? null, store: row?.store ?? null };
 }
 
 /** Planning work needs a plan that covers everyone; `adding` is one driver more. */

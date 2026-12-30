@@ -14,7 +14,7 @@ struct DemoFleet {
         enabled = true
         guard role != "new" else { return }
         let manager = role == "manager"
-        company = CompanyDto(id: "demo-company", name: "Reparto Sur", role: manager ? .owner : .driver, shareLocation: false)
+        company = CompanyDto(id: "demo-company", name: "Reparto Sur", role: manager ? .owner : .driver, shareLocation: false, plan: manager && !ProcessInfo.processInfo.arguments.contains("-demoNoPlan") ? .init(active: true, maxDrivers: 5, drivers: 3, store: "apple") : manager ? .init(drivers: 3) : nil)
         func member(_ id: String, _ name: String, _ role: CompanyRole, _ shares: Bool, _ v: VehicleIdentity) -> CompanyMemberDto {
             CompanyMemberDto(userId: id, name: name, email: "\(id)@rutea.app", role: role, shareLocation: shares, vehicle: v)
         }
@@ -80,7 +80,7 @@ extension DemoBackend {
     func companies() async throws -> [CompanyDto] { fleet.company.map { [$0] } ?? [] }
 
     func createCompany(name: String) async throws -> CompanyDto {
-        let c = CompanyDto(id: "demo-company", name: name, role: .owner, shareLocation: false)
+        let c = CompanyDto(id: "demo-company", name: name, role: .owner, shareLocation: false, plan: .init(active: true, maxDrivers: 5, store: "apple"))
         fleet.company = c
         fleet.members = [CompanyMemberDto(userId: "demo", name: String(localized: "Repartidor"), email: "demo@rutea.app", role: .owner, shareLocation: false, vehicle: myVehicle.identity)]
         return c

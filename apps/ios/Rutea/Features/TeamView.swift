@@ -12,6 +12,7 @@ struct TeamView: View {
 
     var body: some View {
         CardScreen(title: String(localized: "Equipo")) {
+            CompanyPlanNotice(company: fleet.company, inviting: true)
             RowCard {
                 ForEach(managers) { m in
                     NavigationLink {
@@ -44,11 +45,13 @@ struct TeamView: View {
                 Hero(icon: "person.2.fill", title: String(localized: "Invita a tus repartidores"), text: String(localized: "Cada uno entra con un código desde Ajustes > Empresa."))
             }
         } bottom: {
-            Button { inviting = true } label: { Label("Invitar", systemImage: "plus") }.buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("team.invite")
+            if fleet.company.plan?.active != false {
+                Button { inviting = true } label: { Label("Invitar", systemImage: "plus") }.buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("team.invite")
+            }
         }
-        .task { await fleet.loadMembers() }
-        .refreshable { await fleet.loadMembers() }
-        .sheet(isPresented: $inviting, onDismiss: { Task { await fleet.loadMembers() } }) { InviteView(fleet: fleet) }
+        .task { await fleet.loadMembers(); await model.loadCompanies() }
+        .refreshable { await fleet.loadMembers(); await model.loadCompanies() }
+        .sheet(isPresented: $inviting, onDismiss: { Task { await fleet.loadMembers(); await model.loadCompanies() } }) { InviteView(fleet: fleet) }
     }
 }
 
@@ -80,7 +83,8 @@ struct InviteView: View {
                         }
                     }
                     Button { make(.driver) } label: { if working { ProgressView().tint(Theme.onPrimary) } else { Label("Código para un repartidor", systemImage: "plus") } }
-                        .buttonStyle(PrimaryButtonStyle()).disabled(working).accessibilityIdentifier("invite.driver")
+                        .buttonStyle(PrimaryButtonStyle()).disabled(working || fleet.company.plan?.isFull == true).accessibilityIdentifier("invite.driver")
+                    if fleet.company.plan?.isFull == true { Footnote("Tu plan ya está completo. Para invitar a otro repartidor, cambia de plan en Equipo.") }
                     if fleet.company.role == .owner {
                         Button { make(.dispatcher) } label: { Label("Código para un gestor", systemImage: "plus") }.buttonStyle(SecondaryButtonStyle(height: 48)).disabled(working)
                         Footnote("Un gestor crea y reparte rutas. Solo el dueño puede nombrar gestores.")

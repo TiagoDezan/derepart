@@ -17,6 +17,7 @@ struct CompanyDayView: View {
 
     var body: some View {
         CardScreen(title: fleet.company.name) {
+            CompanyPlanNotice(company: fleet.company)
             dayPicker
             if calendar.isDateInToday(fleet.day), onRoad > 0 {
                 RowCard {
@@ -53,9 +54,11 @@ struct CompanyDayView: View {
                 } else { ProgressView().padding(40) }
             }
         } bottom: {
-            NavigationLink { CompanyRouteView(fleet: fleet, id: nil) } label: { Label("Nueva ruta", systemImage: "plus") }
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityIdentifier("company.new")
+            if fleet.company.canPlan {
+                NavigationLink { CompanyRouteView(fleet: fleet, id: nil) } label: { Label("Nueva ruta", systemImage: "plus") }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("company.new")
+            }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -68,7 +71,8 @@ struct CompanyDayView: View {
         .task { await fleet.loadMembers() }
         .task(id: fleet.day) { await fleet.loadRoutes() }
         .polling(every: 30) { await fleet.loadRoutes() }
-        .refreshable { await fleet.loadRoutes(); await fleet.loadMembers() }
+        .refreshable { await fleet.loadRoutes(); await fleet.loadMembers(); await model.loadCompanies() }
+        .task { await model.loadCompanies() }
         .sheet(isPresented: $picking) { DayPicker(day: $fleet.day) }
     }
 

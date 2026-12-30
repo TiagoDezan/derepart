@@ -64,7 +64,13 @@ final class Store: ObservableObject {
     static let monthlyID = "app.rutea.ios.pro.monthly"
     static let yearlyID = "app.rutea.ios.pro.yearly"
 
+    /// Rutea Empresas: another subscription group, bought by the owner. Same ids in apps/api/src/modules/fleet/plans.ts.
+    static let companySizes = [5, 15]
+    static func companyID(_ drivers: Int, yearly: Bool) -> String { "app.rutea.ios.company\(drivers).\(yearly ? "yearly" : "monthly")" }
+    private static let companyIDs = companySizes.flatMap { [companyID($0, yearly: false), companyID($0, yearly: true)] }
+
     @Published private(set) var products: [Product] = []
+    @Published private(set) var companyTrialEligible = true
     /// Starts with what the last check said, so that a subscriber never sees the free app while the App Store answers.
     @Published private(set) var isPro = UserDefaults.standard.bool(forKey: "wasPro")
     /// The App Store has said whether there is a subscription.
@@ -74,7 +80,7 @@ final class Store: ObservableObject {
     @Published var lastError: String?
 
     private var updates: Task<Void, Never>?
-    /// Called with each current Rutea Pro transaction (JWS), so the server can verify the plan.
+    /// Called with each current Rutea Pro or Rutea Empresas transaction (JWS), so the server can verify the plan.
     var onProTransaction: ((String) async -> Void)?
 
     init() {
@@ -91,11 +97,13 @@ final class Store: ObservableObject {
 
     var monthly: Product? { products.first { $0.id == Self.monthlyID } }
     var yearly: Product? { products.first { $0.id == Self.yearlyID } }
+    func company(_ drivers: Int, yearly: Bool) -> Product? { products.first { $0.id == Self.companyID(drivers, yearly: yearly) } }
 
     func load() async {
         do {
-            products = try await Product.products(for: [Self.monthlyID, Self.yearlyID])
+            products = try await Product.products(for: [Self.monthlyID, Self.yearlyID] + Self.companyIDs)
             if let sub = yearly?.subscription { trialEligible = await sub.isEligibleForIntroOffer }
+            if let sub = company(5, yearly: true)?.subscription { companyTrialEligible = await sub.isEligibleForIntroOffer }
         } catch {
             lastError = String(localized: "No se han podido cargar los planes.")
         }
@@ -106,11 +114,11 @@ final class Store: ObservableObject {
         var pro = ProcessInfo.processInfo.arguments.contains("-forcePro")
         var signed: [String] = []
         for await result in Transaction.currentEntitlements {
-            if case .verified(let t) = result, t.productType == .autoRenewable, t.revocationDate == nil,
-               [Self.monthlyID, Self.yearlyID].contains(t.productID) {
-                pro = true
-                signed.append(result.jwsRepresentation)
-            }
+            guard case .verified(let t) = result, t.productType == .autoRenewable, t.revocationDate == nil else { continue }
+            let isProProduct = [Self.monthlyID, Self.yearlyID].contains(t.productID)
+            guard isProProduct || Self.companyIDs.contains(t.productID) else { continue }
+            if isProProduct { pro = true }
+            signed.append(result.jwsRepresentation)
         }
         isPro = pro
         checked = true
@@ -143,9 +151,9 @@ final class Store: ObservableObject {
         return false
     }
 
-    func restore() async {
+    func restore(company: Bool = false) async {
         try? await AppStore.sync()
         await refreshEntitlements()
-        if !isPro { lastError = String(localized: "No hay compras que restaurar en esta cuenta.") }
+        if !isPro, !company { lastError = String(localized: "No hay compras que restaurar en esta cuenta.") }
     }
 }

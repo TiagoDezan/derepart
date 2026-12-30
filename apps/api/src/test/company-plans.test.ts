@@ -71,7 +71,7 @@ describe('Rutea Empresas plans', () => {
   it('asks for a plan before anyone is invited or any route is planned', async () => {
     const owner = await client('Rosa');
     const c = (await owner<CompanyDto>('POST', '/api/companies', { name: 'Norte' })).body;
-    expect(c.plan).toEqual({ active: false, maxDrivers: 0, drivers: 0, until: null });
+    expect(c.plan).toEqual({ active: false, maxDrivers: 0, drivers: 0, until: null, store: null });
     expect(await newRoute(owner, c.id)).toMatchObject({ status: 402, body: { error: { code: 'COMPANY_PLAN_REQUIRED' } } });
     expect((await owner('POST', `/api/companies/${c.id}/invites`, { role: 'dispatcher' })).status).toBe(402);
 
@@ -158,7 +158,7 @@ describe('Rutea Empresas plans', () => {
     expect((await buy('token-olga-001', 'rutea_company5')).body).toEqual({ ok: false }); // not what was bought
     expect((await company(owner)).plan?.active).toBe(false);
     expect((await buy('token-olga-001')).body).toEqual({ ok: true });
-    expect((await company(owner)).plan).toMatchObject({ active: true, maxDrivers: 15 });
+    expect((await company(owner)).plan).toMatchObject({ active: true, maxDrivers: 15, store: 'google' });
 
     const lapse = () => deps.db.update(companyPlans).set({ until: new Date(Date.now() - 1000), checkedAt: new Date(Date.now() - DAY) }).where(eq(companyPlans.userId, owner.id));
     await lapse();
