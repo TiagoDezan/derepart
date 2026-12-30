@@ -26,7 +26,7 @@ struct DaySummary {
         rows = routes.flatMap { r in
             r.ordered.map { d in
                 Row(delivery: d, time: d.deliveredAt.flatMap(Fmt.parse), status: d.status, reason: d.status == .failed ? d.failureReason : nil, recipient: d.recipientName,
-                    address: [d.line1, d.line2].filter { !$0.isEmpty }.joined(separator: ", "), proof: proofs[d.id])
+                    address: [d.line1, d.line2].filter { !$0.isEmpty }.joined(separator: ", "), proof: proofs[d.id] ?? DeliveryProof(d))
             }
         }
         distanceM = routes.reduce(0) { $0 + ($1.actualDistanceM ?? $1.plannedDistanceM ?? 0) }

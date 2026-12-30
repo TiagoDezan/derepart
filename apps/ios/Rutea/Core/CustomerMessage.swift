@@ -24,13 +24,19 @@ enum CustomerMessage {
     }
 
     /// In the recipient's language, which isn't always the driver's.
-    static func text(_ moment: Moment, address: String, country: String, appLanguage: String = Bundle.main.preferredLocalizations.first ?? "es") -> String {
+    static func text(_ moment: Moment, address: String, country: String, link: String? = nil, appLanguage: String = Bundle.main.preferredLocalizations.first ?? "es") -> String {
         let byCountry = ["ES": "es", "AD": "es", "PT": "pt", "BR": "pt", "FR": "fr", "IT": "it", "DE": "de", "AT": "de", "GB": "en", "IE": "en", "US": "en"]
         let language = byCountry[country.uppercased()] ?? String(appLanguage.prefix(2))
         var time = ""
         if case .arriving(let date) = moment {
             time = date.formatted(Date.FormatStyle(locale: Locale(identifier: language == "en" ? "en_GB" : language)).hour().minute())
         }
+        let follow = link.map { ["pt": "\nAcompanhe a sua entrega aqui: \($0)", "fr": "\nSuivez votre livraison ici : \($0)", "it": "\nSegui la consegna qui: \($0)", "de": "\nVerfolgen Sie Ihre Lieferung hier: \($0)",
+                                 "en": "\nFollow your delivery here: \($0)"][language] ?? "\nSigue tu entrega aquí: \($0)" } ?? ""
+        return sentence(language, moment, time, address) + follow
+    }
+
+    private static func sentence(_ language: String, _ moment: Moment, _ time: String, _ address: String) -> String {
         switch (language, moment) {
         case ("pt", .arriving): return "Olá, sou o seu entregador. Chego a \(address) por volta das \(time)."
         case ("pt", .onTheWay): return "Olá, sou o seu entregador. Estou a caminho de \(address)."

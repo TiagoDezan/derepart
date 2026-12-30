@@ -163,12 +163,13 @@ struct CompanyRouteView: View {
     @State private var sheet: Sheet?
     @State private var scanning = false
     @State private var editing: DeliveryDto?
+    @State private var proof: DeliveryDto?
     @State private var deleting = false
     @State private var splitting: RouteDto?
     @State private var divided = false
     private let isNew: Bool
 
-    enum Sheet: String, Identifiable { case day, time, start, address, photos, voice, driver; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case day, time, start, address, photos, sheet, voice, driver; var id: String { rawValue } }
 
     init(fleet: CompanyModel, id: String?) {
         self.fleet = fleet
@@ -207,9 +208,10 @@ struct CompanyRouteView: View {
                             Button { add { scanning = true } } label: { Label("Escanear etiquetas", systemImage: "viewfinder") }
                             Button { add { sheet = .address } } label: { Label("Añadir dirección", systemImage: "plus") }.accessibilityIdentifier("croute.addAddress")
                             Button { add { sheet = .photos } } label: { Label("Importar fotos", systemImage: "photo.on.rectangle.angled") }
+                            Button { add { sheet = .sheet } } label: { Label("Importar hoja de cálculo", systemImage: "tablecells") }.accessibilityIdentifier("croute.sheet")
                             Button { add { sheet = .voice } } label: { Label("Añadir por voz", systemImage: "mic.fill") }
                         } label: {
-                            InfoRow(icon: "plus", title: String(localized: "Añadir paradas"), detail: String(localized: "Escanear, escribir, fotos o voz")) { Chevron() }
+                            InfoRow(icon: "plus", title: String(localized: "Añadir paradas"), detail: String(localized: "Escanear, escribir, fotos, Excel o voz")) { Chevron() }
                         }
                         .accessibilityIdentifier("croute.add")
                         if !stops.isEmpty { RowLine() }
@@ -248,12 +250,14 @@ struct CompanyRouteView: View {
             case .start: StartPickerView(onPick: route == nil ? { start = $0 } : nil)
             case .address: AddAddressView()
             case .photos: ImportPhotosView(onOptimized: {})
+            case .sheet: ImportSheetView(company: fleet.company.id)
             case .voice: VoiceAddView(onOptimized: {})
             case .driver: DriverPicker(fleet: fleet, selected: driver) { driver = $0 }
             }
         }
         .fullScreenCover(isPresented: $scanning) { ScanView() }
         .sheet(item: $editing) { StopDetailsView(delivery: $0) }
+        .sheet(item: $proof) { d in if let p = DeliveryProof(d) { ProofView(proof: p, routeId: d.routeId) } }
         .navigationDestination(item: $splitting) { r in SplitRouteView(fleet: fleet, route: r, done: { divided = true; splitting = nil }) }
         .alert("¿Eliminar esta ruta?", isPresented: $deleting) {
             Button("Eliminar", role: .destructive) { Task { await delete() } }
@@ -296,9 +300,13 @@ struct CompanyRouteView: View {
             StopDot(number: d.sequence ?? (stops.firstIndex { $0.id == d.id } ?? 0) + 1, status: d.status, priority: d.priority)
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.line1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text([d.recipientName, d.city, editable ? nil : d.status.label].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text([d.recipientName, d.city, d.load.label, editable ? nil : d.status == .failed ? d.failureReason?.label ?? d.status.label : d.status.label].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if d.proof != nil {
+                Button { proof = d } label: { Image(systemName: "checkmark.seal").font(.system(size: 20)).foregroundStyle(Theme.primary).frame(width: 44, height: 32) }
+                    .accessibilityLabel("Ver comprobante").accessibilityIdentifier("croute.proof")
+            }
             if editable {
                 Menu {
                     Button { editing = d } label: { Label("Editar detalles", systemImage: "pencil") }
@@ -321,6 +329,7 @@ struct CompanyRouteView: View {
                 }
             }
             .accessibilityIdentifier("croute.driver")
+            if let m = fleet.members.first(where: { $0.userId == driver }) { ForEach(LoadProblem(m, stops: stops).messages, id: \.self) { WarningLine($0) } }
             RowLine()
             Button { Task { await openSplit() } } label: {
                 InfoRow(icon: "arrow.triangle.branch", title: String(localized: "Dividir entre varios"), detail: String(localized: "Rutea reparte las paradas por zonas")) { Chevron() }
@@ -514,9 +523,10 @@ struct SplitRouteView: View {
                         .overlay { if working { ProgressView().padding(12).background(.regularMaterial, in: Circle()) } }
                     ForEach(pieces, id: \.driverId) { p in
                         RowLine()
-                        InfoRow(title: Fmt.stops(p.deliveryIds.count), detail: "\(Fmt.duration(p.durationS)) · \(Fmt.distance(p.distanceM))") { Avatar(name: name(p.driverId), color: fleet.color(p.driverId)) } trail: {
+                        InfoRow(title: Fmt.stops(p.deliveryIds.count), detail: [Fmt.duration(p.durationS), Fmt.distance(p.distanceM), p.parcels.map(Fmt.parcels)].compactMap { $0 }.joined(separator: " · ")) { Avatar(name: name(p.driverId), color: fleet.color(p.driverId)) } trail: {
                             Text(name(p.driverId)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
                         }
+                        ForEach(LoadProblem(name: name(p.driverId), parcels: p.parcels ?? 0, capacity: p.overCapacity == true ? fleet.members.first { $0.userId == p.driverId }?.vehicle.capacity : nil, missing: p.missingSkills ?? []).messages, id: \.self) { WarningLine($0) }
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

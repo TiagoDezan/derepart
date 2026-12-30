@@ -28,6 +28,7 @@ struct VehicleView: View {
     @State private var plate = ""
     @State private var brand = ""
     @State private var name = ""
+    @State private var capacity = ""
     @State private var saving = false
 
     /// A type the server no longer offers stays visible while it is the driver's own.
@@ -57,7 +58,7 @@ struct VehicleView: View {
             } footer: {
                 Text("La ruta, los tiempos y el GPS de Rutea se calculan para este vehículo.")
             }
-            Section { VehicleIdentityFields(plate: $plate, brand: $brand, model: $name) } footer: {
+            Section { VehicleIdentityFields(plate: $plate, brand: $brand, model: $name, capacity: model.companies.isEmpty ? nil : $capacity) } footer: {
                 Text(model.companies.isEmpty ? "Es opcional: no cambia la ruta." : "Es opcional: no cambia la ruta. Tu empresa también lo ve.")
             }
             if type == .truck {
@@ -91,7 +92,7 @@ struct VehicleView: View {
         .onAppear {
             guard let v = model.vehicle else { return }
             type = v.type
-            plate = v.plate ?? ""; brand = v.brand ?? ""; name = v.model ?? ""
+            plate = v.plate ?? ""; brand = v.brand ?? ""; name = v.model ?? ""; capacity = v.capacity.map(String.init) ?? ""
             height = text(v.truck?.heightM); width = text(v.truck?.widthM); length = text(v.truck?.lengthM); weight = text(v.truck?.weightT)
         }
     }
@@ -115,7 +116,7 @@ struct VehicleView: View {
         defer { saving = false }
         var v = model.vehicle ?? VehicleDto(name: String(localized: "Mi vehículo"))
         v.type = type
-        v.plate = plate; v.brand = brand; v.model = name
+        v.plate = plate; v.brand = brand; v.model = name; v.capacity = Int(capacity).flatMap { $0 > 0 ? $0 : nil }
         if type == .truck { v.truck = TruckSize(heightM: number(height), widthM: number(width), lengthM: number(length), weightT: number(weight)) }
         if await model.saveVehicle(v) { dismiss() }
     }

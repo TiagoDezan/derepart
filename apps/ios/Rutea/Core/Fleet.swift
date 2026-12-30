@@ -48,6 +48,8 @@ struct VehicleIdentity: Codable, Hashable {
     var plate: String?
     var brand: String?
     var model: String?
+    /// Parcels that fit; nil when nobody has said.
+    var capacity: Int?
 
     /// "Renault Kangoo", or what kind of vehicle it is when nobody has written it.
     var name: String { [brand, model].compactMap { $0?.nilIfEmpty }.joined(separator: " ").nilIfEmpty ?? type.label }
@@ -60,6 +62,7 @@ struct CompanyMemberDto: Codable, Identifiable, Hashable {
     var role: CompanyRole
     var shareLocation: Bool
     var vehicle: VehicleIdentity
+    var skills: [String]?
     var id: String { userId }
 }
 
@@ -85,7 +88,16 @@ struct DriverPositionDto: Codable, Hashable {
 }
 
 /// One driver's share of a route being divided, stops in visiting order.
-struct SplitPiece: Codable, Hashable { var driverId: String; var deliveryIds: [String]; var distanceM: Double; var durationS: Double }
+struct SplitPiece: Codable, Hashable {
+    var driverId: String
+    var deliveryIds: [String]
+    var distanceM: Double
+    var durationS: Double
+    var parcels: Int?
+    /// They don't all fit in this driver's vehicle.
+    var overCapacity: Bool?
+    var missingSkills: [String]?
+}
 
 struct NewCompanyRoute: Encodable {
     var name: String?
@@ -147,7 +159,18 @@ extension RemoteBackend: FleetBackend {
         var pieces: [Piece]
     }
     /// Every field goes, so that clearing one reaches the server.
-    private struct VehicleBody: Encodable { var type: VehicleType; var plate: String; var brand: String; var model: String }
+    private struct VehicleBody: Encodable {
+        var v: VehicleIdentity
+        enum CodingKeys: String, CodingKey { case type, plate, brand, model, capacity }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(v.type, forKey: .type)
+            try c.encode(v.plate ?? "", forKey: .plate)
+            try c.encode(v.brand ?? "", forKey: .brand)
+            try c.encode(v.model ?? "", forKey: .model)
+            try c.encode(v.capacity, forKey: .capacity)
+        }
+    }
 
     private func path(_ id: String, _ rest: String = "") -> String { "/api/companies/\(id)\(rest)" }
 
@@ -170,7 +193,7 @@ extension RemoteBackend: FleetBackend {
         let _: APIClient.Empty = try await api.patch(path(id, "/members/\(member)"), Role(role: role))
     }
     func setVehicle(_ id: String, member: String, vehicle v: VehicleIdentity) async throws {
-        let _: APIClient.Empty = try await api.put(path(id, "/members/\(member)/vehicle"), VehicleBody(type: v.type, plate: v.plate ?? "", brand: v.brand ?? "", model: v.model ?? ""))
+        let _: APIClient.Empty = try await api.put(path(id, "/members/\(member)/vehicle"), VehicleBody(v: v))
     }
     func removeMember(_ id: String, member: String) async throws { try await api.delete(path(id, "/members/\(member)")) }
     func invites(_ id: String) async throws -> [CompanyInviteDto] { try await api.get(path(id, "/invites")) }

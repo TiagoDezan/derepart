@@ -6,6 +6,7 @@ struct DemoFleet {
     var company: CompanyDto?
     var members: [CompanyMemberDto] = []
     var invites: [CompanyInviteDto] = []
+    var images: [String: Data] = [:]
 
     init() {}
 
@@ -15,14 +16,14 @@ struct DemoFleet {
         guard role != "new" else { return }
         let manager = role == "manager"
         company = CompanyDto(id: "demo-company", name: "Reparto Sur", role: manager ? .owner : .driver, shareLocation: false, plan: manager && !ProcessInfo.processInfo.arguments.contains("-demoNoPlan") ? .init(active: true, maxDrivers: 5, drivers: 3, store: "apple") : manager ? .init(drivers: 3) : nil)
-        func member(_ id: String, _ name: String, _ role: CompanyRole, _ shares: Bool, _ v: VehicleIdentity) -> CompanyMemberDto {
-            CompanyMemberDto(userId: id, name: name, email: "\(id)@rutea.app", role: role, shareLocation: shares, vehicle: v)
+        func member(_ id: String, _ name: String, _ role: CompanyRole, _ shares: Bool, _ v: VehicleIdentity, _ skills: [String] = []) -> CompanyMemberDto {
+            CompanyMemberDto(userId: id, name: name, email: "\(id)@rutea.app", role: role, shareLocation: shares, vehicle: v, skills: skills)
         }
         members = [
             member("demo", String(localized: "Repartidor"), manager ? .owner : .driver, false, .init()),
             member("gema", "Gema", .dispatcher, false, .init()),
-            member("ana", "Ana", .driver, true, .init(type: .van, plate: "1234 BCD", brand: "Renault", model: "Kangoo")),
-            member("luis", "Luis", .driver, false, .init(type: .motorbike, plate: "5678 FGH", brand: "Honda", model: "PCX 125")),
+            member("ana", "Ana", .driver, true, .init(type: .van, plate: "1234 BCD", brand: "Renault", model: "Kangoo", capacity: 40), ["Frío"]),
+            member("luis", "Luis", .driver, false, .init(type: .motorbike, plate: "5678 FGH", brand: "Honda", model: "PCX 125", capacity: 8)),
             member("carla", "Carla", .driver, true, .init(type: .bicycle)),
         ]
         let all = store["demo-route"]!
@@ -37,6 +38,8 @@ struct DemoFleet {
                 var d = d
                 d.id = "\(id)-\(i)"; d.routeId = id; d.sequence = i + 1
                 d.status = i < done ? .delivered : i == done && status == .in_progress ? .en_route : .pending
+                d.parcels = i % 3 + 1
+                if i == 2 { d.door = DoorDto(note: String(localized: "Portón azul, tocar en el 2º"), by: "Ana", updatedAt: ISO8601DateFormatter().string(from: .now)) }
                 d.etaAt = ISO8601DateFormatter().string(from: .now.addingTimeInterval(Double(i - done + 1) * 700))
                 return d
             }
@@ -165,7 +168,12 @@ extension DemoBackend {
         return drivers.enumerated().map { i, d in
             let part = Array(order[(order.count * i / drivers.count)..<(order.count * (i + 1) / drivers.count)])
             let length = Self.length(from, part, pts)
-            return SplitPiece(driverId: d, deliveryIds: part.map { stops[$0].id }, distanceM: length, durationS: length / (38_000.0 / 3600) + Double(part.count * 120))
+            var piece = SplitPiece(driverId: d, deliveryIds: part.map { stops[$0].id }, distanceM: length, durationS: length / (38_000.0 / 3600) + Double(part.count * 120))
+            let who = fleet.members.first { $0.userId == d }, load = part.map { stops[$0].load }
+            piece.parcels = load.reduce(0) { $0 + $1.parcels }
+            piece.overCapacity = who?.vehicle.capacity.map { piece.parcels! > $0 } ?? false
+            piece.missingSkills = Skill.union(load.map(\.skills)).filter { !Skill.has(who?.skills ?? [], $0) }
+            return piece
         }
     }
 

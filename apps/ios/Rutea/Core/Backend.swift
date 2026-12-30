@@ -3,7 +3,7 @@ import Foundation
 
 /// What the app needs from the server. `RemoteBackend` talks to apps/api;
 /// `DemoBackend` keeps everything on the device (demo mode, App Review, previews).
-protocol Backend: FleetBackend {
+protocol Backend: FleetBackend, CompanyToolsBackend {
     func me() async throws -> MeDto
     func activeRoute() async throws -> RouteDto?
     func routes() async throws -> [RouteSummaryDto]
@@ -11,7 +11,8 @@ protocol Backend: FleetBackend {
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto
     func deleteRoute(_ id: String) async throws
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto
-    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) async throws -> RouteDto
+    /// `load`: only for the stops of a company.
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?) async throws -> RouteDto
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
     /// `first`: the stop the driver wants to begin with. `keepOrder`: only measure the order as it is.
@@ -79,8 +80,8 @@ struct RemoteBackend: Backend {
     /// Always sends the three fields, so clearing one (null / "") reaches the server.
     /// Priority and country go along because older servers reset them when they are missing.
     private struct UpdateDetails: Encodable {
-        var phone: String?, notes: String?, packageSize: PackageSize?, priority: Priority, country: String, window: TimeWindow
-        enum CodingKeys: String, CodingKey { case phone, notes, packageSize, priority, country, timeWindowStart, timeWindowEnd }
+        var phone: String?, notes: String?, packageSize: PackageSize?, priority: Priority, country: String, window: TimeWindow, load: StopLoad?
+        enum CodingKeys: String, CodingKey { case phone, notes, packageSize, priority, country, timeWindowStart, timeWindowEnd, parcels, skills }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(phone ?? "", forKey: .phone)
@@ -90,10 +91,11 @@ struct RemoteBackend: Backend {
             try c.encode(country, forKey: .country)
             try c.encode(window.start, forKey: .timeWindowStart)
             try c.encode(window.end, forKey: .timeWindowEnd)
+            if let load { try c.encode(load.parcels, forKey: .parcels); try c.encode(load.skills, forKey: .skills) }
         }
     }
-    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) async throws -> RouteDto {
-        try await api.patch("/api/routes/\(routeId)/deliveries/\(d.id)", UpdateDetails(phone: phone, notes: notes, packageSize: size, priority: d.priority, country: d.country, window: window))
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?) async throws -> RouteDto {
+        try await api.patch("/api/routes/\(routeId)/deliveries/\(d.id)", UpdateDetails(phone: phone, notes: notes, packageSize: size, priority: d.priority, country: d.country, window: window, load: load))
     }
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
         try await api.patch("/api/routes/\(routeId)", UpdateStart(start: .init(lat: start.lat, lng: start.lng, label: label)))

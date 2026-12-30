@@ -4,6 +4,8 @@ import SwiftUI
 struct AjustesView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var store: Store
+    /// Pro, or a company whose routes don't need it.
+    private var canProve: Bool { store.isPro || !model.companies.isEmpty }
     @Environment(\.scenePhase) private var phase
     @State private var arrivalBlocked = false
     @State private var confirmDelete = false
@@ -59,13 +61,13 @@ struct AjustesView: View {
                 }
 
                 Section {
-                    Toggle("Pedir comprobante al entregar", isOn: Binding(get: { model.asksProof }, set: { on in
-                        if on, !store.isPro { model.paywall = .proof } else { model.askProof = on }
+                    Toggle("Pedir comprobante al entregar", isOn: Binding(get: { model.askProof && canProve }, set: { on in
+                        if on, !canProve { model.paywall = .proof } else { model.askProof = on }
                     })).tint(Theme.primary)
                     Button("Borrar comprobantes y notas de direcciones", role: .destructive) { confirmErase = true }
                         .disabled(model.records.proofs.isEmpty && model.records.places.isEmpty)
                 } header: { Text("Entregas") } footer: {
-                    Text(String(localized: "Los comprobantes, las notas y los puntos exactos se guardan solo en este iPhone. Los comprobantes se borran a los \(LocalRecords.proofDays) días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después."))
+                    Text(model.companies.isEmpty ? "" : String(localized: "En las rutas de una empresa, ella recibe los comprobantes y todo el equipo ve las notas y los puntos de las puertas.") + "\n") + Text(String(localized: "Los comprobantes, las notas y los puntos exactos de tus rutas se guardan solo en este iPhone. Los comprobantes se borran a los \(LocalRecords.proofDays) días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después."))
                 }
 
                 Section("Apariencia") {

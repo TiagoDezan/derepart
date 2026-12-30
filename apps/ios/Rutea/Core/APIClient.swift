@@ -31,6 +31,9 @@ struct APIError: LocalizedError, Equatable {
         "COMPANY_PLAN_FULL": String(localized: "La empresa ya tiene todos los repartidores de su plan."),
         "COMPANY_NO_PLACE": String(localized: "Ahora mismo no hay sitio en esta empresa. Avisa a quien te dio el código: puedes volver a usarlo."),
         "ALREADY_MEMBER": String(localized: "Ya formas parte de esta empresa."),
+        "IMPORT_UNREADABLE": String(localized: "No hemos podido leer este archivo. Guarda la hoja como .xlsx o .csv."),
+        "IMPORT_NO_ADDRESS": String(localized: "No encontramos direcciones. La hoja necesita una fila con los títulos de las columnas, y una llamada «Dirección»."),
+        "IMPORT_TOO_LONG": String(localized: "La hoja tiene más de 150 entregas. Divídela en dos."),
         "LOCATION_UNAVAILABLE": String(localized: "No sabemos dónde estás. Activa la ubicación o elige una dirección de salida."),
     ]
 }
@@ -53,10 +56,19 @@ final class APIClient {
     func delete(_ path: String) async throws { let _: Empty = try await send("DELETE", path, body: Optional<Int>.none) }
     func deleteReturning<T: Decodable>(_ path: String) async throws -> T { try await send("DELETE", path, body: Optional<Int>.none) }
 
+    /// The body as it comes, for images.
+    func data(_ path: String) async throws -> Data { try await raw("GET", path, body: Optional<Int>.none) }
+
     struct Empty: Decodable {}
     private struct ErrorWrapper: Decodable { struct E: Decodable { var code: String; var message: String? }; var error: E }
 
-    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?, retried: Bool = false) async throws -> T {
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?) async throws -> T {
+        let data = try await raw(method, path, query: query, body: body)
+        if T.self == Empty.self || data.isEmpty { return try decoder.decode(T.self, from: Data("{}".utf8)) }
+        return try decoder.decode(T.self, from: data)
+    }
+
+    private func raw<B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?, retried: Bool = false) async throws -> Data {
         let token = SupabaseAuth.shared.isSignedIn ? try await SupabaseAuth.shared.accessToken() : nil
         var url = baseURL.appendingPathComponent(path)
         if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) }) }
@@ -81,14 +93,13 @@ final class APIClient {
         if status == 401 && token != nil && !retried {
             // The token may have been revoked or expired early: refresh once and retry.
             try await SupabaseAuth.shared.refresh()
-            return try await send(method, path, query: query, body: body, retried: true)
+            return try await raw(method, path, query: query, body: body, retried: true)
         }
         guard (200..<300).contains(status) else {
             if let w = try? decoder.decode(ErrorWrapper.self, from: data) { throw APIError(code: w.error.code, message: w.error.message) }
             throw APIError(code: status == 401 ? "UNAUTHENTICATED" : "INTERNAL")
         }
-        if T.self == Empty.self || data.isEmpty { return try decoder.decode(T.self, from: Data("{}".utf8)) }
-        return try decoder.decode(T.self, from: data)
+        return data
     }
 }
 

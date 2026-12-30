@@ -121,6 +121,8 @@ struct ShareLocationView: View {
                 RowLine()
                 InfoRow(icon: "checkmark", title: String(localized: "Sin historial"), detail: String(localized: "Solo se guarda el último punto")) {}
                 RowLine()
+                InfoRow(icon: "person.fill", title: String(localized: "El cliente, solo cuando vas hacia él"), detail: String(localized: "Si le mandas el enlace para seguir su entrega")) {}
+                RowLine()
                 InfoRow(icon: "checkmark", title: String(localized: "Tú decides"), detail: String(localized: "Cámbialo cuando quieras en Ajustes")) {}
             }
         } bottom: {
@@ -178,6 +180,7 @@ struct CompanyMeView: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .accessibilityIdentifier("company.share")
             }
+            if current.shareLocation { Footnote("Te ven tus gestores y, si le mandas el enlace, el cliente de la siguiente parada mientras vas hacia él.") }
             if current.shareLocation, model.location.denied, let url = URL(string: UIApplication.openSettingsURLString) {
                 Link(destination: url) { Label("Permite la ubicación en los Ajustes del iPhone", systemImage: "exclamationmark.triangle.fill") }
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.warnInk).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)

@@ -11,6 +11,9 @@ struct DaySummaryView: View {
     @State private var incomplete = false
     @State private var proof: DeliveryProof?
     @State private var adding: DeliveryDto?
+    @State private var remote: String?
+    /// Routes that are of a company.
+    @State private var companies: [String: NamedRef] = [:]
     @State private var paywall: PaywallReason?
 
     var body: some View {
@@ -59,9 +62,9 @@ struct DaySummaryView: View {
             .navigationTitle("Resumen del día")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
-            .sheet(item: $proof) { ProofView(proof: $0) }
+            .sheet(item: $proof) { ProofView(proof: $0, routeId: model.records.proofs[$0.id] == nil ? remote : nil) }
             .sheet(item: $paywall) { PaywallView(reason: $0) }
-            .sheet(item: $adding) { ProofCaptureView(delivery: $0) }
+            .sheet(item: $adding) { ProofCaptureView(delivery: $0, company: companies[$0.routeId]) }
             .task(id: model.records.proofs.count) { await load() }
         }
     }
@@ -77,10 +80,10 @@ struct DaySummaryView: View {
             }
             Spacer(minLength: 0)
             if let p = r.proof {
-                Button { proof = p } label: { Image(systemName: "checkmark.seal").font(.system(size: 20)).foregroundStyle(Theme.primary).frame(width: 44, height: 44) }
+                Button { remote = r.delivery.routeId; proof = p } label: { Image(systemName: "checkmark.seal").font(.system(size: 20)).foregroundStyle(Theme.primary).frame(width: 44, height: 44) }
                     .accessibilityLabel("Ver comprobante").accessibilityIdentifier("summary.proof")
             } else if r.status == .delivered {
-                Button { if model.isPro { adding = r.delivery } else { paywall = .proof } } label: { Image(systemName: "camera").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
+                Button { if model.proves(companies[r.delivery.routeId]) { adding = r.delivery } else { paywall = .proof } } label: { Image(systemName: "camera").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
                     .accessibilityLabel("Añadir comprobante").accessibilityIdentifier("summary.addProof")
             }
         }
@@ -102,6 +105,7 @@ struct DaySummaryView: View {
             if let i = found.firstIndex(where: { $0.id == mine.id }) { if !model.pendingEvents.isEmpty { found[i] = mine } } else { found.append(mine) }
         }
         found.sort { ($0.startedAt ?? $0.createdAt) < ($1.startedAt ?? $1.createdAt) }
+        companies = Dictionary(found.compactMap { r in r.company.map { (r.id, $0) } }) { a, _ in a }
         let s = DaySummary(day: day, routes: found, proofs: model.records.proofs)
         pdf = s.pdf()
         csv = s.csv()

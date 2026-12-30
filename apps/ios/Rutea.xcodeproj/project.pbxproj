@@ -32,6 +32,7 @@
 		5738F5B278107CDB5E86B24B /* Fleet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAC6425159CB89795325DB77 /* Fleet.swift */; };
 		5B150961AAC24E42305F1D0B /* RouteSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D706ED532B91EC9E5ADF2E75 /* RouteSnapshot.swift */; };
 		5CBC0C82BAD1B1C49F71DB93 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9B441E00FA596FC93EC7BC52 /* Localizable.xcstrings */; };
+		5F76E3FCD681513DFFBDD2BC /* CompanyToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27EFA0C413D54088DE3DC5B /* CompanyToolsTests.swift */; };
 		6988B3A0EE0D5940AA9E5D41 /* RuteaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AF263B3266FA59CDE9F3E291 /* RuteaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6B67F903E8E68E54E84F819B /* VoiceAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67BBD8E0F8767A1377611B2 /* VoiceAddView.swift */; };
 		6BB78E3AEF4EC05865C43A82 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD1B3C54F6BE60A2C16CCC9 /* APIClient.swift */; };
@@ -41,6 +42,7 @@
 		75817127EBF6799BDD8F27A7 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F96372063E9975D8B8B8140 /* AppModel.swift */; };
 		782B857D56157D44004A7F97 /* RouteSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D706ED532B91EC9E5ADF2E75 /* RouteSnapshot.swift */; };
 		78B3D5ECDFD7344818E8C85C /* RouteExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F1E3C14E99C8A3D6ACE7C3 /* RouteExport.swift */; };
+		7CBDCFDEA09D99FD08A99A23 /* CompanyToolViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9739CE41FF5ADABA5587BAF4 /* CompanyToolViews.swift */; };
 		7D782733DCBA5ECDE97B0214 /* RoutePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DFA1036B9DD272CD70E380 /* RoutePlanView.swift */; };
 		7DD34948997B518DAC3D7132 /* AppMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32427298F747527314C1D1E8 /* AppMark.swift */; };
 		8C30E9FA4E955ED6317EAD39 /* RuteaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 260BCDA70800844A75F9494D /* RuteaApp.swift */; };
@@ -62,6 +64,7 @@
 		AD4484F2C6A17BFC9CFA668E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D24569AF62481F7EAB6A6EA9 /* PrivacyInfo.xcprivacy */; };
 		ADCE38478B6BBB02DD2B24BE /* TimeWindowFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD1D2B94DAC5E6D2F738FF3 /* TimeWindowFields.swift */; };
 		AFFA71426B3F4F3261AC7630 /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */; };
+		B1EEA67450BFA4669DD8C393 /* CompanyTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672F4325F382D96DDB864BD9 /* CompanyTools.swift */; };
 		B3C8BA82CDA73D3ECD5A7967 /* AddressFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FE6B244E05CEE5A632939E /* AddressFlowTests.swift */; };
 		B62C1633197EE6A1265AFC49 /* ExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E7FE403484427B00B40FDB /* ExportTests.swift */; };
 		BA2C75F980BC39A1854B56F4 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E31148F793602E88DD975AE /* Models.swift */; };
@@ -143,6 +146,7 @@
 		5917F8180F89D80F9EB6DE9F /* RuteaShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuteaShots.swift; sourceTree = "<group>"; };
 		5F96372063E9975D8B8B8140 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoBackend.swift; sourceTree = "<group>"; };
+		672F4325F382D96DDB864BD9 /* CompanyTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyTools.swift; sourceTree = "<group>"; };
 		686C2784EDB31AC0DF151973 /* PlaceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceViews.swift; sourceTree = "<group>"; };
 		6A9FD0EDC2E485D89BE7DF63 /* ProofViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProofViews.swift; sourceTree = "<group>"; };
 		6B249F8E3278EE98072CCE91 /* GPSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSTests.swift; sourceTree = "<group>"; };
@@ -164,6 +168,7 @@
 		83D4BC8CDB741DA34438431F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8665AB9FC53DEB7880FFB4AF /* AddAddressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddAddressView.swift; sourceTree = "<group>"; };
 		918AA958DAF208D9C75EBCDB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		9739CE41FF5ADABA5587BAF4 /* CompanyToolViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyToolViews.swift; sourceTree = "<group>"; };
 		9B441E00FA596FC93EC7BC52 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		9B6305C0DC5C4E095D321D27 /* LabelParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelParser.swift; sourceTree = "<group>"; };
 		9D8BD4A2FCD1F63204DF73AD /* VehicleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleView.swift; sourceTree = "<group>"; };
@@ -174,6 +179,7 @@
 		AF263B3266FA59CDE9F3E291 /* RuteaWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RuteaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B228CDEF08F497911DE93504 /* RouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMap.swift; sourceTree = "<group>"; };
 		B22E38562CD249F2D866C860 /* CompanyPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyPlanView.swift; sourceTree = "<group>"; };
+		B27EFA0C413D54088DE3DC5B /* CompanyToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyToolsTests.swift; sourceTree = "<group>"; };
 		B550385EBCC2BDB0A5D133E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B6C2D96E38E8B26CF22B29C9 /* LocalRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRecords.swift; sourceTree = "<group>"; };
 		BC209DA517DCC53BF1111B80 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -238,6 +244,7 @@
 				53FE6B244E05CEE5A632939E /* AddressFlowTests.swift */,
 				0058CF08441135C9B01D0F91 /* ArrivalTests.swift */,
 				28C2F5D15588C3F1C54FC721 /* CompanyPlanTests.swift */,
+				B27EFA0C413D54088DE3DC5B /* CompanyToolsTests.swift */,
 				EE55E7194E27418E1B126DF3 /* DeliveryDayTests.swift */,
 				80E7FE403484427B00B40FDB /* ExportTests.swift */,
 				827ED6D4AE2C78552ACFCE03 /* FleetTests.swift */,
@@ -303,6 +310,7 @@
 				58CEDE6B77AEB72BB3E7C8BD /* CompanyDayView.swift */,
 				76FE40C08C77745C12FF9C9A /* CompanyParts.swift */,
 				B22E38562CD249F2D866C860 /* CompanyPlanView.swift */,
+				9739CE41FF5ADABA5587BAF4 /* CompanyToolViews.swift */,
 				8254ABE2B085DEB72376E0D5 /* CompanyViews.swift */,
 				DBAFA4574BEF395FE6AC83A9 /* ConfirmAddressView.swift */,
 				DAC6244764691101F87B940F /* DaySummaryView.swift */,
@@ -338,6 +346,7 @@
 				5F96372063E9975D8B8B8140 /* AppModel.swift */,
 				A1073FE2E57B74D3029E54AC /* ArrivalMonitor.swift */,
 				AA50B12CE0CFC52CFEC0FA9B /* Backend.swift */,
+				672F4325F382D96DDB864BD9 /* CompanyTools.swift */,
 				C9799BC13AA6B23699E5805F /* CustomerMessage.swift */,
 				27B70EC17C8D22A6E0B7303F /* DaySummary.swift */,
 				6575D519C7955C0D3A2A46B3 /* DemoBackend.swift */,
@@ -515,6 +524,8 @@
 				8C3C9FBE3E0C8004350A2791 /* CompanyDayView.swift in Sources */,
 				2B6782FF1072369D250D4557 /* CompanyParts.swift in Sources */,
 				262DE49B9C2F435D38B7FAA9 /* CompanyPlanView.swift in Sources */,
+				7CBDCFDEA09D99FD08A99A23 /* CompanyToolViews.swift in Sources */,
+				B1EEA67450BFA4669DD8C393 /* CompanyTools.swift in Sources */,
 				706E530A36E0E036025C29C1 /* CompanyViews.swift in Sources */,
 				A6BA731720AD063B85535771 /* ConfirmAddressView.swift in Sources */,
 				3B78406EB428A570D8BD0353 /* CustomerMessage.swift in Sources */,
@@ -581,6 +592,7 @@
 				B3C8BA82CDA73D3ECD5A7967 /* AddressFlowTests.swift in Sources */,
 				DEBF3BF222B7E44E42CD9727 /* ArrivalTests.swift in Sources */,
 				05DAA1AC18462BCA950B7489 /* CompanyPlanTests.swift in Sources */,
+				5F76E3FCD681513DFFBDD2BC /* CompanyToolsTests.swift in Sources */,
 				21CA1D9ABE8E3AF18A7C2DE1 /* DeliveryDayTests.swift in Sources */,
 				B62C1633197EE6A1265AFC49 /* ExportTests.swift in Sources */,
 				DBB80E10814AE6C70CFE7F1D /* FleetTests.swift in Sources */,

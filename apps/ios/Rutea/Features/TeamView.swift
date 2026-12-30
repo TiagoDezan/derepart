@@ -25,6 +25,10 @@ struct TeamView: View {
                     if m.id != managers.last?.id { RowLine() }
                 }
             }
+            RowCard {
+                NavigationLink { TeamReportView(fleet: fleet) } label: { InfoRow(icon: "chart.bar.fill", title: String(localized: "Informe del equipo"), detail: String(localized: "Entregas de cada uno, por semana o mes")) { Chevron() } }
+                    .buttonStyle(.plain).accessibilityIdentifier("team.report")
+            }
             if !fleet.drivers.isEmpty {
                 SectionLabel("Repartidores")
                 RowCard {
@@ -137,12 +141,19 @@ struct DriverView: View {
                 follow(m)
                 SectionLabel("Vehículo")
                 RowCard {
-                    InfoRow(icon: m.vehicle.type.icon, title: m.vehicle.name, detail: m.vehicle.name == m.vehicle.type.label ? nil : m.vehicle.type.label) { if let p = m.vehicle.plate?.nilIfEmpty { Plate(text: p) } }
+                    InfoRow(icon: m.vehicle.type.icon, title: m.vehicle.name, detail: [m.vehicle.name == m.vehicle.type.label ? nil : m.vehicle.type.label, m.vehicle.capacity.map { String(localized: "caben \(Fmt.parcels($0))") }].compactMap { $0 }.joined(separator: " · ").nilIfEmpty) { if let p = m.vehicle.plate?.nilIfEmpty { Plate(text: p) } }
                     RowLine()
                     NavigationLink { MemberVehicleView(fleet: fleet, member: m) } label: {
                         HStack { Text("Editar vehículo").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.primary); Spacer(); Chevron() }.padding(14).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("driver.vehicle")
+                }
+                SectionLabel("Competencias")
+                RowCard {
+                    NavigationLink { MemberSkillsView(fleet: fleet, member: m) } label: {
+                        InfoRow(icon: "wrench.and.screwdriver.fill", title: m.skills?.joined(separator: ", ").nilIfEmpty ?? String(localized: "Ninguna"), detail: String(localized: "Lo que algunas entregas necesitan")) { Chevron() }
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("driver.skills")
                 }
                 SectionLabel("Ruta de hoy")
                 RowCard {
@@ -217,11 +228,16 @@ struct VehicleIdentityFields: View {
     @Binding var plate: String
     @Binding var brand: String
     @Binding var model: String
+    /// Only where a company uses it.
+    var capacity: Binding<String>?
 
     var body: some View {
         field("Matrícula", $plate, "vehicle.plate", 16).textInputAutocapitalization(.characters).autocorrectionDisabled()
         field("Marca", $brand, "vehicle.brand", 40).textInputAutocapitalization(.words)
         field("Modelo", $model, "vehicle.model", 40).textInputAutocapitalization(.words)
+        if let capacity {
+            field("Bultos que caben", Binding(get: { capacity.wrappedValue }, set: { capacity.wrappedValue = $0.filter { ("0"..."9").contains($0) } }), "vehicle.capacity", 4).keyboardType(.numberPad)
+        }
     }
 
     private func field(_ label: LocalizedStringKey, _ value: Binding<String>, _ id: String, _ limit: Int) -> some View {
@@ -242,6 +258,7 @@ struct MemberVehicleView: View {
     @State private var plate = ""
     @State private var brand = ""
     @State private var name = ""
+    @State private var capacity = ""
     @State private var saving = false
 
     private var types: [VehicleType] { VehicleType.allCases.filter { model.vehicleTypes.contains($0) || $0 == member.vehicle.type } }
@@ -252,7 +269,7 @@ struct MemberVehicleView: View {
                 Picker("Tipo", selection: $type) { ForEach(types) { Label($0.label, systemImage: $0.icon).tag($0) } }
                     .pickerStyle(.inline).labelsHidden()
             }
-            Section { VehicleIdentityFields(plate: $plate, brand: $brand, model: $name) } footer: {
+            Section { VehicleIdentityFields(plate: $plate, brand: $brand, model: $name, capacity: $capacity) } footer: {
                 Text("Lo pueden cambiar el gestor y el propio repartidor. Con una bici, la matrícula no hace falta.")
             }
         }
@@ -263,13 +280,13 @@ struct MemberVehicleView: View {
                 .padding(.horizontal, 16).padding(.bottom, 8).background(Theme.background)
         }
         .navigationTitle(String(localized: "Vehículo de \(member.name)")).navigationBarTitleDisplayMode(.inline)
-        .onAppear { let v = member.vehicle; type = v.type; plate = v.plate ?? ""; brand = v.brand ?? ""; name = v.model ?? "" }
+        .onAppear { let v = member.vehicle; type = v.type; plate = v.plate ?? ""; brand = v.brand ?? ""; name = v.model ?? ""; capacity = v.capacity.map(String.init) ?? "" }
     }
 
     private func save() async {
         saving = true
         defer { saving = false }
-        let v = VehicleIdentity(type: type, plate: plate, brand: brand, model: name)
+        let v = VehicleIdentity(type: type, plate: plate, brand: brand, model: name, capacity: Int(capacity).flatMap { $0 > 0 ? $0 : nil })
         if await fleet.perform({ try await model.backend.setVehicle(fleet.company.id, member: member.userId, vehicle: v) }) { await fleet.loadMembers(); dismiss() }
     }
 }

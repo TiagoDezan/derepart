@@ -16,7 +16,7 @@ const COLUMNS = {
   to: ['hasta', 'hora fin', 'hasta las', 'fin', 'to', 'until', 'end', 'ate', 'as', 'alle', 'bis', 'a'],
   window: ['franja', 'franja horaria', 'horario', 'hora', 'time window', 'janela', 'creneau', 'fascia oraria', 'zeitfenster'],
   parcels: ['bultos', 'paquetes', 'cantidad', 'parcels', 'packages', 'quantity', 'volumes', 'pacotes', 'colis', 'colli', 'pakete'],
-  skills: ['competencias', 'competencia', 'requisitos', 'requiere', 'skills', 'requirements'],
+  skills: ['competencias', 'competencia', 'requisitos', 'requiere', 'skills', 'requirements', 'competences', 'competenze', 'kenntnisse'],
 } as const;
 type Column = keyof typeof COLUMNS;
 

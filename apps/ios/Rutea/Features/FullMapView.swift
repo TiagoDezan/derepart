@@ -62,7 +62,7 @@ struct FullMapView: View {
         .onReceive(model.location.$last) { here in if mode == .follow, let here { follow(here) } }
         .onChange(of: camera.positionedByUser) { _, byUser in if byUser { mode = nil } }
         .sheet(item: $paywall) { PaywallView(reason: $0) }
-        .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
+        .sheet(item: $proving) { ProofCaptureView(delivery: $0, company: model.company(of: $0)) }
         .confirmationDialog("¿Por qué no se ha entregado?", isPresented: Binding(get: { failing != nil }, set: { if !$0 { failing = nil } }), titleVisibility: .visible) {
             ForEach(FailureReason.allCases) { reason in
                 Button(reason.label) { if let f = failing { model.mark(f, .delivery_failed, reason: reason) } }

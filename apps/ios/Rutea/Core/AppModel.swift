@@ -48,7 +48,10 @@ final class AppModel: ObservableObject {
     @AppStorage("askProof") var askProof = false
     /// Copied from Store: a lapsed subscription must not leave the driver with a GPS that doesn't guide or a proof they can't save.
     @Published var isPro = UserDefaults.standard.bool(forKey: "wasPro")
-    var asksProof: Bool { askProof && isPro }
+    var asksProof: Bool { askProof && proves(route?.company) }
+    /// What the people of the company can do, to ask for it in a stop.
+    @Published var teamSkills: [String] = []
+    var sendingProofs = false
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
     /// Asks driving mode to open Rutea's own GPS.
@@ -180,7 +183,7 @@ final class AppModel: ObservableObject {
         vehicle = nil
         places = []
         savePlacesCache()
-        companies = []; openRoutes = []; companyDraft = nil; pickedRoute = nil; fleetEnabled = false
+        companies = []; openRoutes = []; companyDraft = nil; pickedRoute = nil; fleetEnabled = false; teamSkills = []
         session = .signedOut
         UserDefaults.standard.removeObject(forKey: "accountId")
         openRecords()
@@ -265,6 +268,7 @@ final class AppModel: ObservableObject {
     func refresh() async {
         await flushOutbox()
         Task { await loadProfile() }
+        Task { await sendProofs() }
         do {
             if me == nil { me = try await backend.me(); openRecords() }
             // With a company, the route of today may have been assigned after another one was opened.
@@ -313,10 +317,10 @@ final class AppModel: ObservableObject {
     }
 
     /// Phone, notes and parcel size of a stop.
-    func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) async -> Bool {
+    func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad? = nil) async -> Bool {
         guard let r = work else { return false }
         do {
-            setWork(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size, window: window))
+            setWork(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size, window: window, load: load))
             if r.id == route?.id, r.status == .in_progress, d.window != window { Task { await measureAgain() } }
             return true
         }
@@ -383,7 +387,7 @@ final class AppModel: ObservableObject {
                 return false
             }
             var d = d
-            if let p = records.place(d.placeKey)?.point { d.lat = p.lat; d.lng = p.lng }  // the door the driver saved
+            if r.company == nil, let p = records.place(d.placeKey)?.point { d.lat = p.lat; d.lng = p.lng }  // the door the driver saved
             setWork(try await backend.addDelivery(r.id, d))
             return true
         } catch {
@@ -531,6 +535,7 @@ final class AppModel: ObservableObject {
             pendingEvents.removeAll { e in batch.contains { $0.id == e.id } }
             saveOutbox()
             setRoute(fresh)
+            Task { await sendProofs() }
         } catch {
             // Offline or server error: keep the queue for the next attempt.
         }

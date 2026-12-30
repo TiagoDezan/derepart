@@ -169,6 +169,11 @@ struct DeliveryDto: Codable, Identifiable, Hashable {
     var etaAt: String?
     var windowViolated: Bool
     var deliveredAt: String?
+    var parcels: Int? = nil
+    var skills: [String]? = nil
+    /// Only on company routes.
+    var door: DoorDto? = nil
+    var proof: SharedProofDto? = nil
 
     var coordinate: CLLocationCoordinate2D? {
         guard let lat, let lng else { return nil }
@@ -398,6 +403,8 @@ struct NewDelivery: Codable, Hashable {
     var timeWindowEnd: String?
     var source: String = "manual"
     var confidence: Double?
+    var parcels: Int?
+    var skills: [String]?
 }
 
 /// Client events, also queued offline (mirrors clientEventSchema).

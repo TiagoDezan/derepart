@@ -27,7 +27,7 @@ final class CompanyModel: ObservableObject {
     }
 
     func loadMembers() async {
-        do { members = try await backend.members(company.id) } catch { report(error) }
+        do { members = try await backend.members(company.id); app.teamSkills = Skill.union(members.map { $0.skills ?? [] }) } catch { report(error) }
     }
 
     func loadRoutes() async {

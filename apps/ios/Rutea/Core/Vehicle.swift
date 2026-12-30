@@ -53,8 +53,28 @@ struct VehicleDto: Codable, Hashable {
     var plate: String?
     var brand: String?
     var model: String?
+    /// Parcels that fit.
+    var capacity: Int?
 
-    var identity: VehicleIdentity { .init(type: type, plate: plate, brand: brand, model: model) }
+    var identity: VehicleIdentity { .init(type: type, plate: plate, brand: brand, model: model, capacity: capacity) }
+}
+
+extension VehicleDto {
+    /// The capacity goes also when it is empty: the server keeps the one it has when it isn't mentioned.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(type, forKey: .type)
+        try c.encodeIfPresent(fuelConsumptionL100, forKey: .fuelConsumptionL100)
+        try c.encodeIfPresent(fuelPriceEurL, forKey: .fuelPriceEurL)
+        try c.encodeIfPresent(truck, forKey: .truck)
+        try c.encode(isDefault, forKey: .isDefault)
+        try c.encodeIfPresent(plate, forKey: .plate)
+        try c.encodeIfPresent(brand, forKey: .brand)
+        try c.encodeIfPresent(model, forKey: .model)
+        try c.encode(capacity, forKey: .capacity)
+    }
 }
 
 /// The vehicle a route was planned for.

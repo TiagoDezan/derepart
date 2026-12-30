@@ -47,7 +47,7 @@ struct DeliveryModeView: View {
             model.failingStop = nil
         }
         .fullScreenCover(isPresented: $fullMap) { FullMapView() }
-        .sheet(item: $proving) { ProofCaptureView(delivery: $0) }
+        .sheet(item: $proving) { ProofCaptureView(delivery: $0, company: model.company(of: $0)) }
         .sheet(isPresented: $summary) { DaySummaryView(day: model.route.flatMap { Fmt.parse($0.startedAt ?? $0.createdAt) } ?? .now) }
         .sheet(isPresented: $choosing) {
             StopPickerView(title: "Ir a otra parada", footer: model.isPro && !model.isFree ? "Las demás paradas se reordenan a partir de la que elijas." : "Las demás paradas siguen en el mismo orden.",
@@ -128,9 +128,13 @@ struct DeliveryModeView: View {
                             if let name = d.recipientName { Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink) }
                             Text(d.line1).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.ink)
                             Text(d.line2).font(.system(size: 16)).foregroundStyle(Theme.muted)
-                            if let size = d.packageSize {
-                                Label(size.label, systemImage: size.icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.softInk)
-                                    .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.soft, in: Capsule()).padding(.top, 4)
+                            if d.packageSize != nil || d.load.label != nil || !d.load.skills.isEmpty {
+                                FlowLayout(spacing: 6) {
+                                    if let size = d.packageSize { chip(size.label, size.icon) }
+                                    if let n = d.load.label { chip(n, "shippingbox.fill") }
+                                    ForEach(d.load.skills, id: \.self) { chip($0, "wrench.and.screwdriver.fill") }
+                                }
+                                .padding(.top, 4)
                             }
                             if let notes = d.notes { Label(notes, systemImage: "note.text").font(.system(size: 15)).foregroundStyle(Theme.ink).padding(.top, 4) }
                             placeMemory(d)
@@ -182,7 +186,7 @@ struct DeliveryModeView: View {
                 }
 
                 if !model.asksProof {
-                    Button { if model.isPro { proving = d } else { model.paywall = .proof } } label: { Label("Entregar con foto o firma", systemImage: "camera.fill") }
+                    Button { if model.proves(route.company) { proving = d } else { model.paywall = .proof } } label: { Label("Entregar con foto o firma", systemImage: "camera.fill") }
                         .buttonStyle(SecondaryButtonStyle())
                         .accessibilityIdentifier("delivery.proof")
                 }
@@ -221,18 +225,25 @@ struct DeliveryModeView: View {
         .onAppear { camera = .automatic }
     }
 
-    /// What the driver wrote down the last time they were at this address.
+    private func chip(_ text: String, _ icon: String) -> some View {
+        Label(text, systemImage: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.softInk)
+            .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.soft, in: Capsule())
+    }
+
+    /// What the driver, or the team, wrote down the last time they were at this address.
     @ViewBuilder
     private func placeMemory(_ d: DeliveryDto) -> some View {
-        if let p = model.records.place(d.placeKey) {
-            if let note = p.note {
+        let door = model.door(d), visits = model.records.place(d.placeKey)?.visits ?? 0
+        Group {
+            if let note = door.note {
                 Label(note, systemImage: "door.left.hand.closed").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.soft, in: RoundedRectangle(cornerRadius: 12)).padding(.top, 6)
                     .accessibilityIdentifier("delivery.placeNote")
             }
-            if p.visits > 0 {
-                Text(String(localized: "Entregas anteriores aquí: \(p.visits)")).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 2)
+            if let by = door.by { Text(String(localized: "Guardado por \(by)")).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 2) }
+            if visits > 0 {
+                Text(String(localized: "Entregas anteriores aquí: \(visits)")).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 2)
             }
         }
     }
@@ -241,7 +252,8 @@ struct DeliveryModeView: View {
     private func write(_ d: DeliveryDto, _ phone: String, whatsApp: Bool) {
         writing = true
         Task {
-            let text = CustomerMessage.text(await model.customerMoment(d), address: d.streetLine, country: d.country)
+            async let link = model.trackingLink(d)
+            let text = CustomerMessage.text(await model.customerMoment(d), address: d.streetLine, country: d.country, link: await link)
             writing = false
             if let url = whatsApp ? CustomerMessage.whatsApp(phone, country: d.country, text: text) : CustomerMessage.sms(phone, country: d.country, text: text) {
                 await UIApplication.shared.open(url)
