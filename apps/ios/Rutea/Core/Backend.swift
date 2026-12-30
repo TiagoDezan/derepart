@@ -11,7 +11,7 @@ protocol Backend {
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto
     func deleteRoute(_ id: String) async throws
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto
-    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) async throws -> RouteDto
     func addDelivery(_ routeId: String, _ d: NewDelivery) async throws -> RouteDto
     func removeDelivery(_ routeId: String, _ deliveryId: String) async throws -> RouteDto
     /// `first`: the stop the driver wants to begin with. `keepOrder`: only measure the order as it is.
@@ -23,6 +23,18 @@ protocol Backend {
     func geocode(query: String) async throws -> GeocodeResponse
     /// Field by field: the server cross-checks number, postal code and town.
     func geocode(_ address: AddressFields) async throws -> GeocodeResponse
+    /// The vehicles this server can plan for.
+    func vehicleTypes() async throws -> [VehicleType]
+    /// The driver's own vehicle; nil when there is none yet.
+    func vehicle() async throws -> VehicleDto?
+    func saveVehicle(_ v: VehicleDto) async throws -> VehicleDto
+    /// Plans the route for the driver's current vehicle from now on.
+    func updateVehicle(_ routeId: String) async throws -> RouteDto
+    func places() async throws -> [SavedPlaceDto]
+    /// A new place when it has no id.
+    func savePlace(_ p: SavedPlaceDto) async throws -> SavedPlaceDto
+    func deletePlace(_ id: String) async throws
+    func directions(from: LatLng, to: LatLng, routeId: String?) async throws -> DirectionsDto
     func stats() async throws -> StatsDto
     func updateSettings(_ s: SettingsDto) async throws
     func deleteAccount() async throws
@@ -68,8 +80,8 @@ struct RemoteBackend: Backend {
     /// Always sends the three fields, so clearing one (null / "") reaches the server.
     /// Priority and country go along because older servers reset them when they are missing.
     private struct UpdateDetails: Encodable {
-        var phone: String?, notes: String?, packageSize: PackageSize?, priority: Priority, country: String
-        enum CodingKeys: String, CodingKey { case phone, notes, packageSize, priority, country }
+        var phone: String?, notes: String?, packageSize: PackageSize?, priority: Priority, country: String, window: TimeWindow
+        enum CodingKeys: String, CodingKey { case phone, notes, packageSize, priority, country, timeWindowStart, timeWindowEnd }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(phone ?? "", forKey: .phone)
@@ -77,10 +89,12 @@ struct RemoteBackend: Backend {
             try c.encode(packageSize, forKey: .packageSize)
             try c.encode(priority, forKey: .priority)
             try c.encode(country, forKey: .country)
+            try c.encode(window.start, forKey: .timeWindowStart)
+            try c.encode(window.end, forKey: .timeWindowEnd)
         }
     }
-    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
-        try await api.patch("/api/routes/\(routeId)/deliveries/\(d.id)", UpdateDetails(phone: phone, notes: notes, packageSize: size, priority: d.priority, country: d.country))
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) async throws -> RouteDto {
+        try await api.patch("/api/routes/\(routeId)/deliveries/\(d.id)", UpdateDetails(phone: phone, notes: notes, packageSize: size, priority: d.priority, country: d.country, window: window))
     }
     func updateStart(_ routeId: String, start: LatLng, label: String) async throws -> RouteDto {
         try await api.patch("/api/routes/\(routeId)", UpdateStart(start: .init(lat: start.lat, lng: start.lng, label: label)))
@@ -107,6 +121,34 @@ struct RemoteBackend: Backend {
     }
     func geocode(_ address: AddressFields) async throws -> GeocodeResponse {
         (try await api.post("/api/geocode", address) as GeocodeResponse).withoutNullIsland
+    }
+    func vehicleTypes() async throws -> [VehicleType] {
+        (try await api.get("/api/config") as PublicConfigDto).vehicles ?? VehicleType.allCases.filter { $0 != .truck }
+    }
+    func vehicle() async throws -> VehicleDto? {
+        let all: [VehicleDto] = try await api.get("/api/vehicles")
+        return all.first(where: \.isDefault) ?? all.first
+    }
+    func saveVehicle(_ v: VehicleDto) async throws -> VehicleDto {
+        v.id.isEmpty ? try await api.post("/api/vehicles", v) : try await api.put("/api/vehicles/\(v.id)", v)
+    }
+    /// null means "my own vehicle", so it has to be sent.
+    private struct UpdateVehicle: Encodable {
+        enum CodingKeys: String, CodingKey { case vehicleId }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeNil(forKey: .vehicleId)
+        }
+    }
+    func updateVehicle(_ routeId: String) async throws -> RouteDto { try await api.patch("/api/routes/\(routeId)", UpdateVehicle()) }
+    func places() async throws -> [SavedPlaceDto] { try await api.get("/api/places") }
+    func savePlace(_ p: SavedPlaceDto) async throws -> SavedPlaceDto {
+        p.id.isEmpty ? try await api.post("/api/places", p) : try await api.put("/api/places/\(p.id)", p)
+    }
+    func deletePlace(_ id: String) async throws { try await api.delete("/api/places/\(id)") }
+    private struct Directions: Encodable { var from: LatLng; var to: LatLng; var routeId: String? }
+    func directions(from: LatLng, to: LatLng, routeId: String?) async throws -> DirectionsDto {
+        try await api.post("/api/directions", Directions(from: from, to: to, routeId: routeId))
     }
     func stats() async throws -> StatsDto { try await api.get("/api/stats") }
     func updateSettings(_ s: SettingsDto) async throws { let _: APIClient.Empty = try await api.put("/api/me/settings", s) }

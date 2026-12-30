@@ -117,8 +117,8 @@ struct DeliveryModeView: View {
                 Card(padding: 18) {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
-                            if d.priority != .normal || d.timeWindowEnd != nil {
-                                Pill(text: [d.priority != .normal ? d.priority.label : nil, d.timeWindowEnd.map { String(localized: "hasta las \($0)") }].compactMap { $0 }.joined(separator: " · "),
+                            if d.priority != .normal || d.window.label != nil {
+                                Pill(text: [d.priority != .normal ? d.priority.label : nil, d.window.label].compactMap { $0 }.joined(separator: " · "),
                                      background: Theme.warnBg, foreground: Theme.warnInk)
                             }
                             Spacer()
@@ -149,7 +149,7 @@ struct DeliveryModeView: View {
                                 ForEach(RouteExport.available) { app in
                                     let stops = app.block(route)
                                     Button(String(localized: "\(app.label): próximas \(stops.count) paradas")) {
-                                        if let url = app.url(stops) { UIApplication.shared.open(url) }
+                                        if let url = app.url(stops, vehicle: model.currentVehicle) { UIApplication.shared.open(url) }
                                     }
                                 }
                             } label: {

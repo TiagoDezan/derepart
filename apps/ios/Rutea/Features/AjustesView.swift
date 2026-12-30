@@ -27,6 +27,17 @@ struct AjustesView: View {
                     Button("Restaurar compras") { Task { await store.restore() } }
                 } header: { Text("Plan") }
 
+                Section("Mi trabajo") {
+                    NavigationLink { VehicleView() } label: {
+                        LabeledContent { Text((model.vehicle?.type ?? .car).label) } label: { Label("Vehículo", systemImage: (model.vehicle?.type ?? .car).icon) }
+                    }
+                    .accessibilityIdentifier("ajustes.vehicle")
+                    NavigationLink { SavedPlacesView() } label: {
+                        LabeledContent { Text("\(model.places.count)") } label: { Label("Mis lugares", systemImage: "bookmark.fill") }
+                    }
+                    .accessibilityIdentifier("ajustes.places")
+                }
+
                 Section {
                     Picker("Abrir destinos con", selection: Binding(get: { model.navApp.rawValue }, set: { v in
                         if v == NavApp.rutea.rawValue, !store.isPro { model.paywall = .gps } else { model.navAppRaw = v }

@@ -33,6 +33,8 @@ struct StopDetailsView: View {
     @State private var phone = ""
     @State private var notes = ""
     @State private var size: PackageSize?
+    @State private var window = TimeWindow()
+    @State private var keeping: SavedPlaceDto?
     @State private var saving = false
     @State private var placeNote = ""
     @State private var proof = false
@@ -48,8 +50,14 @@ struct StopDetailsView: View {
                         Text(delivery.line2).font(.system(size: 15)).foregroundStyle(Theme.muted)
                     }
                     PackageSizePicker(size: $size)
+                    TimeWindowFields(window: $window)
                     StopNotesFields(phone: $phone, notes: $notes)
                     PlaceMemoryFields(delivery: delivery, note: $placeNote)
+                    if let p = SavedPlaceDto(delivery), !model.places.contains(where: { $0.address == p.address }) {
+                        Button { keeping = p } label: { Label("Guardar en Mis lugares", systemImage: "bookmark") }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .accessibilityIdentifier("stop.keep")
+                    }
                     if delivery.status == .delivered || model.records.proofs[delivery.id] != nil { proofButton }
                 }
                 .padding(20)
@@ -66,19 +74,21 @@ struct StopDetailsView: View {
                             if placeNote.nilIfEmpty != model.records.place(delivery.placeKey)?.note {
                                 model.records.update(delivery.placeKey) { $0.note = placeNote.nilIfEmpty }
                             }
-                            if await model.updateDetails(delivery, phone: phone.nilIfEmpty, notes: notes.nilIfEmpty, size: size) { dismiss() }
+                            if await model.updateDetails(delivery, phone: phone.nilIfEmpty, notes: notes.nilIfEmpty, size: size, window: window) { dismiss() }
                             saving = false
                         }
                     }
-                    .disabled(saving)
+                    .disabled(saving || !TimeWindowFields.valid(window))
                 }
             }
             .onAppear {
                 phone = delivery.phone ?? ""
                 notes = delivery.notes ?? ""
                 size = delivery.packageSize
+                window = delivery.window
                 placeNote = model.records.place(delivery.placeKey)?.note ?? ""
             }
+            .sheet(item: $keeping) { SavedPlaceEditor(place: $0) }
             .sheet(item: $paywall) { PaywallView(reason: $0) }
             .sheet(isPresented: $proof) {
                 if let p = model.records.proofs[delivery.id] { ProofView(proof: p) } else { ProofCaptureView(delivery: delivery) }

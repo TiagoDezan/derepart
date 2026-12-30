@@ -25,6 +25,8 @@ final class Guidance: ObservableObject {
     private(set) static var isGuiding = false
 
     private let voice = GuidanceVoice()
+    /// Directions for vehicles Apple doesn't guide (truck, bicycle). nil: this one goes by Apple's.
+    var serverDirections: ((CLLocationCoordinate2D, CLLocationCoordinate2D) -> (vehicle: VehicleType, find: () async throws -> DirectionsDto)?)?
     private var destination: DeliveryDto?
     private var progress: Double = 0
     private var offRouteCount = 0
@@ -80,11 +82,16 @@ final class Guidance: ObservableObject {
         let r = MKDirections.Request()
         r.source = MKMapItem(placemark: MKPlacemark(coordinate: here.coordinate))
         r.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
-        r.transportType = .automobile
         request = Task {
-            let found = try? await MKDirections(request: r).calculate().routes.first
+            let own = serverDirections?(here.coordinate, to)
+            var found = (try? await own?.find()).flatMap { GuidancePath($0) }
+            // Never a car's route for a truck: it could send it under a low bridge.
+            if found == nil, own?.vehicle != .truck {
+                r.transportType = own?.vehicle == .bicycle ? .cycling : .automobile
+                found = (try? await MKDirections(request: r).calculate().routes.first).flatMap { GuidancePath($0) }
+            }
             guard !Task.isCancelled else { return }
-            guard let found, let p = GuidancePath(found) else {
+            guard let p = found else {
                 // Keep the old path if there is one: without network it is still the best guide.
                 if path == nil { state = .failed }
                 return
@@ -164,7 +171,7 @@ struct GuidancePath {
     let points: [CLLocationCoordinate2D]
     /// Meters from the start at each point.
     private let along: [Double]
-    let maneuvers: [Maneuver]
+    private(set) var maneuvers: [Maneuver]
     let time: Double
     var length: Double { along.last ?? 0 }
 
@@ -188,6 +195,24 @@ struct GuidancePath {
         }
         guard points.count > 1 else { return nil }
         self.points = points; self.along = along; self.maneuvers = maneuvers; self.time = time
+    }
+
+    init?(_ d: DirectionsDto) {
+        var points: [CLLocationCoordinate2D] = [], along: [Double] = []
+        for c in Polyline.decode(d.geometry) {
+            let step = points.last.map { $0.meters(to: c) }
+            if let step, step <= 0.1 { continue }
+            points.append(c); along.append((along.last ?? 0) + (step ?? 0))
+        }
+        guard points.count > 1 else { return nil }
+        self.points = points; self.along = along; self.maneuvers = []; self.time = d.durationS
+        var at = 0.0, found: [Maneuver] = []
+        for (i, s) in d.steps.enumerated() {
+            // Looked up on the line and not summed: the sums drift a few meters in long routes.
+            if i > 0 { at = i == d.steps.count - 1 ? length : locate(.init(latitude: s.lat, longitude: s.lng), from: at).progress }
+            if let (text, icon) = s.instruction { found.append(Maneuver(id: i, at: at, text: text, icon: icon)) }
+        }
+        maneuvers = found
     }
 
     /// The closest place on the route, looking first around where the driver was, so that a road

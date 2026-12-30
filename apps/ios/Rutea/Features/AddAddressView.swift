@@ -16,6 +16,7 @@ struct AddAddressView: View {
                 Text("Escribe la dirección o el nombre de una tienda, restaurante o lugar. También puedes pegar la etiqueta entera.")
                     .font(.system(size: 15)).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                SavedPlaceChips { result = $0.recognition }
                 TextEditor(text: $text)
                     .focused($focused)
                     .font(.system(size: 17))

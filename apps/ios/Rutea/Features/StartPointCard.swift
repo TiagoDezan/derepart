@@ -139,6 +139,20 @@ struct StartPickerView: View {
                         Label("Usar mi ubicación actual", systemImage: "location.fill").foregroundStyle(Theme.primary)
                     }
                 }
+                if !model.places.isEmpty {
+                    Section("Mis lugares") {
+                        ForEach(model.places) { p in
+                            Button {
+                                Task {
+                                    var c = p.candidate
+                                    c.formattedAddress = "\(p.label), \(p.address)"
+                                    await model.setStart(c); dismiss()
+                                }
+                            } label: { SavedPlaceRow(place: p) }
+                                .accessibilityIdentifier("start.place")
+                        }
+                    }
+                }
                 Section {
                     HStack {
                         TextField("Dirección, tienda o lugar", text: $query)

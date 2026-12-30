@@ -31,8 +31,7 @@ struct ConfirmAddressView: View {
     @State private var priority: Priority = .normal
     @State private var notes = ""
     @State private var packageSize: PackageSize?
-    @State private var hasDeadline = false
-    @State private var deadline = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var window = TimeWindow()
     @State private var current: RecognitionResult?
     @State private var candidate: GeocodeCandidate?
     @State private var source = Source.geocoder
@@ -248,10 +247,7 @@ struct ConfirmAddressView: View {
             }
             Spacer()
         }
-        Toggle(isOn: $hasDeadline) { Text("Entregar antes de una hora").font(.system(size: 15)) }
-        if hasDeadline {
-            DatePicker("Hasta las", selection: $deadline, displayedComponents: .hourAndMinute)
-        }
+        TimeWindowFields(window: $window)
         PackageSizePicker(size: $packageSize)
         StopNotesFields(phone: $phone, notes: $notes)
     }
@@ -273,7 +269,7 @@ struct ConfirmAddressView: View {
                 }
             }
             .buttonStyle(PrimaryButtonStyle(height: 54))
-            .disabled(saving || searching || (!ready && street.nilIfEmpty == nil))
+            .disabled(saving || searching || (ready && !TimeWindowFields.valid(window)) || (!ready && street.nilIfEmpty == nil))
             .accessibilityIdentifier("confirm.main")
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
@@ -396,8 +392,6 @@ struct ConfirmAddressView: View {
         guard let c = candidate else { return }
         saving = true
         defer { saving = false }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
         let a = resolved(c)
         let exact = source == .geocoder && !approximate
         let line = [[a.street, a.number].compactMap { $0 }.joined(separator: ", "), [a.postalCode, a.city].compactMap { $0 }.joined(separator: " ")]
@@ -411,7 +405,7 @@ struct ConfirmAddressView: View {
                             country: c.country, formattedAddress: exact ? c.formattedAddress : line, lat: c.lat, lng: c.lng,
                             notes: [warning, notes.nilIfEmpty].compactMap { $0 }.joined(separator: "\n").nilIfEmpty,
                             priority: priority, packageSize: packageSize,
-                            timeWindowEnd: hasDeadline ? f.string(from: deadline) : nil,
+                            timeWindowStart: window.start, timeWindowEnd: window.end,
                             source: result.usedAi ? "ai" : "ocr", confidence: min(1, max(0, approximate ? min(0.5, result.confidence) : result.confidence)))
         if await model.addDelivery(d, isPro: store.isPro) {
             UINotificationFeedbackGenerator().notificationOccurred(.success)

@@ -239,6 +239,7 @@ struct RouteDto: Codable, Identifiable, Hashable {
     var startedAt: String? = nil
     var completedAt: String? = nil
     var actualDistanceM: Double? = nil
+    var vehicle: RouteVehicle? = nil
     var plan: RoutePlanDto?
     var deliveries: [DeliveryDto]
 
@@ -290,7 +291,7 @@ struct StatsDto: Codable {
     var savedFuelL: Double?
 }
 
-struct PublicConfigDto: Codable { var authProvider: String; var aiProvider: String?; var maxStops: Int }
+struct PublicConfigDto: Codable { var authProvider: String; var aiProvider: String?; var maxStops: Int; var vehicles: [VehicleType]? = nil }
 
 struct ParsedLabel: Codable, Hashable {
     var recipientName: String?
