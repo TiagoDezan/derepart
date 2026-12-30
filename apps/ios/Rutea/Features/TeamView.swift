@@ -83,7 +83,8 @@ struct InviteView: View {
                         }
                     }
                     Button { make(.driver) } label: { if working { ProgressView().tint(Theme.onPrimary) } else { Label("Código para un repartidor", systemImage: "plus") } }
-                        .buttonStyle(PrimaryButtonStyle()).disabled(working || fleet.company.plan?.isFull == true).accessibilityIdentifier("invite.driver")
+                        .buttonStyle(PrimaryButtonStyle()).disabled(working || fleet.company.plan?.isFull == true)
+                        .opacity(fleet.company.plan?.isFull == true ? 0.45 : 1).accessibilityIdentifier("invite.driver")
                     if fleet.company.plan?.isFull == true { Footnote("Tu plan ya está completo. Para invitar a otro repartidor, cambia de plan en Equipo.") }
                     if fleet.company.role == .owner {
                         Button { make(.dispatcher) } label: { Label("Código para un gestor", systemImage: "plus") }.buttonStyle(SecondaryButtonStyle(height: 48)).disabled(working)

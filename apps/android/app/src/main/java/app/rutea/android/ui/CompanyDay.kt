@@ -124,7 +124,7 @@ fun CompanyDayPage(fleet: CompanyModel, onClose: () -> Unit) {
             Rows(open) { r -> InfoRow(Icons.Filled.Inventory2, r.name, stopsText(r.deliveriesTotal), onClick = { opened = r.id }) { RouteStatePill(r) } }
         }
         if (fleet.routes.isEmpty()) {
-            if (fleet.loaded) Hero(Icons.Filled.Inventory2, "Sin rutas este día", "Crea la primera y dásela a un repartidor.") else Loading()
+            if (fleet.loaded) Hero(Icons.Filled.Inventory2, "Sin rutas este día", if (fleet.company.canPlan) "Crea la primera y dásela a un repartidor." else "") else Loading()
         }
     }
     if (team) TeamPage(fleet) { team = false }

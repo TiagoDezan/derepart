@@ -50,7 +50,7 @@ struct CompanyDayView: View {
             }
             if fleet.routes.isEmpty {
                 if fleet.loaded {
-                    Hero(icon: "shippingbox.fill", title: String(localized: "Sin rutas este día"), text: String(localized: "Crea la primera y dásela a un repartidor."))
+                    Hero(icon: "shippingbox.fill", title: String(localized: "Sin rutas este día"), text: fleet.company.canPlan ? String(localized: "Crea la primera y dásela a un repartidor.") : "")
                 } else { ProgressView().padding(40) }
             }
         } bottom: {
