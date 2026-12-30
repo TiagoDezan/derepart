@@ -5,7 +5,9 @@ import {
   joinCompanySchema,
   latLngSchema,
   memberRoleSchema,
+  memberVehicleSchema,
   shareLocationSchema,
+  splitPreviewSchema,
   splitRouteSchema,
   updateCompanyRouteSchema,
 } from '@derepart/shared';
@@ -53,6 +55,12 @@ export function fleetHttp(app: FastifyInstance, deps: AppDeps, routesService: Ro
     return done(reply);
   });
 
+  app.put('/api/companies/:id/members/:userId/vehicle', async (req, reply) => {
+    const p = member.parse(req.params);
+    await fleet.setMemberVehicle(requireAuth(req), p.id, p.userId, memberVehicleSchema.parse(req.body));
+    return done(reply);
+  });
+
   app.delete('/api/companies/:id/members/:userId', async (req, reply) => {
     const p = member.parse(req.params);
     await fleet.removeMember(requireAuth(req), p.id, p.userId);
@@ -85,9 +93,14 @@ export function fleetHttp(app: FastifyInstance, deps: AppDeps, routesService: Ro
     return fleet.updateRoute(requireAuth(req), p.id, p.routeId, updateCompanyRouteSchema.parse(req.body));
   });
 
+  app.post('/api/companies/:id/routes/:routeId/split/preview', perMinute(12), async (req) => {
+    const p = route.parse(req.params);
+    return fleet.previewSplit(requireAuth(req), p.id, p.routeId, splitPreviewSchema.parse(req.body).driverIds);
+  });
+
   app.post('/api/companies/:id/routes/:routeId/split', perMinute(6), async (req) => {
     const p = route.parse(req.params);
-    return fleet.split(requireAuth(req), p.id, p.routeId, splitRouteSchema.parse(req.body).driverIds);
+    return fleet.split(requireAuth(req), p.id, p.routeId, splitRouteSchema.parse(req.body).pieces);
   });
 
   // ---- positions ----

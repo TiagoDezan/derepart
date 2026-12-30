@@ -7,14 +7,17 @@ import {
   type CreateCompanyRouteInput,
   type DriverPositionDto,
   type LatLng,
+  type MemberVehicleInput,
   type MembershipRole,
   type OptimizationMode,
   type RouteDto,
   type RouteSummaryDto,
+  type SplitPieceDto,
+  type SplitRouteInput,
   type UpdateCompanyRouteInput,
   type VehicleType,
 } from '@derepart/shared';
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { randomInt } from 'node:crypto';
 import type { AppDeps, AuthContext } from '../../context';
 import type { Db } from '../../db/client';
@@ -173,13 +176,34 @@ export class FleetService {
         email: users.email,
         role: memberships.role,
         shareLocation: memberships.shareLocation,
-        vehicleType: sql<VehicleType>`coalesce((select ${vehicles.type} from ${vehicles} where ${vehicles.userId} = ${users.id} and ${vehicles.isDefault} limit 1), 'car')`,
+        type: vehicles.type,
+        plate: vehicles.plate,
+        brand: vehicles.brand,
+        model: vehicles.model,
       })
       .from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
+      .leftJoin(vehicles, and(eq(vehicles.userId, users.id), eq(vehicles.isDefault, true)))
       .where(eq(memberships.orgId, orgId))
       .orderBy(asc(users.name));
-    return rows;
+    return rows.map(({ type, plate, brand, model, ...m }) => ({ ...m, vehicle: { type: (type ?? 'car') as VehicleType, plate, brand, model } }));
+  }
+
+  /** The vehicle of a driver, filled in by a manager. It is the same one the driver sees in their settings. */
+  async setMemberVehicle(ctx: AuthContext, orgId: string, userId: string, v: MemberVehicleInput) {
+    await this.assertManager(ctx, orgId);
+    if (!(await this.roleIn(orgId, userId))) throw new AppError('NOT_FOUND');
+    const [mine] = await this.db.update(vehicles).set(v).where(and(eq(vehicles.userId, userId), eq(vehicles.isDefault, true))).returning({ id: vehicles.id });
+    if (!mine) {
+      const [own] = await this.db
+        .select({ id: organizations.id })
+        .from(memberships)
+        .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+        .where(and(eq(memberships.userId, userId), eq(organizations.kind, 'personal')));
+      if (!own) throw new AppError('NOT_FOUND');
+      await this.db.insert(vehicles).values({ ...v, name: 'Mi vehículo', orgId: own.id, userId, isDefault: true });
+    }
+    await this.routes.refreshVehicle(orgId, userId);
   }
 
   async setRole(ctx: AuthContext, orgId: string, userId: string, role: MembershipRole) {
@@ -241,12 +265,17 @@ export class FleetService {
     return this.routes.getRoute(ctx, routeId);
   }
 
-  /** Shares the stops of one route among several drivers: one route each, already ordered. */
-  async split(ctx: AuthContext, orgId: string, routeId: string, driverIds: string[]): Promise<RouteSummaryDto[]> {
+  private async divisible(ctx: AuthContext, orgId: string, routeId: string, driverIds: string[]) {
     const route = await this.companyRoute(ctx, orgId, routeId);
     if (!['draft', 'planned'].includes(route.status)) throw conflict('Só dá para dividir uma rota que ainda não começou.');
     await this.assertMember(orgId, driverIds);
     const stops = await this.db.select().from(deliveries).where(eq(deliveries.routeId, routeId)).orderBy(asc(deliveries.createdAt));
+    return { route, stops };
+  }
+
+  /** How the stops of one route would be shared among several drivers. Changes nothing. */
+  async previewSplit(ctx: AuthContext, orgId: string, routeId: string, driverIds: string[]): Promise<SplitPieceDto[]> {
+    const { route, stops } = await this.divisible(ctx, orgId, routeId, driverIds);
     if (stops.length < driverIds.length) throw conflict('Há menos entregas do que motoristas.');
     if (route.startLat == null || route.startLng == null || stops.some((d) => d.lat == null || d.lng == null)) {
       throw new AppError('VALIDATION', { fields: { start: 'Falta a localização de alguma parada' } });
@@ -272,6 +301,24 @@ export class FleetService {
       timeLimitMs: this.deps.config.OPTIMIZER_TIME_LIMIT_MS,
     });
     const pieces = splitTour(tour.order, clean.durations, serviceS, driverIds.length, route.returnToStart);
+    return pieces.map((piece, i) => {
+      const trip = [0, ...piece, ...(route.returnToStart ? [0] : [])];
+      const sum = (m: number[][]) => trip.slice(1).reduce((t, node, k) => t + m[trip[k]][node], 0);
+      return {
+        driverId: driverIds[i],
+        deliveryIds: piece.map((n) => stops[n - 1].id),
+        distanceM: sum(clean.distances),
+        durationS: sum(clean.durations) + piece.length * serviceS,
+      };
+    });
+  }
+
+  /** Shares the stops as in the preview: one route per driver, already ordered. */
+  async split(ctx: AuthContext, orgId: string, routeId: string, pieces: SplitRouteInput['pieces']): Promise<RouteSummaryDto[]> {
+    const driverIds = pieces.map((p) => p.driverId);
+    const { route, stops } = await this.divisible(ctx, orgId, routeId, driverIds);
+    const given = new Set(pieces.flatMap((p) => p.deliveryIds));
+    if (given.size !== stops.length || stops.some((d) => !given.has(d.id))) throw conflict('As paradas da rota mudaram. Divida de novo.');
 
     const names = new Map((await this.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, driverIds))).map((u) => [u.id, u.name]));
     const created: string[] = [];
@@ -279,13 +326,13 @@ export class FleetService {
       // Two managers dividing at once, or a stop added meanwhile: nothing may be lost.
       const [locked] = await tx.select({ status: routes.status }).from(routes).where(eq(routes.id, routeId)).for('update');
       if (!locked || !['draft', 'planned'].includes(locked.status)) throw new AppError('CONFLICT');
-      for (const [i, piece] of pieces.entries()) {
+      for (const piece of pieces) {
         const [r] = await tx
           .insert(routes)
           .values({
             orgId,
             userId: null,
-            name: `${route.name} · ${names.get(driverIds[i])}`.slice(0, 80),
+            name: `${route.name} · ${names.get(piece.driverId)}`.slice(0, 80),
             optimizationMode: route.optimizationMode,
             returnToStart: route.returnToStart,
             startLabel: route.startLabel,
@@ -299,7 +346,7 @@ export class FleetService {
         await tx
           .update(deliveries)
           .set({ routeId: r.id, sequence: null, legDistanceM: null, legDurationS: null, etaAt: null, windowViolated: false })
-          .where(and(eq(deliveries.routeId, routeId), inArray(deliveries.id, piece.map((n) => stops[n - 1].id))));
+          .where(and(eq(deliveries.routeId, routeId), inArray(deliveries.id, piece.deliveryIds)));
       }
       if ((await tx.$count(deliveries, eq(deliveries.routeId, routeId))) > 0) throw new AppError('CONFLICT');
       await tx.delete(routes).where(eq(routes.id, routeId));

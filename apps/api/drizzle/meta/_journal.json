@@ -57,6 +57,13 @@
       "when": 1798623134288,
       "tag": "0007_fleet",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798624288454,
+      "tag": "0008_vehicle_identity",
+      "breakpoints": true
     }
   ]
 }

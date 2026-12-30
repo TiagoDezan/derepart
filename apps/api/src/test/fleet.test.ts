@@ -1,4 +1,4 @@
-import type { CompanyDto, CompanyInviteDto, CompanyMemberDto, DriverPositionDto, MeDto, RouteDto, RouteSummaryDto, VehicleDto } from '@derepart/shared';
+import type { CompanyDto, CompanyInviteDto, CompanyMemberDto, DriverPositionDto, MeDto, RouteDto, RouteSummaryDto, SplitPieceDto, VehicleDto } from '@derepart/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
@@ -66,7 +66,7 @@ describe('companies with several drivers', () => {
     expect((await luis('POST', '/api/companies/join', { code: second.code })).status).toBe(200);
     expect((await boss<CompanyInviteDto[]>('GET', `/api/companies/${company.id}/invites`)).body).toEqual([]);
     const people = (await boss<CompanyMemberDto[]>('GET', `/api/companies/${company.id}/members`)).body;
-    expect(people.map((m) => [m.name, m.role, m.vehicleType])).toEqual([['Ana', 'driver', 'car'], ['Luis', 'driver', 'car'], ['Marta', 'owner', 'car']]);
+    expect(people.map((m) => [m.name, m.role, m.vehicle.type])).toEqual([['Ana', 'driver', 'car'], ['Luis', 'driver', 'car'], ['Marta', 'owner', 'car']]);
   });
 
   it('keeps the own workspace of a driver after joining', async () => {
@@ -139,6 +139,28 @@ describe('companies with several drivers', () => {
     expect((await ana('POST', `/api/routes/${id}/position`, at)).body).toEqual({ shared: false });
   });
 
+  it('tells the vehicles apart by their plate, whoever writes it', async () => {
+    const url = `/api/companies/${company.id}/members/${luis.id}/vehicle`;
+    const r = await newRoute({ scheduledOn: tomorrow, driverId: luis.id }, [1, 2]);
+    await boss('POST', `/api/routes/${r.id}/optimize`, {});
+    const moto = { type: 'motorbike', plate: ' 5678-fgh ', brand: 'Honda', model: 'PCX 125' };
+    expect((await ana('PUT', url, moto)).status).toBe(403);
+    expect((await stranger('PUT', url, moto)).status).toBe(404);
+    expect((await boss('PUT', `/api/companies/${company.id}/members/${stranger.id}/vehicle`, moto)).status).toBe(404);
+    expect((await boss('PUT', url, moto)).status).toBe(204);
+    const seen = async () => (await boss<CompanyMemberDto[]>('GET', `/api/companies/${company.id}/members`)).body.find((m) => m.userId === luis.id)?.vehicle;
+    expect(await seen()).toEqual({ ...moto, plate: '5678 FGH' });
+    expect((await boss<RouteDto>('GET', `/api/routes/${r.id}`)).body).toMatchObject({ vehicle: { type: 'motorbike' }, plan: { stale: true } });
+
+    // the driver has the same one, and an older app does not wipe the plate
+    const { plate, brand, model, ...old } = (await luis<VehicleDto[]>('GET', '/api/vehicles')).body.find((x) => x.isDefault)!;
+    expect([plate, brand, model]).toEqual(['5678 FGH', 'Honda', 'PCX 125']);
+    expect((await luis<VehicleDto>('PUT', `/api/vehicles/${old.id}`, { ...old, type: 'bicycle' })).body.plate).toBe('5678 FGH');
+    await luis('PUT', `/api/vehicles/${old.id}`, { ...old, type: 'bicycle', plate: '' });
+    expect(await seen()).toMatchObject({ type: 'bicycle', plate: null, brand: 'Honda' });
+    await boss('DELETE', `/api/routes/${r.id}`);
+  });
+
   it('plans another day from its own departure time and does not put it in front of today', async () => {
     const r = await newRoute({ scheduledOn: tomorrow, departTime: '07:30', driverId: luis.id }, [1]);
     await boss('POST', `/api/routes/${r.id}/deliveries`, stop(2, { timeWindowStart: '09:00', timeWindowEnd: '10:00' }));
@@ -153,9 +175,19 @@ describe('companies with several drivers', () => {
   it('divides one route among the drivers without losing a stop', async () => {
     const r = await newRoute({ name: 'Todo', scheduledOn: tomorrow, returnToStart: true }, [0, 1, 2, 3, 4, 5, 6]);
     const url = `/api/companies/${company.id}/routes/${r.id}/split`;
-    expect((await ana('POST', url, { driverIds: [ana.id, luis.id] })).status).toBe(403);
-    expect((await boss('POST', url, { driverIds: [ana.id, stranger.id] })).status).toBe(400);
-    const parts = (await boss<RouteSummaryDto[]>('POST', url, { driverIds: [ana.id, luis.id] })).body;
+    expect((await ana('POST', `${url}/preview`, { driverIds: [ana.id, luis.id] })).status).toBe(403);
+    expect((await boss('POST', `${url}/preview`, { driverIds: [ana.id, stranger.id] })).status).toBe(400);
+    const pieces = (await boss<SplitPieceDto[]>('POST', `${url}/preview`, { driverIds: [ana.id, luis.id] })).body;
+    expect(pieces.map((p) => p.driverId)).toEqual([ana.id, luis.id]);
+    expect(pieces.every((p) => p.distanceM > 0 && p.durationS >= p.deliveryIds.length * 180)).toBe(true);
+    expect((await boss<RouteDto>('GET', `/api/routes/${r.id}`)).body.deliveries).toHaveLength(7); // a preview changes nothing
+
+    const [first, second] = pieces;
+    const short = [{ ...first, deliveryIds: first.deliveryIds.slice(1) }, second];
+    if (first.deliveryIds.length > 1) expect((await boss('POST', url, { pieces: short })).status).toBe(409);
+    expect((await boss('POST', url, { pieces: [first, { ...second, deliveryIds: first.deliveryIds }] })).status).toBe(400);
+    const parts = (await boss<RouteSummaryDto[]>('POST', url, { pieces })).body;
+    for (const p of pieces) expect(parts.find((x) => x.driver?.id === p.driverId)?.deliveriesTotal).toBe(p.deliveryIds.length);
     expect(parts.map((p) => p.driver?.name).sort()).toEqual(['Ana', 'Luis']);
     expect(parts.reduce((s, p) => s + p.deliveriesTotal, 0)).toBe(7);
     expect(parts.every((p) => p.status === 'planned' && p.deliveriesTotal > 0 && p.returnToStart)).toBe(true);

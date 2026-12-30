@@ -160,13 +160,23 @@ export const updateCompanyRouteSchema = z.object({
 export type UpdateCompanyRouteInput = z.infer<typeof updateCompanyRouteSchema>;
 
 export const MAX_SPLIT_DRIVERS = 15;
-export const splitRouteSchema = z.object({
+export const splitPreviewSchema = z.object({
   driverIds: z
     .array(z.uuid())
     .min(2, 'Escolha pelo menos dois motoristas')
     .max(MAX_SPLIT_DRIVERS)
     .refine((v) => new Set(v).size === v.length, 'Motorista repetido'),
 });
+/** What the manager saw in the preview, as it is. */
+export const splitRouteSchema = z.object({
+  pieces: z
+    .array(z.object({ driverId: z.uuid(), deliveryIds: z.array(z.uuid()).min(1).max(150) }))
+    .min(2)
+    .max(MAX_SPLIT_DRIVERS)
+    .refine((v) => new Set(v.map((p) => p.driverId)).size === v.length, 'Motorista repetido')
+    .refine((v) => new Set(v.flatMap((p) => p.deliveryIds)).size === v.reduce((n, p) => n + p.deliveryIds.length, 0), 'Entrega repetida'),
+});
+export type SplitRouteInput = z.infer<typeof splitRouteSchema>;
 
 export const companySchema = z.object({ name: trimmed(80).min(1, 'Informe o nome da empresa') });
 export const inviteSchema = z.object({ role: z.enum(['dispatcher', 'driver']).default('driver') });
@@ -230,7 +240,17 @@ export const completeRouteSchema = z.object({
 
 // ---- vehicles / settings / places ---------------------------------------------
 
+/** Plates are written with or without spaces and dashes: kept in capitals with single spaces. */
+const plateSchema = z.string().max(20).transform((v) => v.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim() || null);
+/** Left as they are when not sent: older apps know nothing of them. */
+const vehicleIdentity = {
+  plate: plateSchema.nullish(),
+  brand: optionalText(40).optional(),
+  model: optionalText(60).optional(),
+};
+
 export const vehicleSchema = z.object({
+  ...vehicleIdentity,
   name: trimmed(60).min(1).default('Meu veículo'),
   type: z.enum(VEHICLE_TYPES),
   fuelConsumptionL100: z.number().min(0).max(60).nullish().transform((v) => v ?? null),
@@ -238,6 +258,8 @@ export const vehicleSchema = z.object({
   isDefault: z.boolean().default(true),
 });
 export type VehicleInput = z.input<typeof vehicleSchema>;
+export const memberVehicleSchema = z.object({ type: z.enum(VEHICLE_TYPES), ...vehicleIdentity });
+export type MemberVehicleInput = z.infer<typeof memberVehicleSchema>;
 
 export const settingsSchema = z.object({
   defaultMode: z.enum(OPTIMIZATION_MODES),

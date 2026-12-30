@@ -248,6 +248,16 @@ export class RoutesService {
     if (Object.keys(patch).length) await this.db.update(routes).set(patch).where(eq(routes.id, route.id));
   }
 
+  /** The routes a driver has yet to start for a company, after their vehicle changed. */
+  async refreshVehicle(orgId: string, userId: string): Promise<void> {
+    const v = await this.resolveVehicle(userId, null);
+    const open = await this.db.select().from(routes).where(and(eq(routes.orgId, orgId), eq(routes.userId, userId), inArray(routes.status, ['draft', 'planned'])));
+    for (const r of open) {
+      const plan = r.plan && changesRoads(v, r) ? { ...r.plan, stale: true } : r.plan;
+      await this.db.update(routes).set({ ...vehicleSnapshot(v), plan }).where(eq(routes.id, r.id));
+    }
+  }
+
   async deleteRoute(ctx: AuthContext, id: string): Promise<void> {
     const route = await this.loadRoute(ctx, id);
     const [managed] = await this.db.select({ id: routes.id }).from(routes).where(and(eq(routes.id, id), this.memberOf(ctx, MANAGER_ROLES)));

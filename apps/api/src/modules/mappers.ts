@@ -132,6 +132,9 @@ export function toVehicleDto(v: VehicleRow): VehicleDto {
     fuelConsumptionL100: v.fuelConsumptionL100,
     fuelPriceEurL: v.fuelPriceEurL,
     isDefault: v.isDefault,
+    plate: v.plate,
+    brand: v.brand,
+    model: v.model,
   };
 }
 

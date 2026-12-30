@@ -42,7 +42,13 @@ export interface VehicleDto {
   fuelConsumptionL100: number | null;
   fuelPriceEurL: number | null;
   isDefault: boolean;
+  plate: string | null;
+  brand: string | null;
+  model: string | null;
 }
+
+/** What tells one vehicle from another in the street. */
+export type VehicleIdentityDto = Pick<VehicleDto, 'type' | 'plate' | 'brand' | 'model'>;
 
 export interface SavedPlaceDto {
   id: string;
@@ -338,7 +344,15 @@ export interface CompanyMemberDto {
   email: string;
   role: MembershipRole;
   shareLocation: boolean;
-  vehicleType: VehicleType;
+  vehicle: VehicleIdentityDto;
+}
+
+/** One driver's share of a route being divided, stops in visiting order. */
+export interface SplitPieceDto {
+  driverId: string;
+  deliveryIds: string[];
+  distanceM: number;
+  durationS: number;
 }
 
 export interface CompanyInviteDto {
