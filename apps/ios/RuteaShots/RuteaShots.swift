@@ -128,6 +128,17 @@ final class RuteaShots: XCTestCase {
         shot("15_free", wait: 3)
     }
 
+    /// Rutea Empresas: the day of the company and its drivers on the map.
+    func testScreenshots13() {
+        let app = launch(pro: true, extra: ["-demoFleet", "manager"])
+        tap(app, "tab.ajustes")
+        tap(app, "ajustes.company")
+        XCTAssertTrue(app.descendants(matching: .any)["company.route"].firstMatch.waitForExistence(timeout: 8))
+        shot("16_company", wait: 2)
+        tap(app, "company.map")
+        shot("17_live", wait: 5)
+    }
+
     /// The Live Activity card. The system must be in the same language: it draws the card.
     func testLockScreen11() {
         let app = launch(pro: true, extra: ["-askProof", "NO", "-activity.dismissedRoute", "none"])
