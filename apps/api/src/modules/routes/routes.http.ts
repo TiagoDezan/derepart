@@ -36,7 +36,9 @@ export function routesHttp(app: FastifyInstance, deps: AppDeps) {
 
   app.get('/api/routes/active', async (req) => {
     const ctx = requireAuth(req);
-    return { route: await service.getActiveRoute(ctx) };
+    const active = await service.getActiveRoute(ctx);
+    // With its stops: the apps open it directly (the web only reads the summary part).
+    return { route: active && (await service.getRoute(ctx, active.id)) };
   });
 
   app.post('/api/routes', async (req, reply) => {

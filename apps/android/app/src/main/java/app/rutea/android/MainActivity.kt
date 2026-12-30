@@ -24,12 +24,13 @@ class MainActivity : ComponentActivity() {
         val debug = BuildConfig.DEBUG
         app.rutea.android.core.DemoBackend.withTruck = debug && intent.getBooleanExtra("demoTruck", false)
         app.rutea.android.core.DemoBackend.fleetRole = if (debug) intent.getStringExtra("demoFleet") else null
+        if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
+        if (debug) intent.getStringExtra("apiToken")?.let { model.api.auth.useTestToken(it) }
         model.start(
             demoFlag = debug && intent.getBooleanExtra("demo", false),
             forcePro = debug && intent.getBooleanExtra("forcePro", false),
         )
         if (debug && intent.getBooleanExtra("nudgesDue", false)) model.makeNudgesDue()
-        if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
         if (savedInstanceState == null) follow(intent)
         val skipSplash = savedInstanceState != null || model.link != null || (debug && intent.getBooleanExtra("noSplash", false))
         setContent {

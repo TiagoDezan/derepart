@@ -31,7 +31,16 @@ actor SupabaseAuth {
 
     private var refreshing: Task<Session, Error>?
 
-    nonisolated var isSignedIn: Bool { Keychain.read("sb.session") != nil }
+    nonisolated var isSignedIn: Bool { testToken != nil || Keychain.read("sb.session") != nil }
+
+    /// Debug only: `-apiToken …` signs in to a local API that keeps its own accounts (see `apiBaseURL`).
+    private nonisolated var testToken: String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "apiToken")
+        #else
+        return nil
+        #endif
+    }
 
     private var stored: Session? {
         get { Keychain.read("sb.session").flatMap { try? JSONDecoder().decode(Session.self, from: Data($0.utf8)) } }
@@ -101,6 +110,7 @@ actor SupabaseAuth {
 
     /// A valid access token, refreshed when it is about to expire. Nil when signed out.
     func accessToken() async throws -> String {
+        if let testToken { return testToken }
         guard let s = stored else { throw APIError(code: "UNAUTHENTICATED") }
         if s.expiresAt.timeIntervalSinceNow > 60 { return s.accessToken }
         return try await refresh().accessToken

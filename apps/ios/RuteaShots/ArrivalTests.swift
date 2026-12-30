@@ -99,7 +99,9 @@ final class ArrivalTests: XCTestCase {
         allow(["No permitir"])
         tap("delivery.back")
         tap("tab.ajustes")
-        XCTAssertTrue(app.descendants(matching: .any)["ajustes.arrivalBlocked"].firstMatch.waitForExistence(timeout: 5))
+        let blocked = app.descendants(matching: .any)["ajustes.arrivalBlocked"].firstMatch
+        if !blocked.waitForExistence(timeout: 5) { app.swipeUp() }  // rows below the screen don't exist yet
         shot("r7_blocked")
+        XCTAssertTrue(blocked.waitForExistence(timeout: 5))
     }
 }

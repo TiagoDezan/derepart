@@ -91,6 +91,9 @@ class SupabaseAuth internal constructor(private val store: TokenStore) {
 
     fun clear() { stored = null }
 
+    /** Debug builds only: signs in to a local API that keeps its own accounts (intent extra `apiToken`). */
+    fun useTestToken(token: String) { stored = Session(token, "", System.currentTimeMillis() + 86_400_000) }
+
     /** A valid access token, refreshed shortly before it expires. */
     suspend fun accessToken(): String {
         val s = stored ?: throw ApiError("UNAUTHENTICATED")

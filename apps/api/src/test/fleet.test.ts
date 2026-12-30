@@ -121,7 +121,8 @@ describe('companies with several drivers', () => {
   });
 
   it('shows where a driver is only if they agree, and only during the route', async () => {
-    const { id } = (await ana<{ route: RouteSummaryDto }>('GET', '/api/routes/active')).body.route;
+    const { id, deliveries } = (await ana<{ route: RouteDto }>('GET', '/api/routes/active')).body.route;
+    expect(deliveries.length).toBeGreaterThan(0);
     const where = async () => (await boss<DriverPositionDto[]>('GET', `/api/companies/${company.id}/positions`)).body;
     const at = { lat: 36.6, lng: -4.5 };
     expect((await ana('POST', `/api/routes/${id}/position`, at)).body).toEqual({ shared: false });

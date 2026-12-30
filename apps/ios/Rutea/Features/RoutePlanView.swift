@@ -59,7 +59,7 @@ struct RoutePlanView: View {
     private var modePicker: some View {
         HStack(spacing: 2) {
             ForEach(OptimizationMode.allCases.reversed()) { m in
-                let locked = !store.isPro && !PlanLimits.freeModes.contains(m)
+                let locked = model.isLimited(store.isPro) && !PlanLimits.freeModes.contains(m)
                 modeButton(m.label, selected: !model.isFree && mode == m, locked: locked) {
                     if locked { model.paywall = .mode } else { mode = m; model.isFree = false }
                 }

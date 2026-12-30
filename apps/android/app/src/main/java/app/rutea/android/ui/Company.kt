@@ -240,6 +240,7 @@ fun CompanyMePage(model: AppModel, company: CompanyDto, onClose: () -> Unit) {
 fun CompanyHoySection(model: AppModel) {
     if (model.companies.isEmpty()) return
     LaunchedEffect(model.route?.id) { model.loadCompanies() }
+    if (model.assignedRoutes.isEmpty() && model.route?.company == null) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (model.assignedRoutes.isNotEmpty()) {
             SectionLabel(if (model.route?.company == null) "De tu empresa" else "También de tu empresa")
