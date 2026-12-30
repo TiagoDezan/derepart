@@ -22,6 +22,7 @@
 		2C53C6D124674065BAC87B4C /* Rutea.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 4BBE90773BE4AD4273052A84 /* Rutea.storekit */; };
 		2C5B4766D265830476DAAB2C /* RoutePresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7595A2D7EBAA8C1C0811D9 /* RoutePresenceTests.swift */; };
 		2E641FFC1C59CAEB6CC5C2BD /* LiveMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DFFA558E28DEADDBA0053D5 /* LiveMapView.swift */; };
+		3232AB76B612684954E101D1 /* SettingsScrollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2375C7369C72FD1A4E8BCE7 /* SettingsScrollTests.swift */; };
 		3488CE5F68D9205EA17BADC6 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35408BA846A46E24A00F314 /* Store.swift */; };
 		3657E6B635FE98107E8A8B2D /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 918AA958DAF208D9C75EBCDB /* Localizable.xcstrings */; };
 		3B78406EB428A570D8BD0353 /* CustomerMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9799BC13AA6B23699E5805F /* CustomerMessage.swift */; };
@@ -201,6 +202,7 @@
 		EA954017A78D9628691E3501 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		EB9DC40AD1A0EADF625FC85C /* RouteLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteLiveActivity.swift; sourceTree = "<group>"; };
 		EE55E7194E27418E1B126DF3 /* DeliveryDayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryDayTests.swift; sourceTree = "<group>"; };
+		F2375C7369C72FD1A4E8BCE7 /* SettingsScrollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScrollTests.swift; sourceTree = "<group>"; };
 		F4DFA1036B9DD272CD70E380 /* RoutePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePlanView.swift; sourceTree = "<group>"; };
 		F72842CE87B20E09D642039B /* HoyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoyView.swift; sourceTree = "<group>"; };
 		FC7595A2D7EBAA8C1C0811D9 /* RoutePresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePresenceTests.swift; sourceTree = "<group>"; };
@@ -251,6 +253,7 @@
 				6B249F8E3278EE98072CCE91 /* GPSTests.swift */,
 				FC7595A2D7EBAA8C1C0811D9 /* RoutePresenceTests.swift */,
 				5917F8180F89D80F9EB6DE9F /* RuteaShots.swift */,
+				F2375C7369C72FD1A4E8BCE7 /* SettingsScrollTests.swift */,
 				6BCFCC69D1767EAA6D8DF7C3 /* VehiclePlacesTests.swift */,
 			);
 			path = RuteaShots;
@@ -599,6 +602,7 @@
 				E3F9ABCEEC680DD2367B321E /* GPSTests.swift in Sources */,
 				2C5B4766D265830476DAAB2C /* RoutePresenceTests.swift in Sources */,
 				D04075706880DA1A7FCF7054 /* RuteaShots.swift in Sources */,
+				3232AB76B612684954E101D1 /* SettingsScrollTests.swift in Sources */,
 				C47B626D1E542DDD74ED4427 /* VehiclePlacesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -675,7 +679,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 999B6DT494;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -792,7 +796,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 999B6DT494;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

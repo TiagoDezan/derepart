@@ -39,6 +39,7 @@ struct HoyView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
             }
+            .aboveMenu()
             .background(Theme.background)
             .refreshable { await model.refresh(); await model.loadCompanies(); stats = try? await model.backend.stats() }
             .navigationDestination(for: HoyRoute.self) { dest in

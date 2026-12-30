@@ -100,6 +100,7 @@ struct AjustesView: View {
                     LabeledContent("Versión", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
             }
+            .aboveMenu()
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Ajustes")
