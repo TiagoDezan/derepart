@@ -17,7 +17,7 @@ struct RuteaApp: App {
                 .tint(Theme.primary)
                 .onChange(of: store.isPro, initial: true) { _, pro in model.isPro = pro }
                 .onOpenURL { model.open($0) }
-                .onChange(of: phase) { _, p in if p == .active { model.appOpened(); ArrivalMonitor.shared.update(model.route) } }
+                .onChange(of: phase) { _, p in if p == .active { model.appOpened(); ArrivalMonitor.shared.update(model.route); Task { await model.sendPending() } } }
                 .task {
                     store.onProTransaction = { [model] jws in await model.syncPro(jws) }
                     await store.load()

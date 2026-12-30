@@ -297,7 +297,7 @@ struct CompanyRouteView: View {
 
     private func stopRow(_ d: DeliveryDto) -> some View {
         HStack(spacing: 12) {
-            StopDot(number: d.sequence ?? (stops.firstIndex { $0.id == d.id } ?? 0) + 1, status: d.status, priority: d.priority)
+            StopDot(number: (stops.firstIndex { $0.id == d.id } ?? 0) + 1, status: d.status, priority: d.priority)
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.line1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text([d.recipientName, d.city, d.load.label, editable ? nil : d.status == .failed ? d.failureReason?.label ?? d.status.label : d.status.label].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)

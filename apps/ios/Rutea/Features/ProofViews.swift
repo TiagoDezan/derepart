@@ -215,6 +215,8 @@ struct ProofView: View {
     @State private var signature: UIImage?
     @State private var loading = true
     @State private var failed = false
+    /// Not in the company yet. It may leave while this is on screen.
+    @State private var waiting = false
     @State private var file: URL?
     @State private var confirmDelete = false
 
@@ -228,7 +230,7 @@ struct ProofView: View {
                         Text("No hemos podido cargar las imágenes.").font(.system(size: 15)).foregroundStyle(Theme.muted)
                         Button("Reintentar") { Task { await load() } }.buttonStyle(SecondaryButtonStyle())
                     }
-                    if proof.sendTo != nil { Label("Se enviará a tu empresa cuando haya conexión.", systemImage: "icloud.and.arrow.up").font(.system(size: 14)).foregroundStyle(Theme.muted) }
+                    if waiting { Label("Se enviará a tu empresa cuando haya conexión.", systemImage: "icloud.and.arrow.up").font(.system(size: 14)).foregroundStyle(Theme.muted) }
                 }
                 .padding(16)
             }
@@ -248,6 +250,7 @@ struct ProofView: View {
                     Button("Borrar", role: .destructive) { model.records.remove(proof: proof.id); dismiss() }
                 }
         }
+        .onReceive(model.records.$proofs) { waiting = $0[proof.id]?.sendTo != nil }
         .task { await load() }
     }
 

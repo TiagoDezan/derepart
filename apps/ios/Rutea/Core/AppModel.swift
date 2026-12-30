@@ -541,6 +541,12 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Back in the app: what was marked or signed without network goes out now.
+    func sendPending() async {
+        await flushOutbox()
+        await sendProofs()
+    }
+
     private func saveOutbox() {
         // Writable while the phone is locked: a stop can be marked from the Lock Screen.
         if let data = try? JSONEncoder().encode(pendingEvents) { try? data.write(to: outboxURL, options: .completeFileProtectionUntilFirstUserAuthentication) }

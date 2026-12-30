@@ -367,7 +367,7 @@ struct TeamReportView: View {
                     number("\(r.failed)", "No entregadas", r.failed > 0 ? Theme.danger : Theme.ink)
                     number("\(r.skipped)", "Saltadas", Theme.ink)
                 }
-                Text([r.routes == 1 ? String(localized: "1 ruta") : String(localized: "\(r.routes) rutas"), Fmt.distance(r.distanceM), r.timeS > 0 ? Fmt.duration(r.timeS) : nil].compactMap { $0 }.joined(separator: " · "))
+                Text([r.routes == 1 ? String(localized: "1 ruta") : String(localized: "\(r.routes) rutas"), r.distanceM > 0 ? Fmt.distance(r.distanceM) : nil, r.timeS > 0 ? Fmt.duration(r.timeS) : nil].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 13)).foregroundStyle(Theme.muted)
             }
             .padding(14)
