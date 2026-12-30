@@ -88,6 +88,15 @@ export const directionsSchema = z.object({
   routeId: z.uuid().nullish().transform((v) => v ?? null),
 });
 
+// ---- skills -----------------------------------------------------------------
+
+/** Two spellings of the same skill are one: "Frío" and "FRÍO". */
+export const skillKey = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const skillsSchema = z
+  .array(trimmed(30).min(1))
+  .max(10)
+  .transform((v) => [...new Map(v.map((s) => [skillKey(s), s] as const)).values()]);
+
 // ---- deliveries -------------------------------------------------------------
 
 const deliveryBase = addressFieldsSchema.extend({
@@ -99,6 +108,8 @@ const deliveryBase = addressFieldsSchema.extend({
   lng: z.number().min(-180).max(180),
   priority: z.enum(PRIORITIES).default('normal'),
   packageSize: z.enum(PACKAGE_SIZES).nullish().transform((v) => v ?? null),
+  parcels: z.number().int().min(1).max(999).default(1),
+  skills: skillsSchema.default([]),
   timeWindowStart: timeOfDaySchema.nullish().transform((v) => v ?? null),
   timeWindowEnd: timeOfDaySchema.nullish().transform((v) => v ?? null),
   source: z.enum(DELIVERY_SOURCES).default('manual'),
@@ -123,6 +134,8 @@ export const updateDeliverySchema = deliveryBase
     country: deliveryBase.shape.country.unwrap(),
     priority: deliveryBase.shape.priority.unwrap(),
     source: deliveryBase.shape.source.unwrap(),
+    parcels: deliveryBase.shape.parcels.unwrap(),
+    skills: skillsSchema,
   })
   .partial()
   .superRefine((v, ctx) =>
@@ -188,6 +201,26 @@ export const joinCompanySchema = z.object({
     .max(40)
     .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, '')),
 });
+export const memberSkillsSchema = z.object({ skills: skillsSchema });
+/** Both empty forgets the door. */
+export const doorSchema = z.object({ note: optionalText(500), point: latLngSchema.nullish().transform((v) => v ?? null) });
+const base64 = (max: number) => z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(max);
+export const proofSchema = z
+  .object({
+    at: z.iso.datetime({ offset: true }),
+    addedAt: z.iso.datetime({ offset: true }).nullish().transform((v) => v ?? null),
+    receivedBy: optionalText(120),
+    /** JPEG. */
+    photo: base64(2_000_000).nullish().transform((v) => v ?? null),
+    /** PNG. */
+    signature: base64(700_000).nullish().transform((v) => v ?? null),
+  })
+  .refine((v) => v.photo || v.signature || v.receivedBy, 'Comprovante vazio');
+export type ProofInput = z.infer<typeof proofSchema>;
+export const importFileSchema = z.object({ file: base64(2_700_000).min(1) });
+export const reportQuerySchema = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((v) => v.from <= v.to && Date.parse(v.to) - Date.parse(v.from) <= 366 * 86_400_000, 'Período inválido');
 export const shareLocationSchema = z.object({ shareLocation: z.boolean() });
 
 export const updateRouteSchema = z.object({
@@ -247,6 +280,7 @@ const vehicleIdentity = {
   plate: plateSchema.nullish(),
   brand: optionalText(40).optional(),
   model: optionalText(60).optional(),
+  capacity: z.number().int().min(1).max(9999).nullish(),
 };
 
 export const vehicleSchema = z.object({

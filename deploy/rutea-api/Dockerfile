@@ -23,6 +23,8 @@ COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/drizzle apps/api/drizzle
 COPY apps/api/certs apps/api/certs
 WORKDIR /app/apps/api
+# A new volume takes the owner of this folder.
+RUN mkdir -p /data/proofs && chown node:node /data/proofs
 USER node
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:8787/api/health || exit 1

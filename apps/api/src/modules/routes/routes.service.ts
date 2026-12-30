@@ -28,6 +28,8 @@ import type { Db } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { Objective, sanitizeMatrix } from '../../optimization/evaluator';
 import type { SolverStop } from '../../optimization/types';
+import { doorUsed, doorsFor, placeHash } from '../fleet/doors';
+import { proofsFor } from '../fleet/proofs';
 import { toRouteDto, toRouteSummaryDto, type RouteOwners } from '../mappers';
 import { dayInZone, formatClock, momentInZone, windowOffsetS } from './timeWindows';
 
@@ -115,7 +117,25 @@ export class RoutesService {
       .from(organizations)
       .leftJoin(users, route.userId ? eq(users.id, route.userId) : sql`false`)
       .where(eq(organizations.id, route.orgId));
-    return toRouteDto(route, await this.loadDeliveries(id), this.deps.cipher, ownersOf(owners));
+    const stops = await this.loadDeliveries(id);
+    const { cipher } = this.deps;
+    const extras =
+      owners.org.kind === 'company'
+        ? { doors: await doorsFor(this.db, cipher, route.orgId, stops), proofs: await proofsFor(this.db, cipher, stops.map((d) => d.id)) }
+        : undefined;
+    return toRouteDto(route, stops, cipher, ownersOf(owners), extras);
+  }
+
+  /** A stop of a company, for its driver or a manager. `driver`: only for the driver. */
+  async companyStop(ctx: AuthContext, routeId: string, deliveryId: string, only?: 'driver'): Promise<{ route: RouteRow; stop: DeliveryRow }> {
+    const route = only ? await this.loadDriven(ctx, routeId) : await this.loadRoute(ctx, routeId);
+    if (!(await this.isCompany(route.orgId))) throw new AppError('FORBIDDEN');
+    if (route.piiPurgedAt) throw new AppError('ROUTE_NOT_EDITABLE');
+    return { route, stop: await this.loadDelivery(routeId, deliveryId) };
+  }
+
+  private async isCompany(orgId: string): Promise<boolean> {
+    return (await this.db.$count(organizations, and(eq(organizations.id, orgId), eq(organizations.kind, 'company')))) > 0;
   }
 
   async listRoutes(ctx: AuthContext, opts: { limit: number; offset: number; status?: string[] }): Promise<RouteSummaryDto[]> {
@@ -280,6 +300,10 @@ export class RoutesService {
     const count = await this.db.$count(deliveries, eq(deliveries.routeId, routeId));
     if (count >= 150) throw new AppError('ROUTE_TOO_LARGE');
     const { cipher } = this.deps;
+    // The spot a driver of the company marked is better than the one on the map.
+    const at = { street: input.street, number: input.number ?? null, postalCode: input.postalCode ?? null, city: input.city ?? null };
+    const door = placeHash(route.orgId, at) && (await doorsFor(this.db, cipher, route.orgId, [{ id: 'new', ...at }])).get('new');
+    const point = door && door.lat != null && door.lng != null ? { lat: door.lat, lng: door.lng } : { lat: input.lat, lng: input.lng };
     const [row] = await this.db
       .insert(deliveries)
       .values({
@@ -296,10 +320,11 @@ export class RoutesService {
         province: input.province ?? null,
         country: input.country ?? 'ES',
         formattedAddress: input.formattedAddress,
-        lat: input.lat,
-        lng: input.lng,
+        ...point,
         priority: input.priority ?? 'normal',
         packageSize: input.packageSize ?? null,
+        parcels: input.parcels ?? 1,
+        skills: input.skills ?? [],
         timeWindowStart: input.timeWindowStart ?? null,
         timeWindowEnd: input.timeWindowEnd ?? null,
         source: input.source ?? 'manual',
@@ -321,7 +346,7 @@ export class RoutesService {
     if (input.phone !== undefined) patch.phoneEnc = cipher.encrypt(input.phone);
     if (input.complement !== undefined) patch.complementEnc = cipher.encrypt(input.complement);
     if (input.notes !== undefined) patch.notesEnc = cipher.encrypt(input.notes);
-    for (const k of ['street', 'number', 'postalCode', 'city', 'province', 'country', 'formattedAddress', 'priority', 'packageSize', 'timeWindowStart', 'timeWindowEnd', 'source', 'confidence'] as const) {
+    for (const k of ['street', 'number', 'postalCode', 'city', 'province', 'country', 'formattedAddress', 'priority', 'packageSize', 'parcels', 'skills', 'timeWindowStart', 'timeWindowEnd', 'source', 'confidence'] as const) {
       if (input[k] !== undefined) (patch as Record<string, unknown>)[k] = input[k];
     }
     const moved = (input.lat !== undefined && input.lat !== existing.lat) || (input.lng !== undefined && input.lng !== existing.lng);
@@ -602,10 +627,11 @@ export class RoutesService {
       for (const ev of sorted) {
         if (ev.deliveryId) {
           const [d] = await tx
-            .select({ id: deliveries.id })
+            .select()
             .from(deliveries)
             .where(and(eq(deliveries.id, ev.deliveryId), eq(deliveries.routeId, routeId)));
           if (!d) continue; // delivery deleted meanwhile: ignore
+          if (ev.type === 'delivery_completed') await doorUsed(tx, route.orgId, d);
         }
         const inserted = await tx
           .insert(routeEvents)

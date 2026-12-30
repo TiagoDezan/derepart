@@ -45,10 +45,12 @@ export interface VehicleDto {
   plate: string | null;
   brand: string | null;
   model: string | null;
+  /** Parcels that fit; null = nobody has said. */
+  capacity: number | null;
 }
 
 /** What tells one vehicle from another in the street. */
-export type VehicleIdentityDto = Pick<VehicleDto, 'type' | 'plate' | 'brand' | 'model'>;
+export type VehicleIdentityDto = Pick<VehicleDto, 'type' | 'plate' | 'brand' | 'model' | 'capacity'>;
 
 export interface SavedPlaceDto {
   id: string;
@@ -69,6 +71,25 @@ export interface MeDto {
   settings: SettingsDto;
 }
 
+/** What the company knows about a door, written by any of its people. */
+export interface DoorDto {
+  note: string | null;
+  /** Exact spot; null when nobody has marked it. */
+  lat: number | null;
+  lng: number | null;
+  /** Who wrote it last; null when they are gone. */
+  by: string | null;
+  updatedAt: string;
+}
+
+export interface DeliveryProofDto {
+  at: string;
+  addedAt: string | null;
+  receivedBy: string | null;
+  hasPhoto: boolean;
+  hasSignature: boolean;
+}
+
 export interface DeliveryDto {
   id: string;
   routeId: string;
@@ -87,6 +108,9 @@ export interface DeliveryDto {
   notes: string | null;
   priority: Priority;
   packageSize: PackageSize | null;
+  parcels: number;
+  /** What the driver needs to be able to do for this stop. */
+  skills: string[];
   timeWindowStart: string | null;
   timeWindowEnd: string | null;
   status: DeliveryStatus;
@@ -104,6 +128,9 @@ export interface DeliveryDto {
   source: DeliverySource;
   confidence: number | null;
   createdAt: string;
+  /** Only on company routes. */
+  door?: DoorDto | null;
+  proof?: DeliveryProofDto | null;
 }
 
 export interface RouteComplexity {
@@ -358,6 +385,7 @@ export interface CompanyMemberDto {
   role: MembershipRole;
   shareLocation: boolean;
   vehicle: VehicleIdentityDto;
+  skills: string[];
 }
 
 /** One driver's share of a route being divided, stops in visiting order. */
@@ -366,6 +394,57 @@ export interface SplitPieceDto {
   deliveryIds: string[];
   distanceM: number;
   durationS: number;
+  parcels: number;
+  /** They don't all fit in this driver's vehicle. */
+  overCapacity: boolean;
+  /** What some stop needs and this driver can't do. */
+  missingSkills: string[];
+}
+
+/** One driver's work in a period; `driver: null` = people who are no longer there, or routes nobody took. */
+export interface DriverReportDto {
+  driver: { id: string; name: string } | null;
+  routes: number;
+  delivered: number;
+  failed: number;
+  skipped: number;
+  distanceM: number;
+  timeS: number;
+}
+
+/** One line of a spreadsheet, still to be found on the map. */
+export interface ImportRowDto {
+  /** Line in the file, as the spreadsheet numbers it. */
+  line: number;
+  recipientName: string | null;
+  phone: string | null;
+  street: string | null;
+  number: string | null;
+  complement: string | null;
+  postalCode: string | null;
+  city: string | null;
+  notes: string | null;
+  timeWindowStart: string | null;
+  timeWindowEnd: string | null;
+  parcels: number;
+  skills: string[];
+}
+
+/** What the recipient of a parcel sees. Nothing here says who or where they are, except the door on the map. */
+export interface TrackingDto {
+  company: string;
+  status: 'planned' | 'on_route' | 'next' | 'delivered' | 'failed';
+  /** First name only. */
+  driver: string | null;
+  /** 'YYYY-MM-DD' of the route. */
+  day: string | null;
+  etaAt: string | null;
+  /** Stops before this one. */
+  stopsBefore: number | null;
+  deliveredAt: string | null;
+  door: LatLng | null;
+  /** Only while this is the next stop and the driver shares their location. */
+  position: (LatLng & { at: string }) | null;
 }
 
 export interface CompanyInviteDto {

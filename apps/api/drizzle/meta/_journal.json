@@ -71,6 +71,13 @@
       "when": 1798630608300,
       "tag": "0009_company_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798639929817,
+      "tag": "0010_company_tools",
+      "breakpoints": true
     }
   ]
 }

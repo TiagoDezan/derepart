@@ -8,7 +8,10 @@ import {
   type DriverPositionDto,
   type LatLng,
   type MemberVehicleInput,
+  type DriverReportDto,
+  type ImportRowDto,
   type MembershipRole,
+  type ProofInput,
   type OptimizationMode,
   type RouteDto,
   type RouteSummaryDto,
@@ -16,8 +19,9 @@ import {
   type SplitRouteInput,
   type UpdateCompanyRouteInput,
   type VehicleType,
+  skillKey,
 } from '@derepart/shared';
-import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, between, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { randomInt } from 'node:crypto';
 import type { AppDeps, AuthContext } from '../../context';
 import type { Db } from '../../db/client';
@@ -27,9 +31,15 @@ import { sanitizeMatrix } from '../../optimization/evaluator';
 import { solve } from '../../optimization/solver';
 import type { RoutesService } from '../routes/routes.service';
 import type { PlayVerifier } from '../googlePlay';
+import { ProofStore, type ProofKind } from '../../services/proofStore';
 import { releaseRoutes } from './membership';
 import { assertPlan, companyPlan, lockPlan } from './plans';
-import { splitTour } from './split';
+import { placeHash, saveDoor } from './doors';
+import { importRows } from './importRows';
+import { proofImage, saveProof } from './proofs';
+import { fitPieces, splitTour } from './split';
+import { readTable } from './spreadsheet';
+import { trackToken } from './tracking';
 
 /** No 0/O, 1/I/L: the code is read aloud and typed on a phone. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -43,11 +53,15 @@ const forbidden = (message: string) => new AppError('FORBIDDEN', undefined, { me
 
 /** Companies: who is in them, and what their managers do with the routes of everyone. */
 export class FleetService {
+  private readonly proofs: ProofStore;
+
   constructor(
     private readonly deps: AppDeps,
     private readonly routes: RoutesService,
     private readonly play: PlayVerifier | null,
-  ) {}
+  ) {
+    this.proofs = new ProofStore(deps.config.PROOFS_DIR, deps.cipher);
+  }
 
   private get db(): Db {
     return this.deps.db;
@@ -183,17 +197,19 @@ export class FleetService {
         email: users.email,
         role: memberships.role,
         shareLocation: memberships.shareLocation,
+        skills: memberships.skills,
         type: vehicles.type,
         plate: vehicles.plate,
         brand: vehicles.brand,
         model: vehicles.model,
+        capacity: vehicles.capacity,
       })
       .from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
       .leftJoin(vehicles, and(eq(vehicles.userId, users.id), eq(vehicles.isDefault, true)))
       .where(eq(memberships.orgId, orgId))
       .orderBy(asc(users.name));
-    return rows.map(({ type, plate, brand, model, ...m }) => ({ ...m, vehicle: { type: (type ?? 'car') as VehicleType, plate, brand, model } }));
+    return rows.map(({ type, plate, brand, model, capacity, ...m }) => ({ ...m, vehicle: { type: (type ?? 'car') as VehicleType, plate, brand, model, capacity } }));
   }
 
   /** The vehicle of a driver, filled in by a manager. It is the same one the driver sees in their settings. */
@@ -211,6 +227,12 @@ export class FleetService {
       await this.db.insert(vehicles).values({ ...v, name: 'Mi vehículo', orgId: own.id, userId, isDefault: true });
     }
     await this.routes.refreshVehicle(orgId, userId);
+  }
+
+  async setSkills(ctx: AuthContext, orgId: string, userId: string, skills: string[]) {
+    await this.assertManager(ctx, orgId);
+    if (!(await this.roleIn(orgId, userId))) throw new AppError('NOT_FOUND');
+    await this.db.update(memberships).set({ skills }).where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId)));
   }
 
   async setRole(ctx: AuthContext, orgId: string, userId: string, role: MembershipRole) {
@@ -317,16 +339,42 @@ export class FleetService {
       weights: { time: profile.time, distance: profile.distance },
       timeLimitMs: this.deps.config.OPTIMIZER_TIME_LIMIT_MS,
     });
-    const pieces = splitTour(tour.order, clean.durations, serviceS, driverIds.length, route.returnToStart);
+    const drivers = await this.whatTheyCanDo(orgId, driverIds);
+    const parcels = (n: number) => stops[n - 1].parcels;
+    const pieces = fitPieces(
+      splitTour(tour.order, clean.durations, serviceS, driverIds.length, route.returnToStart),
+      drivers.map((d) => ({ capacity: d.capacity ?? Infinity, can: (n) => stops[n - 1].skills.every((s) => d.skills.has(skillKey(s))) })),
+      parcels,
+      clean.durations,
+      serviceS,
+      route.returnToStart,
+    );
     return pieces.map((piece, i) => {
       const trip = [0, ...piece, ...(route.returnToStart ? [0] : [])];
+      const load = piece.reduce((t, n) => t + parcels(n), 0);
+      const missing = piece.flatMap((n) => stops[n - 1].skills.filter((s) => !drivers[i].skills.has(skillKey(s))));
       const sum = (m: number[][]) => trip.slice(1).reduce((t, node, k) => t + m[trip[k]][node], 0);
       return {
         driverId: driverIds[i],
         deliveryIds: piece.map((n) => stops[n - 1].id),
         distanceM: sum(clean.distances),
         durationS: sum(clean.durations) + piece.length * serviceS,
+        parcels: load,
+        overCapacity: load > (drivers[i].capacity ?? Infinity),
+        missingSkills: [...new Map(missing.map((s) => [skillKey(s), s])).values()],
       };
+    });
+  }
+
+  private async whatTheyCanDo(orgId: string, driverIds: string[]) {
+    const rows = await this.db
+      .select({ id: memberships.userId, skills: memberships.skills, capacity: vehicles.capacity })
+      .from(memberships)
+      .leftJoin(vehicles, and(eq(vehicles.userId, memberships.userId), eq(vehicles.isDefault, true)))
+      .where(and(eq(memberships.orgId, orgId), inArray(memberships.userId, driverIds)));
+    return driverIds.map((id) => {
+      const d = rows.find((r) => r.id === id);
+      return { capacity: d?.capacity ?? null, skills: new Set((d?.skills ?? []).map(skillKey)) };
     });
   }
 
@@ -379,6 +427,71 @@ export class FleetService {
     const day = route.scheduledOn;
     const all = day ? await this.routes.listCompanyRoutes(orgId, day) : [];
     return all.filter((r) => created.includes(r.id));
+  }
+
+  /** The stops of a spreadsheet, for the app to find on the map and check with the manager. Nothing is saved. */
+  async readSpreadsheet(ctx: AuthContext, orgId: string, file: string): Promise<ImportRowDto[]> {
+    await this.assertManager(ctx, orgId);
+    await assertPlan(this.db, this.play, orgId);
+    return importRows(readTable(Buffer.from(file, 'base64')));
+  }
+
+  /** What each driver did on the routes of those days. */
+  async report(ctx: AuthContext, orgId: string, from: string, to: string): Promise<DriverReportDto[]> {
+    await this.assertManager(ctx, orgId);
+    const inPeriod = and(eq(routes.orgId, orgId), between(routes.scheduledOn, from, to), inArray(routes.status, ['in_progress', 'completed']));
+    const count = (status: string) => sql<number>`count(*) filter (where ${deliveries.status} = ${status})::int`;
+    const [trips, stops] = await Promise.all([
+      this.db
+        .select({
+          id: routes.userId,
+          name: users.name,
+          routes: sql<number>`count(*)::int`,
+          distanceM: sql<number>`coalesce(sum(${routes.actualDistanceM}), 0)::float8`,
+          timeS: sql<number>`coalesce(sum(${routes.actualDurationS}), 0)::float8`,
+        })
+        .from(routes)
+        .leftJoin(users, eq(users.id, routes.userId))
+        .where(inPeriod)
+        .groupBy(routes.userId, users.name),
+      this.db
+        .select({ id: routes.userId, delivered: count('delivered'), failed: count('failed'), skipped: count('skipped') })
+        .from(deliveries)
+        .innerJoin(routes, eq(routes.id, deliveries.routeId))
+        .where(inPeriod)
+        .groupBy(routes.userId),
+    ]);
+    return trips
+      .map(({ id, name, ...t }) => {
+        const s = stops.find((x) => x.id === id);
+        return { driver: id && name ? { id, name } : null, ...t, delivered: s?.delivered ?? 0, failed: s?.failed ?? 0, skipped: s?.skipped ?? 0 };
+      })
+      .sort((a, b) => b.delivered - a.delivered);
+  }
+
+  // ---- one stop: its door, its proof and the link for the recipient ----
+
+  async setDoor(ctx: AuthContext, routeId: string, deliveryId: string, note: string | null, point: LatLng | null): Promise<RouteDto> {
+    const { route, stop } = await this.routes.companyStop(ctx, routeId, deliveryId);
+    const hash = placeHash(route.orgId, stop);
+    if (!hash) throw new AppError('VALIDATION', { fields: { street: 'Falta a rua' } });
+    await saveDoor(this.db, this.deps.cipher, route.orgId, hash, ctx.userId, note, point);
+    return this.routes.getRoute(ctx, routeId);
+  }
+
+  async setProof(ctx: AuthContext, routeId: string, deliveryId: string, proof: ProofInput) {
+    const { stop } = await this.routes.companyStop(ctx, routeId, deliveryId, 'driver');
+    await saveProof(this.db, this.deps.cipher, this.proofs, stop.id, proof);
+  }
+
+  async proofImage(ctx: AuthContext, routeId: string, deliveryId: string, kind: ProofKind): Promise<Buffer> {
+    const { stop } = await this.routes.companyStop(ctx, routeId, deliveryId);
+    return proofImage(this.db, this.proofs, stop.id, kind);
+  }
+
+  async trackingUrl(ctx: AuthContext, routeId: string, deliveryId: string): Promise<string> {
+    const { stop } = await this.routes.companyStop(ctx, routeId, deliveryId);
+    return `${this.deps.config.PUBLIC_URL.replace(/\/$/, '')}/e/${await trackToken(this.db, stop)}`;
   }
 
   // ---- where the drivers are ----

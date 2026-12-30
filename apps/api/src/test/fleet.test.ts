@@ -153,7 +153,7 @@ describe('companies with several drivers', () => {
     expect((await boss('PUT', `/api/companies/${company.id}/members/${stranger.id}/vehicle`, moto)).status).toBe(404);
     expect((await boss('PUT', url, moto)).status).toBe(204);
     const seen = async () => (await boss<CompanyMemberDto[]>('GET', `/api/companies/${company.id}/members`)).body.find((m) => m.userId === luis.id)?.vehicle;
-    expect(await seen()).toEqual({ ...moto, plate: '5678 FGH' });
+    expect(await seen()).toEqual({ ...moto, plate: '5678 FGH', capacity: null });
     expect((await boss<RouteDto>('GET', `/api/routes/${r.id}`)).body).toMatchObject({ vehicle: { type: 'motorbike' }, plan: { stale: true } });
 
     // the driver has the same one, and an older app does not wipe the plate

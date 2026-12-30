@@ -60,7 +60,7 @@ function looksLikeName(line: string): boolean {
   return words.length >= 1 && words.length <= 6 && line.length >= 3 && /^[\p{L}\s.'-]+$/u.test(line);
 }
 
-function splitStreetNumber(line: string): { street: string; number: string | null; complement: string | null } {
+export function splitStreetNumber(line: string): { street: string; number: string | null; complement: string | null } {
   let rest = line.replace(/\s*,\s*/g, ', ');
   const complements: string[] = [];
   rest = rest.replace(COMPLEMENT, (c) => {

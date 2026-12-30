@@ -1,11 +1,13 @@
 import type {
   DeliveryDto,
+  DeliveryProofDto,
   DeliverySource,
   DeliveryStatus,
   FailureReason,
   OptimizationMode,
   PackageSize,
   PlaceKind,
+  DoorDto,
   Priority,
   RouteDto,
   RouteStatus,
@@ -19,7 +21,13 @@ import type { FieldCipher } from '../lib/crypto';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
-export function toDeliveryDto(d: DeliveryRow, cipher: FieldCipher): DeliveryDto {
+/** What a company route has besides its stops, by delivery id. */
+export interface CompanyExtras {
+  doors: Map<string, DoorDto>;
+  proofs: Map<string, DeliveryProofDto>;
+}
+
+export function toDeliveryDto(d: DeliveryRow, cipher: FieldCipher, extras?: CompanyExtras): DeliveryDto {
   return {
     id: d.id,
     routeId: d.routeId,
@@ -38,6 +46,8 @@ export function toDeliveryDto(d: DeliveryRow, cipher: FieldCipher): DeliveryDto 
     notes: cipher.decrypt(d.notesEnc),
     priority: d.priority as Priority,
     packageSize: d.packageSize as PackageSize | null,
+    parcels: d.parcels,
+    skills: d.skills,
     timeWindowStart: d.timeWindowStart,
     timeWindowEnd: d.timeWindowEnd,
     status: d.status as DeliveryStatus,
@@ -52,6 +62,7 @@ export function toDeliveryDto(d: DeliveryRow, cipher: FieldCipher): DeliveryDto 
     source: d.source as DeliverySource,
     confidence: d.confidence,
     createdAt: d.createdAt.toISOString(),
+    ...(extras && { door: extras.doors.get(d.id) ?? null, proof: extras.proofs.get(d.id) ?? null }),
   };
 }
 
@@ -104,8 +115,8 @@ export function sortDeliveries<T extends { sequence: number | null; createdAt: D
   });
 }
 
-export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher, owners: RouteOwners): RouteDto {
-  const deliveries = sortDeliveries(rows).map((d) => toDeliveryDto(d, cipher));
+export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher, owners: RouteOwners, extras?: CompanyExtras): RouteDto {
+  const deliveries = sortDeliveries(rows).map((d) => toDeliveryDto(d, cipher, extras));
   const counts = {
     total: deliveries.length,
     done: deliveries.filter((d) => d.status === 'delivered').length,
@@ -135,6 +146,7 @@ export function toVehicleDto(v: VehicleRow): VehicleDto {
     plate: v.plate,
     brand: v.brand,
     model: v.model,
+    capacity: v.capacity,
   };
 }
 

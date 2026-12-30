@@ -1,5 +1,10 @@
 import {
   companySchema,
+  doorSchema,
+  importFileSchema,
+  memberSkillsSchema,
+  proofSchema,
+  reportQuerySchema,
   createCompanyRouteSchema,
   inviteSchema,
   joinCompanySchema,
@@ -12,17 +17,23 @@ import {
   updateCompanyRouteSchema,
 } from '@derepart/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { requireAuth } from '../../auth/auth';
 import type { AppDeps } from '../../context';
+import { AppError } from '../../lib/errors';
 import type { RoutesService } from '../routes/routes.service';
 import type { PlayVerifier } from '../googlePlay';
+import { PROOF_KINDS } from '../../services/proofStore';
+import { trackPage, trackPagePolicy } from './trackPage';
+import { tracking } from './tracking';
 import { FleetService } from './fleet.service';
 
 const company = z.object({ id: z.uuid() });
 const member = company.extend({ userId: z.uuid() });
 const invite = company.extend({ inviteId: z.uuid() });
 const route = company.extend({ routeId: z.uuid() });
+const stop = z.object({ id: z.uuid(), deliveryId: z.uuid() });
 const dayQuery = z.object({ day: z.iso.date() });
 const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
 const done = (reply: FastifyReply) => reply.status(204).send();
@@ -59,6 +70,12 @@ export function fleetHttp(app: FastifyInstance, deps: AppDeps, routesService: Ro
   app.put('/api/companies/:id/members/:userId/vehicle', async (req, reply) => {
     const p = member.parse(req.params);
     await fleet.setMemberVehicle(requireAuth(req), p.id, p.userId, memberVehicleSchema.parse(req.body));
+    return done(reply);
+  });
+
+  app.put('/api/companies/:id/members/:userId/skills', async (req, reply) => {
+    const p = member.parse(req.params);
+    await fleet.setSkills(requireAuth(req), p.id, p.userId, memberSkillsSchema.parse(req.body).skills);
     return done(reply);
   });
 
@@ -102,6 +119,60 @@ export function fleetHttp(app: FastifyInstance, deps: AppDeps, routesService: Ro
   app.post('/api/companies/:id/routes/:routeId/split', perMinute(6), async (req) => {
     const p = route.parse(req.params);
     return fleet.split(requireAuth(req), p.id, p.routeId, splitRouteSchema.parse(req.body).pieces);
+  });
+
+  app.post('/api/companies/:id/import', { ...perMinute(10), bodyLimit: 3 * 1024 * 1024 }, async (req) => ({
+    rows: await fleet.readSpreadsheet(requireAuth(req), company.parse(req.params).id, importFileSchema.parse(req.body).file),
+  }));
+
+  app.get('/api/companies/:id/report', async (req) => {
+    const q = reportQuerySchema.parse(req.query);
+    return fleet.report(requireAuth(req), company.parse(req.params).id, q.from, q.to);
+  });
+
+  // ---- one stop of a company route ----
+  app.put('/api/routes/:id/deliveries/:deliveryId/door', async (req) => {
+    const p = stop.parse(req.params);
+    const { note, point } = doorSchema.parse(req.body);
+    return fleet.setDoor(requireAuth(req), p.id, p.deliveryId, note, point);
+  });
+
+  app.put('/api/routes/:id/deliveries/:deliveryId/proof', perMinute(60), async (req, reply) => {
+    const p = stop.parse(req.params);
+    await fleet.setProof(requireAuth(req), p.id, p.deliveryId, proofSchema.parse(req.body));
+    return done(reply);
+  });
+
+  app.get('/api/routes/:id/deliveries/:deliveryId/proof/:kind', async (req, reply) => {
+    const p = stop.extend({ kind: z.enum(PROOF_KINDS) }).parse(req.params);
+    const image = await fleet.proofImage(requireAuth(req), p.id, p.deliveryId, p.kind);
+    return reply
+      .header('cache-control', 'private, no-store')
+      .type(p.kind === 'photo' ? 'image/jpeg' : 'image/png')
+      .send(image);
+  });
+
+  app.post('/api/routes/:id/deliveries/:deliveryId/track', async (req) => {
+    const p = stop.parse(req.params);
+    return { url: await fleet.trackingUrl(requireAuth(req), p.id, p.deliveryId) };
+  });
+
+  // ---- what the recipient opens: no account, only the link ----
+  const link = z.object({ token: z.string().regex(/^[\w-]{22}$/) });
+
+  app.get('/e/:token', perMinute(60), async (_req, reply) => {
+    const nonce = randomBytes(16).toString('base64');
+    return reply
+      .headers({ 'content-security-policy': trackPagePolicy(nonce), 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' })
+      .type('text/html; charset=utf-8')
+      .send(trackPage(nonce));
+  });
+
+  app.get('/api/track/:token', perMinute(60), async (req, reply) => {
+    const p = link.safeParse(req.params);
+    if (!p.success) throw new AppError('NOT_FOUND');
+    reply.headers({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+    return tracking(deps.db, p.data.token);
   });
 
   // ---- positions ----

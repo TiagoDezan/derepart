@@ -21,6 +21,8 @@ const delivery = (id: string, sequence: number, status: DeliveryDto['status'] = 
   notes: null,
   priority: 'normal',
   packageSize: null,
+  parcels: 1,
+  skills: [],
   timeWindowStart: null,
   timeWindowEnd: null,
   status,
