@@ -24,7 +24,7 @@ import kotlin.math.sqrt
  * Everything on the device: no server needed. Used for "Probar sin cuenta" and store review.
  * Distances are straight lines × 1,3 at 38 km/h, so numbers are estimates (same as iOS).
  */
-class DemoBackend(private val context: Context, private val fleet: DemoFleet = DemoFleet()) : Backend, FleetBackend by fleet {
+class DemoBackend(private val context: Context, private val fleet: DemoFleet = DemoFleet()) : Backend, FleetBackend by fleet, CompanyToolsBackend by fleet {
     private val lock = fleet.lock
     private val store = fleet.store
     private val settings = SettingsDto(OptimizationMode.BALANCED, NavApp.GOOGLE, 120, false, 90)
@@ -78,10 +78,15 @@ class DemoBackend(private val context: Context, private val fleet: DemoFleet = D
         r.copy(deliveries = list, deliveriesTotal = list.size, plan = r.plan?.copy(stale = true)).also { store[routeId] = it }
     }
 
-    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) = locked {
+    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?) = locked {
         val r = get(routeId)
         r.copy(
-            deliveries = r.deliveries.map { if (it.id == d.id) it.copy(phone = phone, notes = notes, packageSize = size, timeWindowStart = window.start, timeWindowEnd = window.end) else it },
+            deliveries = r.deliveries.map {
+                if (it.id != d.id) it else it.copy(
+                    phone = phone, notes = notes, packageSize = size, timeWindowStart = window.start, timeWindowEnd = window.end,
+                    parcels = if (load == null) it.parcels else load.parcels, skills = if (load == null) it.skills else load.skills,
+                )
+            },
             plan = if (d.window == window) r.plan else r.plan?.copy(stale = true),
         ).also { store[routeId] = it }
     }
@@ -380,6 +385,7 @@ class DemoBackend(private val context: Context, private val fleet: DemoFleet = D
             number = d.number, complement = d.complement, postalCode = d.postalCode, city = d.city, province = d.province,
             country = d.country, formattedAddress = d.formattedAddress, lat = d.lat, lng = d.lng, notes = d.notes,
             priority = d.priority, packageSize = d.packageSize, timeWindowStart = d.timeWindowStart, timeWindowEnd = d.timeWindowEnd,
+            parcels = d.parcels, skills = d.skills,
         )
 
         fun sampleRoute(start: LatLng): RouteDto {

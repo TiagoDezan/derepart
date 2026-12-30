@@ -114,6 +114,11 @@ data class DeliveryDto(
     val etaAt: String? = null,
     val windowViolated: Boolean = false,
     val deliveredAt: String? = null,
+    /** Only on the routes of a company. */
+    val parcels: Int? = null,
+    val skills: List<String>? = null,
+    val door: DoorDto? = null,
+    val proof: SharedProofDto? = null,
 ) {
     val position: LatLng? get() = if (lat != null && lng != null) LatLng(lat, lng) else null
 
@@ -355,6 +360,9 @@ data class NewDelivery(
     val timeWindowEnd: String? = null,
     val source: String = "manual",
     val confidence: Double? = null,
+    /** Only for the routes of a company. */
+    val parcels: Int? = null,
+    val skills: List<String>? = null,
 )
 
 /** Client events, also queued offline (mirrors clientEventSchema). */

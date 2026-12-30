@@ -2,6 +2,10 @@ package app.rutea.android.core
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /** What the driver goes in: it decides the roads, the times and the GPS (same as iOS Vehicle.swift). */
 @Serializable
@@ -31,8 +35,13 @@ data class VehicleDto(
     val plate: String? = null,
     val brand: String? = null,
     val model: String? = null,
+    /** Parcels that fit. */
+    val capacity: Int? = null,
 ) {
-    val identity: VehicleIdentity get() = VehicleIdentity(type, plate, brand, model)
+    val identity: VehicleIdentity get() = VehicleIdentity(type, plate, brand, model, capacity)
+
+    /** The capacity goes also when it is empty: the server keeps the one it has when it isn't mentioned. */
+    fun body(): JsonObject = JsonObject(json.encodeToJsonElement(this).jsonObject + ("capacity" to JsonPrimitive(capacity)))
 }
 
 /** The vehicle a route was planned for. */

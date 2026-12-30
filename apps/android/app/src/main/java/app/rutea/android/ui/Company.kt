@@ -176,6 +176,8 @@ private fun ShareLocationPage(model: AppModel, company: CompanyDto, onClose: () 
         RowCard {
             InfoRow(Icons.Filled.Check, "Solo en rutas de la empresa", "Nunca en tus rutas personales")
             RowLine()
+            InfoRow(Icons.Filled.Person, "El cliente, solo cuando vas hacia él", "Si le mandas el enlace para seguir su entrega")
+            RowLine()
             InfoRow(Icons.Filled.Check, "Sin historial", "Solo se guarda el último punto")
             RowLine()
             InfoRow(Icons.Filled.Check, "Tú decides", "Cámbialo cuando quieras en Ajustes")
@@ -217,6 +219,7 @@ fun CompanyMePage(model: AppModel, company: CompanyDto, onClose: () -> Unit) {
                 Item("Permite la ubicación exacta", color = R.warnInk) { openAppSettings(context) }
             }
         }
+        if (c.shareLocation) Footnote("Te ven tus gestores y, si le mandas el enlace, el cliente de la siguiente parada mientras vas hacia él.")
         if (!owner) Footnote("Si sales de la empresa, las rutas que no hayas empezado vuelven a ella.")
         RowCard { ActionRow(if (owner) "Eliminar empresa" else "Salir de la empresa", R.danger) { leaving = true } }
     }

@@ -123,13 +123,16 @@ fun AjustesScreen(model: AppModel) {
         }
 
         Section("Entregas") {
-            SwitchItem("Pedir comprobante al entregar", model.asksProof) { on -> if (on) model.pro(PaywallReason.PROOF) { model.chooseAskProof(true) } else model.chooseAskProof(false) }
+            // Pro, or a company whose routes don't need it.
+            val canProve = model.store.isPro || model.companies.isNotEmpty()
+            SwitchItem("Pedir comprobante al entregar", model.askProof && canProve) { on -> if (on && !canProve) model.paywall = PaywallReason.PROOF else model.chooseAskProof(on) }
             if (model.records.proofs.isNotEmpty() || model.records.places.isNotEmpty()) {
                 Divider()
                 Item("Borrar comprobantes y notas de direcciones", color = R.danger) { confirmErase = true }
             }
             Text(
-                "Los comprobantes, las notas y los puntos exactos se guardan solo en este móvil. Los comprobantes se borran a los ${LocalRecords.PROOF_DAYS} días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después.",
+                (if (model.companies.isEmpty()) "" else "En las rutas de una empresa, ella recibe los comprobantes y todo el equipo ve las notas y los puntos de las puertas.\n") +
+                    "Los comprobantes, las notas y los puntos exactos de tus rutas se guardan solo en este móvil. Los comprobantes se borran a los ${LocalRecords.PROOF_DAYS} días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después.",
                 style = ts(13, color = R.muted), modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp),
             )
         }

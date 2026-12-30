@@ -1,5 +1,6 @@
 package app.rutea.android.core
 
+import android.util.Base64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -10,7 +11,7 @@ import java.util.UUID
  * A company without a server, to show and test its screens (QA: --es demoFleet manager|driver|new).
  * It also keeps the routes of the demo, because the ones of the company live next to the driver's own.
  */
-class DemoFleet : FleetBackend {
+class DemoFleet : FleetBackend, CompanyToolsBackend {
     val lock = Mutex()
     val store = mutableMapOf<String, RouteDto>()
     var vehicle = VehicleDto("demo")
@@ -19,6 +20,7 @@ class DemoFleet : FleetBackend {
     private var company: CompanyDto? = null
     private var members = listOf<CompanyMemberDto>()
     private var invites = listOf<CompanyInviteDto>()
+    private val images = mutableMapOf<String, ByteArray>()
     private val warehouse = LatLng(36.62226, -4.49986)
 
     private suspend fun <T> locked(block: () -> T): T = lock.withLock { block() }
@@ -34,12 +36,13 @@ class DemoFleet : FleetBackend {
         if (role == "new") return
         val manager = role == "manager"
         company = CompanyDto("demo-company", "Reparto Sur", if (manager) CompanyRole.OWNER else CompanyRole.DRIVER, plan = if (!manager) null else if (DemoBackend.noPlan) CompanyPlan(drivers = 3) else CompanyPlan(true, 5, 3, store = "google"))
-        fun member(id: String, name: String, r: CompanyRole, shares: Boolean, v: VehicleIdentity = VehicleIdentity()) = CompanyMemberDto(id, name, "$id@rutea.app", r, shares, v)
+        fun member(id: String, name: String, r: CompanyRole, shares: Boolean, v: VehicleIdentity = VehicleIdentity(), skills: List<String> = emptyList()) =
+            CompanyMemberDto(id, name, "$id@rutea.app", r, shares, v, skills)
         members = listOf(
             member("demo", "Repartidor", own().role, false),
             member("gema", "Gema", CompanyRole.DISPATCHER, false),
-            member("ana", "Ana", CompanyRole.DRIVER, true, VehicleIdentity(VehicleType.VAN, "1234 BCD", "Renault", "Kangoo")),
-            member("luis", "Luis", CompanyRole.DRIVER, false, VehicleIdentity(VehicleType.MOTORBIKE, "5678 FGH", "Honda", "PCX 125")),
+            member("ana", "Ana", CompanyRole.DRIVER, true, VehicleIdentity(VehicleType.VAN, "1234 BCD", "Renault", "Kangoo", 40), listOf("Frío")),
+            member("luis", "Luis", CompanyRole.DRIVER, false, VehicleIdentity(VehicleType.MOTORBIKE, "5678 FGH", "Honda", "PCX 125", 8)),
             member("carla", "Carla", CompanyRole.DRIVER, true, VehicleIdentity(VehicleType.BICYCLE)),
         )
         val all = get("demo-route")
@@ -48,6 +51,7 @@ class DemoFleet : FleetBackend {
                 d.copy(
                     id = "$id-$i", routeId = id, sequence = i + 1, etaAt = Instant.now().plusSeconds((i - done + 1) * 700L).toString(),
                     status = if (i < done) DeliveryStatus.DELIVERED else if (i == done && status == RouteStatus.IN_PROGRESS) DeliveryStatus.EN_ROUTE else DeliveryStatus.PENDING,
+                    parcels = i % 3 + 1, door = if (i == 2) DoorDto("Portón azul, tocar en el 2º", by = "Ana", updatedAt = Instant.now().toString()) else null,
                 )
             }
             store[id] = all.copy(
@@ -139,7 +143,12 @@ class DemoFleet : FleetBackend {
         drivers.mapIndexed { i, d ->
             val part = order.subList(order.size * i / drivers.size, order.size * (i + 1) / drivers.size)
             val length = DemoBackend.length(from, part, pts)
-            SplitPiece(d, part.map { stops[it].id }, length, length / (38_000.0 / 3600) + part.size * 120)
+            val who = members.firstOrNull { it.userId == d }
+            val parcels = part.sumOf { stops[it].load.parcels }
+            SplitPiece(
+                d, part.map { stops[it].id }, length, length / (38_000.0 / 3600) + part.size * 120, parcels, who?.vehicle?.capacity?.let { parcels > it } == true,
+                Skill.union(part.map { stops[it].load.skills }).filterNot { Skill.has(who?.skills.orEmpty(), it) },
+            )
         }
     }
 
@@ -167,4 +176,45 @@ class DemoFleet : FleetBackend {
     }
 
     override suspend fun sendPosition(routeId: String, p: LatLng) {}
+
+    override suspend fun setSkills(id: String, member: String, skills: List<String>) = locked { change(member) { it.copy(skills = skills) } }
+
+    /** Reading spreadsheets is the server's work: the demo always finds the same three lines. */
+    override suspend fun readSheet(id: String, file: ByteArray) = listOf(
+        ImportRowDto(2, "Carmen Ruiz", street = "Calle Larios", number = "5", postalCode = "29015", city = "Málaga", parcels = 2),
+        ImportRowDto(3, "Bar La Plaza", street = "Avenida de Andalucía", number = "12", postalCode = "29002", city = "Málaga", timeWindowStart = "09:00", timeWindowEnd = "12:00", parcels = 6, skills = listOf("Frío")),
+        ImportRowDto(4, "Javier Soto", street = "Calle Inventada del Todo", number = "900", city = "Málaga"),
+    )
+
+    override suspend fun report(id: String, from: LocalDate, to: LocalDate) = locked {
+        store.values.filter { r -> r.company != null && r.status != RouteStatus.DRAFT && r.status != RouteStatus.PLANNED && Day.parse(r.scheduledOn)?.let { it in from..to } == true }
+            .groupBy { it.driver }.map { (who, routes) ->
+                val stops = routes.flatMap { it.deliveries }
+                DriverReportDto(
+                    who, routes.size, routes.sumOf { it.summary.deliveriesDone }, routes.sumOf { it.summary.deliveriesFailed }, stops.count { it.status == DeliveryStatus.SKIPPED },
+                    routes.sumOf { it.plannedDistanceM ?: 21_000.0 }, stops.size * 700.0,
+                )
+            }.sortedBy { it.driver?.name ?: "~" }
+    }
+
+    private fun changeStop(route: String, stop: String, f: (DeliveryDto) -> DeliveryDto): RouteDto {
+        val r = get(route)
+        if (r.deliveries.none { it.id == stop }) throw ApiError("NOT_FOUND")
+        return r.copy(deliveries = r.deliveries.map { if (it.id == stop) f(it) else it }).also { store[route] = it }
+    }
+
+    override suspend fun setDoor(routeId: String, deliveryId: String, note: String?, point: LatLng?) = locked {
+        val door = if (note == null && point == null) null else DoorDto(note, point?.lat, point?.lng, ref("demo")?.name, Instant.now().toString())
+        changeStop(routeId, deliveryId) { it.copy(door = door) }
+    }
+
+    override suspend fun sendProof(routeId: String, deliveryId: String, p: ProofUpload) = locked {
+        changeStop(routeId, deliveryId) { it.copy(proof = SharedProofDto(p.at, p.addedAt, p.receivedBy, p.photo != null, p.signature != null)) }
+        p.photo?.let { images["$deliveryId.PHOTO"] = Base64.decode(it, Base64.DEFAULT) }
+        p.signature?.let { images["$deliveryId.SIGNATURE"] = Base64.decode(it, Base64.DEFAULT) }
+        Unit
+    }
+
+    override suspend fun proofImage(routeId: String, deliveryId: String, kind: ProofImage) = locked { images["$deliveryId.$kind"] ?: throw ApiError("NOT_FOUND") }
+    override suspend fun trackingLink(routeId: String, deliveryId: String) = "https://rutea-api.noobperdido.com/e/demo"
 }

@@ -140,7 +140,10 @@ class AppModel private constructor(app: Context) {
 
     fun chooseArrivalAlerts(v: Boolean) { arrivalAlerts = v; prefs.edit().putBoolean("arrivalAlerts", v).apply(); RoutePresence.update(ctx, this) }
     /** A lapsed subscription must not ask for a proof that can't be saved. */
-    val asksProof: Boolean get() = askProof && store.isPro
+    val asksProof: Boolean get() = askProof && proves(route?.company)
+    /** What the people of the company can do, to ask for it in a stop. */
+    var teamSkills by mutableStateOf<List<String>>(emptyList())
+    var sendingProofs = false
     /** Pro: runs `action`, or shows the plans. */
     fun pro(reason: PaywallReason, action: () -> Unit) { if (store.isPro) action() else paywall = reason }
 
@@ -191,7 +194,7 @@ class AppModel private constructor(app: Context) {
         me = null
         vehicle = null
         keepPlaces(emptyList())
-        companies = emptyList(); openRoutes = emptyList(); companyDraft = null; pickedRoute = null; fleetEnabled = false
+        companies = emptyList(); openRoutes = emptyList(); companyDraft = null; pickedRoute = null; fleetEnabled = false; teamSkills = emptyList()
         session = Session.SIGNED_OUT
         openRecords()
     }
@@ -258,6 +261,7 @@ class AppModel private constructor(app: Context) {
     suspend fun refresh() {
         flushOutbox()
         scope.launch { loadProfile() }
+        scope.launch { sendProofs() }
         try {
             if (me == null) { me = backend.me(); openRecords() }
             // With a company, the route of today may have been assigned after another one was opened.
@@ -328,7 +332,7 @@ class AppModel private constructor(app: Context) {
             paywall = PaywallReason.STOPS
             false
         } else {
-            val door = records.place(d.placeKey)?.point  // the door the driver saved
+            val door = if (r.company == null) records.place(d.placeKey)?.point else null  // the door the driver saved
             setWork(backend.addDelivery(r.id, if (door == null) d else d.copy(lat = door.lat, lng = door.lng)))
             true
         }
@@ -337,10 +341,10 @@ class AppModel private constructor(app: Context) {
         false
     }
 
-    suspend fun updateDetails(d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow): Boolean {
+    suspend fun updateDetails(d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad? = null): Boolean {
         val r = work ?: return false
         return try {
-            setWork(backend.updateDetails(r.id, d, phone, notes, size, window))
+            setWork(backend.updateDetails(r.id, d, phone, notes, size, window, load))
             if (r.id == route?.id && r.status == RouteStatus.IN_PROGRESS && d.window != window) scope.launch { measureAgain() }
             true
         } catch (e: Exception) { error = e.message; false }
@@ -486,10 +490,14 @@ class AppModel private constructor(app: Context) {
             pendingEvents.removeAll { e -> batch.any { it.id == e.id } }
             saveOutbox()
             updateRoute(fresh)
+            scope.launch { sendProofs() }
         } catch (_: Exception) {
             // Offline or server error: keep the queue for the next attempt.
         }
     }
+
+    /** Back in the app: what was marked or signed without network goes out now. */
+    fun sendPending() { scope.launch { flushOutbox(); sendProofs() } }
 
     private fun saveOutbox() = runCatching { outboxFile.writeText(json.encodeToString(pendingEvents.toList())) }
 

@@ -57,6 +57,6 @@ class MainActivity : ComponentActivity() {
         model.link = link
     }
 
-    override fun onStart() { super.onStart(); model.inFront = true }
+    override fun onStart() { super.onStart(); model.inFront = true; model.sendPending() }
     override fun onStop() { model.inFront = false; super.onStop() }
 }

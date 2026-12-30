@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -73,6 +75,11 @@ import androidx.compose.ui.window.DialogProperties
 import app.rutea.android.core.ApiError
 import app.rutea.android.core.CompanyRouteChange
 import app.rutea.android.core.Day
+import app.rutea.android.core.DeliveryStatus
+import app.rutea.android.core.load
+import app.rutea.android.core.loadProblems
+import app.rutea.android.core.parcelsText
+import app.rutea.android.core.sharedProof
 import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.Fmt
 import app.rutea.android.core.GeocodeCandidate
@@ -187,7 +194,7 @@ private fun RouteRow(fleet: CompanyModel, r: RouteSummaryDto, onClick: () -> Uni
     }
 }
 
-private enum class Picking { DAY, TIME, START, ADDRESS, SCAN, DRIVER }
+private enum class Picking { DAY, TIME, START, ADDRESS, SCAN, SHEET, DRIVER }
 
 /** A new route (`routeId` null), or one of the company's: day, start, stops and who does it. */
 @Composable
@@ -204,6 +211,7 @@ fun CompanyRoutePage(fleet: CompanyModel, routeId: String?, onClose: () -> Unit)
     var picking by remember { mutableStateOf<Picking?>(null) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DeliveryDto?>(null) }
+    var proof by remember { mutableStateOf<DeliveryDto?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf<RouteDto?>(null) }
 
@@ -305,23 +313,26 @@ fun CompanyRoutePage(fleet: CompanyModel, routeId: String?, onClose: () -> Unit)
         RowCard {
             if (editable) {
                 Box {
-                    InfoRow(Icons.Filled.Add, "Añadir paradas", "Escanear o escribir", enabled = !saving, onClick = { adding = true }) { Chevron() }
+                    InfoRow(Icons.Filled.Add, "Añadir paradas", "Escanear, escribir o Excel", enabled = !saving, onClick = { adding = true }) { Chevron() }
                     DropdownMenu(adding, { adding = false }) {
                         DropdownMenuItem({ Text("Escanear etiquetas") }, leadingIcon = { Icon(Icons.Filled.CenterFocusWeak, null) }, onClick = { adding = false; add(Picking.SCAN) })
                         DropdownMenuItem({ Text("Añadir dirección") }, leadingIcon = { Icon(Icons.Filled.Add, null) }, onClick = { adding = false; add(Picking.ADDRESS) })
+                        DropdownMenuItem({ Text("Importar hoja de cálculo") }, leadingIcon = { Icon(Icons.Filled.TableChart, null) }, onClick = { adding = false; add(Picking.SHEET) })
                     }
                 }
                 if (stops.isNotEmpty()) RowLine()
             }
-            var i = 0
-            Rows(stops) { d -> StopRow(d, d.sequence ?: ++i, editable, onEdit = { editing = d }) { scope.launch { model.removeDelivery(d) } } }
+            // The order on screen: right after adding stops, only some of them have a place in the plan.
+            Rows(stops) { d -> StopRow(d, stops.indexOf(d) + 1, editable, onEdit = { editing = d }, onProof = { proof = d }) { scope.launch { model.removeDelivery(d) } } }
         }
         if (editable) {
             SectionLabel("¿Quién la hace?")
             RowCard {
                 val m = fleet.member(driver)
+                val problems = m?.let { loadProblems(it, stops) }.orEmpty()
                 if (m != null) InfoRow(fleet.nameOf(m), m.vehicle.name, { Avatar(m.name, fleet.color(m.userId)) }, onClick = { picking = Picking.DRIVER }) { Change() }
                 else InfoRow(Icons.Filled.Person, "Un repartidor", "Elige a quién se la das", onClick = { picking = Picking.DRIVER }) { Chevron() }
+                problems.forEach { WarningLine(it) }
                 RowLine()
                 InfoRow(Icons.AutoMirrored.Filled.CallSplit, "Dividir entre varios", "Rutea reparte las paradas por zonas", enabled = stops.size > 1 && !saving, onClick = {
                     scope.launch { saving = true; if (fleet.perform { apply(null) }) { driver = null; splitting = model.companyDraft }; saving = false }
@@ -348,10 +359,12 @@ fun CompanyRoutePage(fleet: CompanyModel, routeId: String?, onClose: () -> Unit)
         }
         Picking.ADDRESS -> AddAddressSheet(model) { picking = null }
         Picking.SCAN -> Dialog({ picking = null }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { ScanScreen(model) { picking = null } }
+        Picking.SHEET -> ImportSheetPage(model, fleet.id) { picking = null }
         Picking.DRIVER -> DriverPicker(fleet, driver, { picking = null }) { driver = it }
         null -> {}
     }
     editing?.let { StopDetails(model, it) { editing = null } }
+    proof?.let { d -> d.sharedProof?.let { ProofPage(model, it, d.routeId) { proof = null } } }
     splitting?.let { r -> SplitRoutePage(fleet, r, onClose = { splitting = null }) { splitting = null; onClose() } }
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false },
@@ -367,14 +380,15 @@ fun CompanyRoutePage(fleet: CompanyModel, routeId: String?, onClose: () -> Unit)
 }
 
 @Composable
-private fun StopRow(d: DeliveryDto, number: Int, editable: Boolean, onEdit: () -> Unit, onRemove: () -> Unit) {
+private fun StopRow(d: DeliveryDto, number: Int, editable: Boolean, onEdit: () -> Unit, onProof: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 14.dp, end = if (editable) 4.dp else 14.dp, top = if (editable) 4.dp else 10.dp, bottom = if (editable) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StopDot(number, d.status, d.priority)
-        TwoLines(d.line1, listOfNotNull(d.recipientName, d.city, if (editable) null else d.status.label).joinToString(" · "), Modifier.weight(1f))
+        TwoLines(d.line1, listOfNotNull(d.recipientName, d.city, d.load.label, if (editable) null else d.failureReason?.label?.takeIf { d.status == DeliveryStatus.FAILED } ?: d.status.label).joinToString(" · "), Modifier.weight(1f))
+        if (d.proof != null) IconButton(onProof) { Icon(Icons.Filled.Verified, "Ver comprobante", tint = R.primary) }
         if (editable) Box {
             IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Opciones de la parada", tint = R.muted) }
             DropdownMenu(menu, { menu = false }) {
@@ -451,7 +465,8 @@ private fun SplitRoutePage(fleet: CompanyModel, route: RouteDto, onClose: () -> 
                 pieces.forEach { p ->
                     RowLine()
                     val who = fleet.member(p.driverId)?.name.orEmpty()
-                    InfoRow(stopsText(p.deliveryIds.size), "${Fmt.duration(p.durationS)} · ${Fmt.distance(p.distanceM)}", { Avatar(who, fleet.color(p.driverId)) }) { Text(who, style = ts(14, FontWeight.SemiBold, R.muted)) }
+                    InfoRow(stopsText(p.deliveryIds.size), listOfNotNull(Fmt.duration(p.durationS), Fmt.distance(p.distanceM), p.parcels?.let(::parcelsText)).joinToString(" · "), { Avatar(who, fleet.color(p.driverId)) }) { Text(who, style = ts(14, FontWeight.SemiBold, R.muted)) }
+                    loadProblems(who, p.parcels ?: 0, fleet.member(p.driverId)?.vehicle?.capacity?.takeIf { p.overCapacity }, p.missingSkills).forEach { WarningLine(it) }
                 }
             }
         }

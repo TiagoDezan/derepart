@@ -48,6 +48,9 @@ class ApiError(val code: String, private val serverMessage: String? = null) : Ex
             "COMPANY_PLAN_FULL" to "La empresa ya tiene todos los repartidores de su plan.",
             "COMPANY_NO_PLACE" to "Ahora mismo no hay sitio en esta empresa. Avisa a quien te dio el código: puedes volver a usarlo.",
             "ALREADY_MEMBER" to "Ya formas parte de esta empresa.",
+            "IMPORT_UNREADABLE" to "No hemos podido leer este archivo. Guarda la hoja como .xlsx o .csv.",
+            "IMPORT_NO_ADDRESS" to "No encontramos direcciones. La hoja necesita una fila con los títulos de las columnas, y una llamada «Dirección».",
+            "IMPORT_TOO_LONG" to "La hoja tiene más de 150 entregas. Divídela en dos.",
             "PLAN_LIMIT" to "Has llegado al límite del plan gratuito.",
         )
     }
@@ -82,7 +85,11 @@ class ApiClient(context: Context) {
 
     @Serializable private class ErrorWrapper(val error: E) { @Serializable class E(val code: String, val message: String? = null) }
 
-    suspend fun send(method: String, path: String, body: String?, retried: Boolean = false): String {
+    suspend fun send(method: String, path: String, body: String?): String = raw(method, path, body).decodeToString()
+    /** The body as it comes, for images. */
+    suspend fun bytes(path: String): ByteArray = raw("GET", path, null)
+
+    private suspend fun raw(method: String, path: String, body: String?, retried: Boolean = false): ByteArray {
         val token = if (auth.isSignedIn) auth.accessToken() else null
         return try {
             rawSend(method, path, body, token)
@@ -90,11 +97,11 @@ class ApiClient(context: Context) {
             // The token may have been revoked or expired early: refresh once and retry.
             if (e.code != "UNAUTHENTICATED" || token == null || retried) throw e
             auth.refresh(token)
-            send(method, path, body, retried = true)
+            raw(method, path, body, retried = true)
         }
     }
 
-    private suspend fun rawSend(method: String, path: String, body: String?, token: String?): String = withContext(Dispatchers.IO) {
+    private suspend fun rawSend(method: String, path: String, body: String?, token: String?): ByteArray = withContext(Dispatchers.IO) {
         val conn = (URL(baseUrl + path).openConnection() as HttpURLConnection)
         try {
             conn.requestMethod = method
@@ -109,12 +116,12 @@ class ApiClient(context: Context) {
                 conn.outputStream.use { it.write(body.toByteArray()) }
             }
             val status = conn.responseCode
-            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val answer = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
             if (status !in 200..299) {
-                val w = runCatching { json.decodeFromString<ErrorWrapper>(text) }.getOrNull()
+                val w = runCatching { json.decodeFromString<ErrorWrapper>(answer.decodeToString()) }.getOrNull()
                 throw w?.let { ApiError(it.error.code, it.error.message) } ?: ApiError(if (status == 401) "UNAUTHENTICATED" else "INTERNAL")
             }
-            text
+            answer
         } catch (e: ApiError) {
             throw e
         } catch (e: UnknownHostException) {

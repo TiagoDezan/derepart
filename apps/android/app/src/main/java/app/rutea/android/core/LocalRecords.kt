@@ -23,6 +23,10 @@ data class DeliveryProof(
     val receivedBy: String? = null,
     val hasPhoto: Boolean = false,
     val hasSignature: Boolean = false,
+    /** The company that gets a copy. */
+    val company: String? = null,
+    /** Its route, while the copy hasn't arrived. */
+    val sendTo: String? = null,
 )
 
 /** What the driver learned about an address, for the next time. */
@@ -89,6 +93,17 @@ class LocalRecords(private val root: File) {
 
     fun photo(p: DeliveryProof): Bitmap? = if (p.hasPhoto) image("${p.id}-photo.jpg") else null
     fun signature(p: DeliveryProof): Bitmap? = if (p.hasSignature) image("${p.id}-signature.png") else null
+
+    fun upload(p: DeliveryProof) = ProofUpload(
+        p.at, p.addedAt, p.receivedBy?.take(120), photo(p)?.travel(Bitmap.CompressFormat.JPEG, 60), signature(p)?.travel(Bitmap.CompressFormat.PNG, 100),
+    )
+
+    /** False when it could not be written: sending it again and again would never end. */
+    fun sent(id: String): Boolean {
+        val p = proofs[id] ?: return true
+        proofs[id] = p.copy(sendTo = null)
+        return runCatching { write("proofs.json", json.encodeToString(proofs.toMap())) }.isSuccess
+    }
 
     fun remove(id: String) {
         if (proofs.remove(id) == null) return

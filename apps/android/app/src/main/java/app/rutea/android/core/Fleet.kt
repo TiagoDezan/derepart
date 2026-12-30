@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import java.time.Duration
 import java.time.Instant
@@ -56,7 +57,14 @@ data class CompanyDto(
 }
 
 @Serializable
-data class VehicleIdentity(val type: VehicleType = VehicleType.CAR, val plate: String? = null, val brand: String? = null, val model: String? = null) {
+data class VehicleIdentity(
+    val type: VehicleType = VehicleType.CAR,
+    val plate: String? = null,
+    val brand: String? = null,
+    val model: String? = null,
+    /** Parcels that fit; null when nobody has said. */
+    val capacity: Int? = null,
+) {
     /** "Renault Kangoo", or what kind of vehicle it is when nobody has written it. */
     val name: String get() = listOfNotNull(brand?.nilIfEmpty(), model?.nilIfEmpty()).joinToString(" ").ifEmpty { type.label }
 }
@@ -69,6 +77,7 @@ data class CompanyMemberDto(
     val role: CompanyRole = CompanyRole.DRIVER,
     val shareLocation: Boolean = false,
     val vehicle: VehicleIdentity = VehicleIdentity(),
+    val skills: List<String> = emptyList(),
 )
 
 @Serializable
@@ -86,7 +95,17 @@ data class DriverPositionDto(val driver: NamedRef, val routeId: String, val lat:
 }
 
 /** One driver's share of a route being divided, stops in visiting order. */
-@Serializable data class SplitPiece(val driverId: String, val deliveryIds: List<String>, val distanceM: Double = 0.0, val durationS: Double = 0.0)
+@Serializable
+data class SplitPiece(
+    val driverId: String,
+    val deliveryIds: List<String>,
+    val distanceM: Double = 0.0,
+    val durationS: Double = 0.0,
+    val parcels: Int? = null,
+    /** They don't all fit in this driver's vehicle. */
+    val overCapacity: Boolean = false,
+    val missingSkills: List<String> = emptyList(),
+)
 
 @Serializable
 data class NewCompanyRoute(val name: String?, val start: RouteStart, val scheduledOn: String, val departTime: String?, val driverId: String? = null)
@@ -138,8 +157,6 @@ class RemoteFleet(private val api: ApiClient) : FleetBackend {
     @Serializable private class Share(val shareLocation: Boolean)
     @Serializable private class Drivers(val driverIds: List<String>)
     @Serializable private class Pieces(val pieces: List<Piece>) { @Serializable class Piece(val driverId: String, val deliveryIds: List<String>) }
-    /** Every field goes, so that clearing one reaches the server. */
-    @Serializable private class VehicleBody(val type: VehicleType, val plate: String, val brand: String, val model: String)
 
     private fun path(id: String, rest: String = "") = "/api/companies/$id$rest"
 
@@ -155,8 +172,15 @@ class RemoteFleet(private val api: ApiClient) : FleetBackend {
     override suspend fun members(id: String): List<CompanyMemberDto> = api.get(path(id, "/members"))
     override suspend fun setRole(id: String, member: String, role: CompanyRole) { api.send("PATCH", path(id, "/members/$member"), json.encodeToString(Role(role))) }
     override suspend fun setVehicle(id: String, member: String, vehicle: VehicleIdentity) {
-        val body = VehicleBody(vehicle.type, vehicle.plate.orEmpty(), vehicle.brand.orEmpty(), vehicle.model.orEmpty())
-        api.send("PUT", path(id, "/members/$member/vehicle"), json.encodeToString(body))
+        // Every field goes, so that clearing one reaches the server.
+        val body = buildJsonObject {
+            put("type", json.encodeToJsonElement(vehicle.type))
+            put("plate", vehicle.plate.orEmpty())
+            put("brand", vehicle.brand.orEmpty())
+            put("model", vehicle.model.orEmpty())
+            put("capacity", vehicle.capacity)
+        }
+        api.send("PUT", path(id, "/members/$member/vehicle"), body.toString())
     }
     override suspend fun removeMember(id: String, member: String) = api.delete(path(id, "/members/$member"))
     override suspend fun invites(id: String): List<CompanyInviteDto> = api.get(path(id, "/invites"))

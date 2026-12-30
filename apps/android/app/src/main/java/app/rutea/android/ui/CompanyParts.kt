@@ -54,6 +54,7 @@ import app.rutea.android.core.DriverPositionDto
 import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteStatus
 import app.rutea.android.core.RouteSummaryDto
+import app.rutea.android.core.Skill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -84,7 +85,7 @@ class CompanyModel(val id: String, private val first: CompanyDto, val app: AppMo
 
     fun choose(d: LocalDate) { if (d != day) { routes = emptyList(); loaded = false; day = d } }
 
-    suspend fun loadMembers() = quietly { members = backend.members(id) }
+    suspend fun loadMembers() = quietly { members = backend.members(id); app.teamSkills = Skill.union(members.map { it.skills }) }
 
     suspend fun loadRoutes() = quietly {
         val wanted = day

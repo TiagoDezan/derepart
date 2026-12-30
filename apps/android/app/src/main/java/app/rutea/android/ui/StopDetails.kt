@@ -50,6 +50,13 @@ import app.rutea.android.core.LatLng
 import app.rutea.android.core.PackageSize
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.SavedPlaceDto
+import app.rutea.android.core.companyOf
+import app.rutea.android.core.door
+import app.rutea.android.core.fresh
+import app.rutea.android.core.load
+import app.rutea.android.core.proves
+import app.rutea.android.core.saveDoor
+import app.rutea.android.core.sharedProof
 import app.rutea.android.core.window
 import app.rutea.android.core.meters
 import app.rutea.android.core.nilIfEmpty
@@ -60,23 +67,26 @@ import kotlinx.coroutines.launch
 @Composable
 fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val place = model.records.place(d.placeKey)
+    val company = model.companyOf(d)
+    val shared = model.fresh(d).sharedProof
     var phone by remember { mutableStateOf(d.phone.orEmpty()) }
     var notes by remember { mutableStateOf(d.notes.orEmpty()) }
     var size by remember { mutableStateOf(d.packageSize) }
-    var placeNote by remember { mutableStateOf(place?.note.orEmpty()) }
+    var placeNote by remember { mutableStateOf(model.door(d).note.orEmpty()) }
     var window by remember { mutableStateOf(d.window) }
+    var load by remember { mutableStateOf(d.load) }
     var keeping by remember { mutableStateOf<SavedPlaceDto?>(null) }
     var saving by remember { mutableStateOf(false) }
     var proof by remember { mutableStateOf(false) }
 
     fun save() {
-        if (placeNote.nilIfEmpty() != model.records.place(d.placeKey)?.note) model.records.update(d.placeKey) { it.copy(note = placeNote.nilIfEmpty()) }
-        // The note of the address lives in the phone: without other changes there is nothing to send.
-        if (phone.nilIfEmpty() == d.phone && notes.nilIfEmpty() == d.notes && size == d.packageSize && window == d.window) return onClose()
         scope.launch {
             saving = true
-            val ok = model.updateDetails(d, phone.nilIfEmpty(), notes.nilIfEmpty(), size, window)
+            val door = model.door(d)
+            val kept = placeNote.nilIfEmpty() == door.note || model.saveDoor(d, placeNote.nilIfEmpty(), door.point)
+            // What is known of the door travels apart: without other changes there is nothing else to send.
+            val same = phone.nilIfEmpty() == d.phone && notes.nilIfEmpty() == d.notes && size == d.packageSize && window == d.window && load == d.load
+            val ok = kept && (same || model.updateDetails(d, phone.nilIfEmpty(), notes.nilIfEmpty(), size, window, if (company == null) null else load))
             saving = false
             if (ok) onClose()
         }
@@ -89,6 +99,7 @@ fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
                 Text(d.line1, style = ts(20, FontWeight.Black, R.ink))
                 Text(d.line2, style = ts(15, color = R.muted))
             }
+            if (company != null) StopLoadFields(model, load) { load = it }
             PackageSizePicker(size) { size = it }
             TimeWindowFields(window) { window = it }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -99,9 +110,9 @@ fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
             SavedPlaceDto.of(d)?.takeIf { p -> model.places.none { it.address == p.address } }?.let { p ->
                 SecondaryButton("Guardar en Mis lugares", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.BookmarkBorder) { keeping = p }
             }
-            if (d.status == DeliveryStatus.DELIVERED || model.records.proofs[d.id] != null) {
-                SecondaryButton(if (model.records.proofs[d.id] == null) "Añadir comprobante" else "Ver comprobante", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.Verified) {
-                    if (model.records.proofs[d.id] != null) proof = true else model.pro(PaywallReason.PROOF) { proof = true }
+            if (d.status == DeliveryStatus.DELIVERED || model.records.proofs[d.id] != null || shared != null) {
+                SecondaryButton(if (model.records.proofs[d.id] == null && shared == null) "Añadir comprobante" else "Ver comprobante", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.Verified) {
+                    if (model.records.proofs[d.id] != null || model.proves(company)) proof = true else model.pro(PaywallReason.PROOF) { proof = true }
                 }
             }
         }
@@ -110,7 +121,11 @@ fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
     keeping?.let { SavedPlaceEditor(model, it) { keeping = null } }
     if (proof) {
         val p = model.records.proofs[d.id]
-        if (p != null) ProofPage(model, p) { proof = false } else ProofCapture(model, d) { proof = false }
+        when {
+            p != null -> ProofPage(model, p) { proof = false }
+            shared != null -> ProofPage(model, shared, d.routeId) { proof = false }
+            else -> ProofCapture(model, d, company) { proof = false }
+        }
     }
 }
 
@@ -151,9 +166,10 @@ private fun PlaceMemoryFields(model: AppModel, d: DeliveryDto, note: String, onN
     var searching by remember { mutableStateOf(false) }
     var far by remember { mutableStateOf<LatLng?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val point = model.records.place(d.placeKey)?.point
+    val door = model.door(d)
+    val ofCompany = model.companyOf(d) != null
     fun distance(p: LatLng) = d.position?.let { p.meters(it) } ?: 0.0
-    fun save(p: LatLng) { model.records.update(d.placeKey) { it.copy(lat = p.lat, lng = p.lng) }; model.vibrate(40) }
+    fun save(p: LatLng) { scope.launch { if (model.saveDoor(d, if (ofCompany) note.nilIfEmpty() else door.note, p)) model.vibrate(40) } }
     fun locate() {
         scope.launch {
             searching = true; problem = null
@@ -168,14 +184,14 @@ private fun PlaceMemoryFields(model: AppModel, d: DeliveryDto, note: String, onN
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Para la próxima vez en esta dirección", style = ts(13, FontWeight.Bold, R.muted))
         NoteField("Código del portal, timbre, por dónde entrar…", note, onNote)
-        if (point != null) {
+        if (door.point != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.PinDrop, null, tint = R.softInk, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(6.dp))
                 Text("Punto exacto guardado", style = ts(15, FontWeight.SemiBold, R.softInk), modifier = Modifier.weight(1f))
-                TextButton({ model.records.update(d.placeKey) { it.copy(lat = null, lng = null) } }) { Text("Quitar", color = R.primary) }
+                TextButton({ scope.launch { model.saveDoor(d, door.note, null) } }) { Text("Quitar", color = R.primary) }
             }
-        } else {
+        } else if (model.companyDraft == null) {  // who plans the route isn't at the door
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = !searching) { locate() },
                 verticalAlignment = Alignment.CenterVertically,
@@ -186,7 +202,14 @@ private fun PlaceMemoryFields(model: AppModel, d: DeliveryDto, note: String, onN
             }
         }
         problem?.let { Text(it, style = ts(13, color = R.warnInk)) }
-        Text("Se guarda solo en este móvil.", style = ts(13, color = R.muted))
+        Text(
+            when {
+                !ofCompany -> "Se guarda solo en este móvil."
+                door.by != null -> "Lo ve todo el equipo. Guardado por ${door.by}."
+                else -> "Lo ve todo el equipo cuando va a esta dirección."
+            },
+            style = ts(13, color = R.muted),
+        )
     }
     far?.let { p ->
         AlertDialog(

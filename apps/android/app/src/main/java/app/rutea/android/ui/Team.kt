@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOff
@@ -46,6 +48,7 @@ import app.rutea.android.core.RouteStatus
 import app.rutea.android.core.RouteSummaryDto
 import app.rutea.android.core.VehicleType
 import app.rutea.android.core.nilIfEmpty
+import app.rutea.android.core.parcelsText
 import app.rutea.android.core.progress
 import app.rutea.android.core.progressText
 import kotlinx.coroutines.launch
@@ -55,6 +58,7 @@ fun TeamPage(fleet: CompanyModel, onClose: () -> Unit) {
     var inviting by remember { mutableStateOf(false) }
     var me by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<String?>(null) }
+    var report by remember { mutableStateOf(false) }
     LaunchedEffect(inviting) { fleet.loadMembers(); fleet.app.loadCompanies() }
     val managers = fleet.members.filter { it.role != CompanyRole.DRIVER }.sortedWith(compareBy({ it.userId != fleet.myId }, { it.name }))
 
@@ -65,6 +69,7 @@ fun TeamPage(fleet: CompanyModel, onClose: () -> Unit) {
                 InfoRow(fleet.nameOf(m), m.role.label, { Avatar(m.name, fleet.color(m.userId)) }, onClick = { if (m.userId == fleet.myId) me = true else opened = m.userId }) { Chevron() }
             }
         }
+        RowCard { InfoRow(Icons.Filled.BarChart, "Informe del equipo", "Entregas de cada uno, por semana o mes", onClick = { report = true }) { Chevron() } }
         if (fleet.drivers.isEmpty()) {
             Hero(Icons.Filled.Groups, "Invita a tus repartidores", "Cada uno entra con un código desde Ajustes > Empresa.")
         } else {
@@ -81,6 +86,7 @@ fun TeamPage(fleet: CompanyModel, onClose: () -> Unit) {
         }
     }
     if (inviting) InvitePage(fleet) { inviting = false }
+    if (report) TeamReportPage(fleet) { report = false }
     if (me) CompanyMePage(fleet.app, fleet.company) { me = false }
     opened?.let { DriverPage(fleet, it) { opened = null } }
 }
@@ -128,6 +134,7 @@ private fun DriverPage(fleet: CompanyModel, id: String, onClose: () -> Unit) {
     var today by remember { mutableStateOf(emptyList<RouteSummaryDto>()) }
     var removing by remember { mutableStateOf(false) }
     var vehicle by remember { mutableStateOf(false) }
+    var skills by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf<String?>(null) }
     var opened by remember { mutableStateOf<String?>(null) }
     Polling(20) {
@@ -155,10 +162,12 @@ private fun DriverPage(fleet: CompanyModel, id: String, onClose: () -> Unit) {
         }
         SectionLabel("Vehículo")
         RowCard {
-            InfoRow(m.vehicle.type.icon, m.vehicle.name, m.vehicle.type.label.takeIf { it != m.vehicle.name }) { m.vehicle.plate?.nilIfEmpty()?.let { Plate(it) } }
+            InfoRow(m.vehicle.type.icon, m.vehicle.name, listOfNotNull(m.vehicle.type.label.takeIf { it != m.vehicle.name }, m.vehicle.capacity?.let { "caben ${parcelsText(it)}" }).joinToString(" · ")) { m.vehicle.plate?.nilIfEmpty()?.let { Plate(it) } }
             RowLine()
             Item("Editar vehículo", color = R.primary, trailing = { Chevron() }) { vehicle = true }
         }
+        SectionLabel("Competencias")
+        RowCard { InfoRow(Icons.Filled.Build, m.skills.joinToString(", ").ifEmpty { "Ninguna" }, "Lo que algunas entregas necesitan", onClick = { skills = true }) { Chevron() } }
         SectionLabel("Ruta de hoy")
         RowCard {
             Rows(today) { r ->
@@ -179,6 +188,7 @@ private fun DriverPage(fleet: CompanyModel, id: String, onClose: () -> Unit) {
             ActionRow("Quitar de la empresa", R.danger) { removing = true }
         }
     }
+    if (skills) MemberSkillsPage(fleet, m) { skills = false }
     if (vehicle) MemberVehiclePage(fleet, m) { vehicle = false }
     following?.let { FollowDriverPage(fleet, id, it) { following = null } }
     opened?.let { CompanyRoutePage(fleet, it) { opened = null } }
@@ -226,7 +236,7 @@ private fun MemberVehiclePage(fleet: CompanyModel, m: CompanyMemberDto, onClose:
                 Item(t.label, leading = { Icon(t.icon, null, tint = R.softInk) }, trailing = { if (v.type == t) Icon(Icons.Filled.Check, "Seleccionado", tint = R.primary) }) { v = v.copy(type = t) }
             }
         }
-        RowCard { VehicleIdentityFields(v) { v = it } }
+        RowCard { VehicleIdentityFields(v, capacity = true) { v = it } }
         Footnote("Lo pueden cambiar el gestor y el propio repartidor. Con una bici, la matrícula no hace falta.")
     }
 }

@@ -79,6 +79,7 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
     var weight by remember { mutableStateOf(text(mine?.truck?.weightT)) }
     var identity by remember { mutableStateOf(mine?.identity ?: VehicleIdentity()) }
     var saving by remember { mutableStateOf(false) }
+    val ofCompany = model.companies.isNotEmpty()
     // Same limits as the server.
     val valid = type != VehicleType.TRUCK || (ok(height, 1.0..5.0) && ok(width, 1.0..4.0) && ok(length, 2.0..30.0) && ok(weight, 0.5..100.0))
 
@@ -92,7 +93,7 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
                 }
             }
             Hint("La ruta, los tiempos y el GPS de Rutea se calculan para este vehículo.")
-            Section(null) { VehicleIdentityFields(identity) { identity = it } }
+            Section(null) { VehicleIdentityFields(identity, capacity = ofCompany) { identity = it } }
             Hint(if (model.companies.isEmpty()) "Es opcional: no cambia la ruta." else "Es opcional: no cambia la ruta. Tu empresa también lo ve.")
             if (type == VehicleType.TRUCK) {
                 Section("Medidas del camión") {
@@ -111,7 +112,7 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
         PrimaryButton("Guardar", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = valid, loading = saving) {
             scope.launch {
                 saving = true
-                val v = (mine ?: VehicleDto()).copy(type = type, plate = identity.plate.orEmpty(), brand = identity.brand.orEmpty(), model = identity.model.orEmpty())
+                val v = (mine ?: VehicleDto()).copy(type = type, plate = identity.plate.orEmpty(), brand = identity.brand.orEmpty(), model = identity.model.orEmpty(), capacity = identity.capacity)
                 val done = model.saveVehicle(if (type == VehicleType.TRUCK) v.copy(truck = TruckSize(number(height), number(width), number(length), number(weight))) else v)
                 saving = false
                 if (done) onClose()
@@ -120,24 +121,30 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
     }
 }
 
-/** Plate, brand and model; the same three wherever a vehicle is written. */
+/** Plate, brand and model; the same three wherever a vehicle is written. `capacity`: only where a company uses it. */
 @Composable
-fun VehicleIdentityFields(v: VehicleIdentity, onChange: (VehicleIdentity) -> Unit) {
+fun VehicleIdentityFields(v: VehicleIdentity, capacity: Boolean, onChange: (VehicleIdentity) -> Unit) {
     IdentityRow("Matrícula", v.plate.orEmpty(), KeyboardCapitalization.Characters) { onChange(v.copy(plate = it.take(16))) }
     Divider()
     IdentityRow("Marca", v.brand.orEmpty(), KeyboardCapitalization.Words) { onChange(v.copy(brand = it.take(40))) }
     Divider()
     IdentityRow("Modelo", v.model.orEmpty(), KeyboardCapitalization.Words) { onChange(v.copy(model = it.take(40))) }
+    if (capacity) {
+        Divider()
+        IdentityRow("Bultos que caben", v.capacity?.toString().orEmpty(), KeyboardCapitalization.None, KeyboardType.Number) { t ->
+            onChange(v.copy(capacity = t.filter { it in '0'..'9' }.take(4).toIntOrNull()?.takeIf { it > 0 }))
+        }
+    }
 }
 
 @Composable
-private fun IdentityRow(label: String, value: String, caps: KeyboardCapitalization, onChange: (String) -> Unit) {
+private fun IdentityRow(label: String, value: String, caps: KeyboardCapitalization, keyboard: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = ts(16, FontWeight.Medium, R.ink))
         BasicTextField(
             value, onChange, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = label }, singleLine = true,
             textStyle = ts(16, color = R.ink).copy(textAlign = TextAlign.End), cursorBrush = SolidColor(R.primary),
-            keyboardOptions = KeyboardOptions(capitalization = caps, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(capitalization = caps, autoCorrectEnabled = false, keyboardType = keyboard),
             decorationBox = { field -> Box(contentAlignment = Alignment.CenterEnd) { if (value.isEmpty()) Text("—", style = ts(16, color = R.muted)); field() } },
         )
     }

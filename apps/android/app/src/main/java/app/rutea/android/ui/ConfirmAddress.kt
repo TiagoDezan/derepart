@@ -53,6 +53,7 @@ import app.rutea.android.core.PlaceSuggestion
 import app.rutea.android.core.PlaceMemory
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RecognitionResult
+import app.rutea.android.core.StopLoad
 import app.rutea.android.core.TimeWindow
 import app.rutea.android.core.nilIfEmpty
 import app.rutea.android.core.notes
@@ -74,7 +75,7 @@ private sealed interface PointSource {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: String, onDone: () -> Unit) {
+fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: String, slot: TimeWindow = TimeWindow(), parcels: StopLoad = StopLoad(), onDone: () -> Unit) {
     val f = result.fields
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(f.recipientName.orEmpty()) }
@@ -85,7 +86,9 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
     var city by remember { mutableStateOf(f.city.orEmpty()) }
     var phone by remember { mutableStateOf(f.phone.orEmpty()) }
     var priority by remember { mutableStateOf(if (f.notes?.lowercase()?.contains("urgente") == true) Priority.URGENT else Priority.NORMAL) }
-    var window by remember { mutableStateOf(TimeWindow()) }
+    var window by remember { mutableStateOf(slot) }
+    var load by remember { mutableStateOf(parcels) }
+    val ofCompany = model.work?.company != null
     fun typed() = AddressFields(street.trim(), number.nilIfEmpty(), postalCode.nilIfEmpty(), city.nilIfEmpty())
     var candidate by remember { mutableStateOf<GeocodeCandidate?>(result.geocode?.best) }
     // The address the candidate answers to: editing any of it asks for a new search.
@@ -165,7 +168,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
             val exact = source == PointSource.Geocoder && !approximate
             val line = listOf(listOfNotNull(a.street, a.number).joinToString(", "), listOfNotNull(a.postalCode, a.city).joinToString(" "))
                 .filter { it.isNotBlank() }.joinToString(", ")
-            val door = model.records.place(PlaceMemory.key(a.street, a.number, a.postalCode, a.city))?.point
+            val door = if (ofCompany) null else model.records.place(PlaceMemory.key(a.street, a.number, a.postalCode, a.city))?.point
             val d = NewDelivery(
                 recipientName = name.nilIfEmpty(), phone = phone.nilIfEmpty(), street = a.street,
                 number = a.number, complement = complement.nilIfEmpty(),
@@ -177,6 +180,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
                 timeWindowStart = window.start, timeWindowEnd = window.end,
                 source = if (result.usedAi) "ai" else "ocr",
                 confidence = (if (approximate) minOf(0.5, result.confidence) else result.confidence).coerceIn(0.0, 1.0),
+                parcels = if (ofCompany) load.parcels else null, skills = if (ofCompany) load.skills else null,
             )
             val ok = model.addDelivery(d, isPro)
             saving = false
@@ -298,6 +302,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
                     )
                 }
             }
+            if (ofCompany) StopLoadFields(model, load) { load = it }
             PackageSizePicker(packageSize) { packageSize = it }
             TimeWindowFields(window) { window = it }
         }

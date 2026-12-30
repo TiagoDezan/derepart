@@ -113,6 +113,17 @@ import app.rutea.android.core.RouteExport
 import app.rutea.android.core.window
 import app.rutea.android.core.RoutePresence
 import app.rutea.android.core.placeKey
+import app.rutea.android.core.StopLoad
+import app.rutea.android.core.companyOf
+import app.rutea.android.core.door
+import app.rutea.android.core.load
+import app.rutea.android.core.proves
+import app.rutea.android.core.trackingLink
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Inventory2
+import kotlinx.coroutines.async
 import com.google.android.play.core.review.ReviewManagerFactory
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -159,7 +170,7 @@ fun DeliveryModeScreen(model: AppModel, onBack: () -> Unit) {
             BackHandler(fullMap) { fullMap = false }
             FullMapScreen(model, embedded = !fullMap, onClose = { if (fullMap) fullMap = false else onBack() }, onDone = ::deliver, onFail = { failing = it })
         }
-        d != null -> StopCard(model, route, d, onBack, onMap = { fullMap = true }, onDone = ::deliver, onProof = { stop -> model.pro(PaywallReason.PROOF) { proving = stop } }, onFail = { failing = it }, onFinish = { confirmFinish = true },
+        d != null -> StopCard(model, route, d, onBack, onMap = { fullMap = true }, onDone = ::deliver, onProof = { stop -> if (model.proves(route.company)) proving = stop else model.paywall = PaywallReason.PROOF }, onFail = { failing = it }, onFinish = { confirmFinish = true },
             onSummary = { summary = true }, onRecalc = { scope.launch { model.optimize(route.optimizationMode, model.store.isPro, fromHere = true) } })
         else -> {
             LaunchedEffect(route.id) {
@@ -177,7 +188,7 @@ fun DeliveryModeScreen(model: AppModel, onBack: () -> Unit) {
         }
     }
 
-    proving?.let { ProofCapture(model, it) { proving = null } }
+    proving?.let { ProofCapture(model, it, model.companyOf(it)) { proving = null } }
     if (summary) DaySummaryPage(model, DaySummary.dayOf(route.startedAt ?: route.createdAt) ?: LocalDate.now()) { summary = false }
 
     failing?.let { f ->
@@ -275,6 +286,7 @@ private fun StopCard(
                     Text(d.line1, style = ts(18, FontWeight.Medium, R.ink))
                     Text(d.line2, style = ts(16, color = R.muted))
                     d.notes?.let { Text(it, style = ts(14, color = R.muted), modifier = Modifier.padding(top = 4.dp)) }
+                    LoadChips(d.load)
                     PlaceMemoryCard(model, d)
                 }
                 PrimaryButton(d.legDistanceM?.let { "Navegar · ${Fmt.distance(it)}" } ?: "Navegar", icon = Icons.Filled.Navigation) { model.navigate(context, d) }
@@ -322,11 +334,27 @@ private fun StopCard(
     }
 }
 
-/** What the driver wrote down the last time they were at this address. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoadChips(load: StopLoad) {
+    val chips = listOfNotNull(load.label?.let { it to Icons.Filled.Inventory2 }) + load.skills.map { it to Icons.Filled.Build }
+    if (chips.isEmpty()) return
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        chips.forEach { (text, icon) ->
+            Row(Modifier.clip(CircleShape).background(R.soft).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(icon, null, tint = R.softInk, modifier = Modifier.size(15.dp))
+                Text(text, style = ts(14, FontWeight.Bold, R.softInk))
+            }
+        }
+    }
+}
+
+/** What the driver, or the team, wrote down the last time they were at this address. */
 @Composable
 private fun PlaceMemoryCard(model: AppModel, d: DeliveryDto) {
-    val p = model.records.place(d.placeKey) ?: return
-    p.note?.let { note ->
+    val door = model.door(d)
+    val visits = model.records.place(d.placeKey)?.visits ?: 0
+    door.note?.let { note ->
         Row(
             Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(R.soft).padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -336,7 +364,8 @@ private fun PlaceMemoryCard(model: AppModel, d: DeliveryDto) {
             Text(note, style = ts(16, FontWeight.SemiBold, R.ink))
         }
     }
-    if (p.visits > 0) Text("Entregas anteriores aquí: ${p.visits}", style = ts(13, color = R.muted), modifier = Modifier.padding(top = 2.dp))
+    door.by?.let { Text("Guardado por $it", style = ts(13, color = R.muted), modifier = Modifier.padding(top = 2.dp)) }
+    if (visits > 0) Text("Entregas anteriores aquí: $visits", style = ts(13, color = R.muted), modifier = Modifier.padding(top = 2.dp))
 }
 
 /** Opens WhatsApp or Messages with the text written; the driver checks it and sends it. */
@@ -350,7 +379,8 @@ private fun MessageButton(model: AppModel, d: DeliveryDto, phone: String, modifi
         menu = false
         scope.launch {
             writing = true
-            val text = CustomerMessage.text(model.customerMoment(d), d.streetLine, d.country)
+            val link = async { model.trackingLink(d) }
+            val text = CustomerMessage.text(model.customerMoment(d), d.streetLine, d.country, link = link.await())
             writing = false
             val ok = intent(text)?.let { runCatching { context.startActivity(it) }.isSuccess } ?: false
             if (!ok) model.error = "No se ha podido abrir la app de mensajes."

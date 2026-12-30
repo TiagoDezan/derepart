@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
  * What the app needs from the server. [RemoteBackend] talks to apps/api;
  * [DemoBackend] keeps everything on the device (demo mode, store review, previews).
  */
-interface Backend : FleetBackend {
+interface Backend : FleetBackend, CompanyToolsBackend {
     suspend fun me(): MeDto
     suspend fun activeRoute(): RouteDto?
     suspend fun routes(): List<RouteSummaryDto>
@@ -19,8 +19,8 @@ interface Backend : FleetBackend {
     suspend fun deleteRoute(id: String)
     suspend fun updateStart(routeId: String, start: LatLng, label: String): RouteDto
     suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto
-    /** Phone, notes and size. An empty field clears it. */
-    suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow): RouteDto
+    /** Phone, notes and size. An empty field clears it. `load`: only for the stops of a company. */
+    suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?): RouteDto
     suspend fun removeDelivery(routeId: String, deliveryId: String): RouteDto
     /** `first`: the stop the driver wants to begin with. `keepOrder`: only measure the order as it is. */
     suspend fun optimize(routeId: String, mode: OptimizationMode, position: LatLng?, first: String?, keepOrder: Boolean): OptimizeResultDto
@@ -51,7 +51,7 @@ interface Backend : FleetBackend {
     suspend fun syncPurchase(productId: String, purchaseToken: String)
 }
 
-class RemoteBackend(private val api: ApiClient) : Backend, FleetBackend by RemoteFleet(api) {
+class RemoteBackend(private val api: ApiClient) : Backend, FleetBackend by RemoteFleet(api), CompanyToolsBackend by RemoteCompanyTools(api) {
     @Serializable private class ActiveWrapper(val route: RouteDto? = null)
     @Serializable private class EventsResult(val route: RouteDto)
     @Serializable private class CreateRoute(val name: String?, val start: Start, val optimizationMode: String = "balanced") {
@@ -79,7 +79,7 @@ class RemoteBackend(private val api: ApiClient) : Backend, FleetBackend by Remot
     override suspend fun updateStart(routeId: String, start: LatLng, label: String): RouteDto =
         api.decode(api.send("PATCH", "/api/routes/$routeId", json.encodeToString(UpdateStart(CreateRoute.Start(start.lat, start.lng, label)))))
     override suspend fun addDelivery(routeId: String, d: NewDelivery): RouteDto = api.post("/api/routes/$routeId/deliveries", d)
-    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow): RouteDto {
+    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?): RouteDto {
         // Nulls must travel, or a field could never be cleared. Priority and country too: older servers reset what is missing.
         val body = buildJsonObject {
             put("phone", phone)
@@ -89,6 +89,7 @@ class RemoteBackend(private val api: ApiClient) : Backend, FleetBackend by Remot
             put("country", d.country)
             put("timeWindowStart", window.start)
             put("timeWindowEnd", window.end)
+            if (load != null) { put("parcels", load.parcels); put("skills", json.encodeToJsonElement(load.skills)) }
         }
         return api.decode(api.send("PATCH", "/api/routes/$routeId/deliveries/${d.id}", body.toString()))
     }
@@ -108,7 +109,7 @@ class RemoteBackend(private val api: ApiClient) : Backend, FleetBackend by Remot
     override suspend fun directions(from: LatLng, to: LatLng, routeId: String?): DirectionsDto = api.post("/api/directions", Directions(from, to, routeId))
     override suspend fun config(): PublicConfigDto = api.get("/api/config")
     override suspend fun vehicle(): VehicleDto? = api.get<List<VehicleDto>>("/api/vehicles").let { all -> all.firstOrNull { it.isDefault } ?: all.firstOrNull() }
-    override suspend fun saveVehicle(v: VehicleDto): VehicleDto = if (v.id.isEmpty()) api.post("/api/vehicles", v) else api.put("/api/vehicles/${v.id}", v)
+    override suspend fun saveVehicle(v: VehicleDto): VehicleDto = if (v.id.isEmpty()) api.post("/api/vehicles", v.body()) else api.put("/api/vehicles/${v.id}", v.body())
     // null means "my own vehicle", so it has to travel.
     override suspend fun updateVehicle(routeId: String): RouteDto = api.decode(api.send("PATCH", "/api/routes/$routeId", """{"vehicleId":null}"""))
     override suspend fun places(): List<SavedPlaceDto> = api.get("/api/places")
