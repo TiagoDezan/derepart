@@ -29,6 +29,7 @@ struct SavedPlacesView: View {
                     .allowsHitTesting(false)
             }
         }
+        .aboveMenu()
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .navigationTitle("Mis lugares")

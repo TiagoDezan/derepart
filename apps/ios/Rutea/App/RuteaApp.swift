@@ -83,7 +83,6 @@ struct MainView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: model.hideTabBar ? 0 : 96) }
 
             if !model.hideTabBar {
                 FloatingTabBar(tab: $tab, onScan: { scanning = true })
@@ -112,6 +111,14 @@ struct MainView: View {
 
     /// Hoy is in front, and the App Store has said whether there is a subscription.
     private var quiet: Bool { phase == .active && !model.splashing && store.checked && tab == .hoy && !model.hideTabBar && !scanning }
+}
+
+extension View {
+    /// Room for the floating menu under the last row. It goes on the scrolling view itself:
+    /// a navigation stack doesn't pass on an inset set outside it.
+    func aboveMenu(_ on: Bool = true) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: on ? 96 : 0) }
+    }
 }
 
 /// Floating menu with the scanner as the central action.

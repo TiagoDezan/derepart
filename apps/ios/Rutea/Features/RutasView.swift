@@ -55,6 +55,7 @@ struct RutasView: View {
                     }
                 }
             }
+            .aboveMenu()
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Rutas")
@@ -112,6 +113,7 @@ struct ResumenView: View {
                 }
                 .padding(16)
             }
+            .aboveMenu()
             .background(Theme.background)
             .navigationTitle("Resumen")
             .refreshable { stats = try? await model.backend.stats() }

@@ -77,6 +77,7 @@ struct VehicleView: View {
                 .font(.footnote).foregroundStyle(Theme.warnInk)
             }
         }
+        .aboveMenu(!closable)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .navigationTitle("Vehículo")
