@@ -330,12 +330,23 @@ export interface StatsDto {
 
 // ---- companies ----
 
+/** Rutea Empresas, paid by the owner. Without it nobody joins and no route is planned. */
+export interface CompanyPlanDto {
+  active: boolean;
+  /** Drivers the plan covers (0 without a plan) and how many there are; managers don't count. */
+  maxDrivers: number;
+  drivers: number;
+  until: string | null;
+}
+
 export interface CompanyDto {
   id: string;
   name: string;
   role: MembershipRole;
   /** The caller lets the company see where they are while driving one of its routes. */
   shareLocation: boolean;
+  /** Only for managers. */
+  plan: CompanyPlanDto | null;
 }
 
 export interface CompanyMemberDto {

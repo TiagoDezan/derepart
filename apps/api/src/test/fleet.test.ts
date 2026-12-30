@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import { dayInZone, momentInZone } from '../modules/routes/timeWindows';
+import { savePurchase } from '../modules/fleet/plans';
 import { FIXTURE_ADDRESSES, testDeps } from './fakes';
 
 const start = { label: 'Almacén', lat: 36.62226, lng: -4.49986 };
@@ -46,6 +47,8 @@ describe('companies with several drivers', () => {
     app = await buildApp(deps);
     [boss, ana, luis, stranger] = [await client('Marta'), await client('Ana'), await client('Luis'), await client('Otro')];
     company = (await boss<CompanyDto>('POST', '/api/companies', { name: 'Reparto Sur' })).body;
+    const now = new Date();
+    await savePurchase(deps.db, boss.id, { store: 'apple', reference: '1', maxDrivers: 15, until: new Date(Date.now() + 30 * 86_400_000), purchasedAt: now, checkedAt: now });
   });
   afterAll(async () => {
     await app.close();

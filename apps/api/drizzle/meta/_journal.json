@@ -64,6 +64,13 @@
       "when": 1798624288454,
       "tag": "0008_vehicle_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798630608300,
+      "tag": "0009_company_plans",
+      "breakpoints": true
     }
   ]
 }

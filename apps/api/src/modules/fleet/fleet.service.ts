@@ -26,7 +26,9 @@ import { AppError } from '../../lib/errors';
 import { sanitizeMatrix } from '../../optimization/evaluator';
 import { solve } from '../../optimization/solver';
 import type { RoutesService } from '../routes/routes.service';
+import type { PlayVerifier } from '../googlePlay';
 import { releaseRoutes } from './membership';
+import { assertPlan, companyPlan, lockPlan } from './plans';
 import { splitTour } from './split';
 
 /** No 0/O, 1/I/L: the code is read aloud and typed on a phone. */
@@ -44,6 +46,7 @@ export class FleetService {
   constructor(
     private readonly deps: AppDeps,
     private readonly routes: RoutesService,
+    private readonly play: PlayVerifier | null,
   ) {}
 
   private get db(): Db {
@@ -79,12 +82,13 @@ export class FleetService {
   // ---- companies ----
 
   async companies(ctx: AuthContext): Promise<CompanyDto[]> {
-    return this.db
+    const rows = await this.db
       .select({ id: organizations.id, name: organizations.name, role: memberships.role, shareLocation: memberships.shareLocation })
       .from(memberships)
       .innerJoin(organizations, eq(organizations.id, memberships.orgId))
       .where(and(eq(memberships.userId, ctx.userId), eq(organizations.kind, 'company')))
       .orderBy(asc(organizations.createdAt));
+    return Promise.all(rows.map(async (c) => ({ ...c, plan: isManager(c.role) ? await companyPlan(this.db, this.play, c.id) : null })));
   }
 
   private async company(ctx: AuthContext, orgId: string): Promise<CompanyDto> {
@@ -130,6 +134,7 @@ export class FleetService {
   async invite(ctx: AuthContext, orgId: string, role: MembershipRole): Promise<CompanyInviteDto> {
     if (role === 'driver') await this.assertManager(ctx, orgId);
     else await this.assertOwner(ctx, orgId);
+    await assertPlan(this.db, this.play, orgId, role === 'driver' ? 1 : 0);
     if ((await this.db.$count(companyInvites, this.openInvites(orgId))) >= MAX_OPEN_INVITES) throw conflict('Há convites abertos demais. Apague algum.');
     const code = Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
     const [row] = await this.db
@@ -159,7 +164,9 @@ export class FleetService {
         .where(and(eq(memberships.orgId, invite.orgId), eq(memberships.userId, ctx.userId)));
       if (already) throw conflict('Você já faz parte desta empresa.'); // and the invite stays unused
       if ((await tx.$count(memberships, eq(memberships.orgId, invite.orgId))) >= MAX_MEMBERS) throw conflict('Esta empresa já está completa.');
+      await lockPlan(tx as unknown as Db, invite.orgId);
       await tx.insert(memberships).values({ orgId: invite.orgId, userId: ctx.userId, role: invite.role });
+      await assertPlan(tx as unknown as Db, this.play, invite.orgId); // with this person already in
       return invite.orgId;
     });
     return this.company(ctx, orgId);
@@ -209,7 +216,12 @@ export class FleetService {
   async setRole(ctx: AuthContext, orgId: string, userId: string, role: MembershipRole) {
     await this.assertOwner(ctx, orgId);
     if ((await this.roleIn(orgId, userId)) === 'owner') throw conflict('O dono da empresa não pode mudar de papel.');
-    await this.db.update(memberships).set({ role }).where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId)));
+    await this.db.transaction(async (txRaw) => {
+      const tx = txRaw as unknown as Db;
+      await lockPlan(tx, orgId);
+      await tx.update(memberships).set({ role }).where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId)));
+      if (role === 'driver') await assertPlan(tx, this.play, orgId);
+    });
   }
 
   /** A manager takes a driver out, the owner takes anyone out, and anyone but the owner leaves. */
@@ -249,6 +261,7 @@ export class FleetService {
 
   async createRoute(ctx: AuthContext, orgId: string, input: CreateCompanyRouteInput): Promise<RouteDto> {
     await this.assertManager(ctx, orgId);
+    await assertPlan(this.db, this.play, orgId);
     const driverId = input.driverId ?? null;
     if (driverId) await this.assertMember(orgId, [driverId]);
     return this.routes.createRoute(
@@ -260,7 +273,10 @@ export class FleetService {
 
   async updateRoute(ctx: AuthContext, orgId: string, routeId: string, change: UpdateCompanyRouteInput): Promise<RouteDto> {
     const route = await this.companyRoute(ctx, orgId, routeId);
-    if (change.driverId) await this.assertMember(orgId, [change.driverId]);
+    if (change.driverId) {
+      await assertPlan(this.db, this.play, orgId);
+      await this.assertMember(orgId, [change.driverId]);
+    }
     await this.routes.assignRoute(route, change);
     return this.routes.getRoute(ctx, routeId);
   }
@@ -268,6 +284,7 @@ export class FleetService {
   private async divisible(ctx: AuthContext, orgId: string, routeId: string, driverIds: string[]) {
     const route = await this.companyRoute(ctx, orgId, routeId);
     if (!['draft', 'planned'].includes(route.status)) throw conflict('Só dá para dividir uma rota que ainda não começou.');
+    await assertPlan(this.db, this.play, orgId);
     await this.assertMember(orgId, driverIds);
     const stops = await this.db.select().from(deliveries).where(eq(deliveries.routeId, routeId)).orderBy(asc(deliveries.createdAt));
     return { route, stops };

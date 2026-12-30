@@ -65,6 +65,20 @@ export const memberships = pgTable(
   (t) => [uniqueIndex('memberships_org_user_uq').on(t.orgId, t.userId), index('memberships_user_idx').on(t.userId)],
 );
 
+/** Rutea Empresas of an owner, as last verified with the store that sold it. */
+export const companyPlans = pgTable('company_plans', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  store: text('store').$type<'apple' | 'google'>().notNull(),
+  /** Apple: original transaction id. Google: purchase token. */
+  reference: text('reference').notNull(),
+  maxDrivers: integer('max_drivers').notNull(),
+  until: timestamp('until', { withTimezone: true }).notNull(),
+  purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull(),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
+});
+
 /** One-use code that lets a person into a company. */
 export const companyInvites = pgTable(
   'company_invites',

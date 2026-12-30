@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { requireAuth } from '../../auth/auth';
 import type { AppDeps } from '../../context';
 import type { RoutesService } from '../routes/routes.service';
+import type { PlayVerifier } from '../googlePlay';
 import { FleetService } from './fleet.service';
 
 const company = z.object({ id: z.uuid() });
@@ -26,8 +27,8 @@ const dayQuery = z.object({ day: z.iso.date() });
 const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
 const done = (reply: FastifyReply) => reply.status(204).send();
 
-export function fleetHttp(app: FastifyInstance, deps: AppDeps, routesService: RoutesService) {
-  const fleet = new FleetService(deps, routesService);
+export function fleetHttp(app: FastifyInstance, deps: AppDeps, routesService: RoutesService, play: PlayVerifier | null) {
+  const fleet = new FleetService(deps, routesService, play);
 
   app.get('/api/companies', async (req) => fleet.companies(requireAuth(req)));
 
