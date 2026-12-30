@@ -19,8 +19,12 @@ export const PACKAGE_SIZES = ['letter', 'small', 'medium', 'large', 'xl'] as con
 export type PackageSize = (typeof PACKAGE_SIZES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 
-export const VEHICLE_TYPES = ['car', 'motorbike', 'van', 'bicycle', 'other'] as const;
+export const VEHICLE_TYPES = ['car', 'motorbike', 'van', 'bicycle', 'truck', 'other'] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
+
+/** What a saved place is for: warehouse, office, a regular customer… */
+export const PLACE_KINDS = ['warehouse', 'office', 'customer', 'home', 'other'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 export const FAILURE_REASONS = ['absent', 'wrong_address', 'refused', 'closed', 'other'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
@@ -90,6 +94,7 @@ export const LABELS = {
     motorbike: 'Moto',
     van: 'Van',
     bicycle: 'Bicicleta',
+    truck: 'Caminhão',
     other: 'Outro',
   } satisfies Record<VehicleType, string>,
   failureReason: {

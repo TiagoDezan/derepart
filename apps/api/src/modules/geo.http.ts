@@ -3,8 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../auth/auth';
 import type { AppDeps } from '../context';
 import { AppError } from '../lib/errors';
+import type { RoutesService } from './routes/routes.service';
 
-export function geoHttp(app: FastifyInstance, deps: AppDeps) {
+export function geoHttp(app: FastifyInstance, deps: AppDeps, routes: RoutesService) {
   const geoLimit = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 
   app.get('/api/config', async (): Promise<PublicConfigDto> => ({
@@ -12,6 +13,7 @@ export function geoHttp(app: FastifyInstance, deps: AppDeps) {
     mapProvider: deps.maps.routingName,
     trafficAware: deps.maps.capabilities.traffic,
     roadPreferences: deps.maps.capabilities.roadPreferences,
+    vehicles: deps.maps.vehicles,
     geocoders: deps.maps.geocoderNames,
     aiProvider: deps.ai.name,
     maxStops: MAX_STOPS_PER_ROUTE,
@@ -33,9 +35,9 @@ export function geoHttp(app: FastifyInstance, deps: AppDeps) {
 
   /** Directions to one stop for the in-app GPS. POST so that positions never end up in access logs. */
   app.post('/api/directions', { config: geoLimit }, async (req) => {
-    requireAuth(req);
-    const { from, to } = directionsSchema.parse(req.body);
-    return deps.maps.directions(from, to);
+    const ctx = requireAuth(req);
+    const { from, to, routeId } = directionsSchema.parse(req.body);
+    return deps.maps.directions(from, to, await routes.vehicleFor(ctx, routeId));
   });
 
   app.get('/api/geocode/reverse', { config: geoLimit }, async (req) => {

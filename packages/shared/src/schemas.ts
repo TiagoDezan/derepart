@@ -7,6 +7,7 @@ import {
   NAV_APPS,
   OPTIMIZATION_MODES,
   PRIORITIES,
+  PLACE_KINDS,
   VEHICLE_TYPES,
 } from './domain';
 
@@ -80,7 +81,12 @@ export const placeSearchSchema = z.object({
 });
 
 /** Turn-by-turn directions from the driver to one stop. */
-export const directionsSchema = z.object({ from: latLngSchema, to: latLngSchema });
+export const directionsSchema = z.object({
+  from: latLngSchema,
+  to: latLngSchema,
+  /** The route being driven: its vehicle decides the roads. Without it, the driver's own vehicle. */
+  routeId: z.uuid().nullish().transform((v) => v ?? null),
+});
 
 // ---- deliveries -------------------------------------------------------------
 
@@ -187,11 +193,21 @@ export const completeRouteSchema = z.object({
 
 // ---- vehicles / settings / places ---------------------------------------------
 
+const truckSide = (max: number) => z.number().min(0.5).max(max).nullish().transform((v) => v ?? null);
+
+export const truckSizeSchema = z.object({
+  heightM: truckSide(6),
+  widthM: truckSide(5),
+  lengthM: truckSide(40),
+  weightT: truckSide(100),
+});
+
 export const vehicleSchema = z.object({
   name: trimmed(60).min(1).default('Meu veículo'),
   type: z.enum(VEHICLE_TYPES),
   fuelConsumptionL100: z.number().min(0).max(60).nullish().transform((v) => v ?? null),
   fuelPriceEurL: z.number().min(0).max(10).nullish().transform((v) => v ?? null),
+  truck: truckSizeSchema.nullish().transform((v) => v ?? null),
   isDefault: z.boolean().default(true),
 });
 export type VehicleInput = z.input<typeof vehicleSchema>;
@@ -206,8 +222,15 @@ export const settingsSchema = z.object({
 export type SettingsInput = z.infer<typeof settingsSchema>;
 
 export const savedPlaceSchema = z.object({
+  kind: z.enum(PLACE_KINDS).default('other'),
   label: trimmed(60).min(1),
   address: trimmed(300).min(1),
+  /** Parts of the address, so the place can also be added as a stop. */
+  street: optionalText(160),
+  number: optionalText(20),
+  postalCode: optionalText(10),
+  city: optionalText(100),
+  province: optionalText(100),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
 });

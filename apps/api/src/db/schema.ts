@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { RoutePlanDto } from '@derepart/shared';
+import type { RoutePlanDto, TruckSize } from '@derepart/shared';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -126,6 +126,7 @@ export const vehicles = pgTable(
     type: text('type').notNull(),
     fuelConsumptionL100: doublePrecision('fuel_consumption_l100'),
     fuelPriceEurL: doublePrecision('fuel_price_eur_l'),
+    truck: jsonb('truck').$type<TruckSize>(),
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -143,8 +144,14 @@ export const savedPlaces = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull().default('other'),
     label: text('label').notNull(),
     address: text('address').notNull(),
+    street: text('street'),
+    number: text('number'),
+    postalCode: text('postal_code'),
+    city: text('city'),
+    province: text('province'),
     lat: doublePrecision('lat').notNull(),
     lng: doublePrecision('lng').notNull(),
     createdAt: createdAt(),
@@ -173,6 +180,7 @@ export const routes = pgTable(
     startLng: doublePrecision('start_lng'),
     /** Vehicle snapshot at planning time, so history keeps its estimates. */
     vehicleType: text('vehicle_type').notNull().default('car'),
+    truck: jsonb('truck').$type<TruckSize>(),
     fuelConsumptionL100: doublePrecision('fuel_consumption_l100'),
     fuelPriceEurL: doublePrecision('fuel_price_eur_l'),
     plannedDistanceM: doublePrecision('planned_distance_m'),
@@ -270,3 +278,4 @@ export const routeEvents = pgTable(
 export type RouteRow = typeof routes.$inferSelect;
 export type DeliveryRow = typeof deliveries.$inferSelect;
 export type VehicleRow = typeof vehicles.$inferSelect;
+export type PlaceRow = typeof savedPlaces.$inferSelect;

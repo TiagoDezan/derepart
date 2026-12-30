@@ -1,4 +1,4 @@
-import { loginSchema, registerSchema, savedPlaceSchema, settingsSchema, vehicleSchema, type SavedPlaceDto } from '@derepart/shared';
+import { loginSchema, registerSchema, savedPlaceSchema, settingsSchema, vehicleSchema, type SavedPlaceDto, type VehicleType } from '@derepart/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -6,10 +6,11 @@ import { AuthService, CSRF_HEADER, requireAuth, SESSION_COOKIE, setSessionCookie
 import type { AppDeps } from '../context';
 import { savedPlaces, userSettings, vehicles } from '../db/schema';
 import { AppError } from '../lib/errors';
-import { toVehicleDto } from './mappers';
+import { toPlaceDto, toVehicleDto } from './mappers';
 import type { RoutesService } from './routes/routes.service';
 
 const idParams = z.object({ id: z.uuid() });
+const MAX_PLACES = 200;
 const authLimit = { rateLimit: { max: 10, timeWindow: '1 minute' } };
 
 /** The web app relies on the httpOnly cookie; only a native client receives the bearer token. */
@@ -79,6 +80,11 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
   });
 
   // ---- vehicles ----
+  /** A truck planned as a car would be sent under low bridges: better to refuse it. */
+  const assertVehicle = (type: VehicleType) => {
+    if (!deps.maps.vehicles.includes(type)) throw new AppError('VALIDATION', { fields: { type: 'Este veículo ainda não está disponível' } });
+  };
+
   app.get('/api/vehicles', async (req) => {
     const ctx = requireAuth(req);
     const rows = await db
@@ -92,6 +98,7 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
   app.post('/api/vehicles', async (req, reply) => {
     const ctx = requireAuth(req);
     const v = vehicleSchema.parse(req.body);
+    assertVehicle(v.type);
     const row = await db.transaction(async (tx) => {
       if (v.isDefault) {
         await tx.update(vehicles).set({ isDefault: false }).where(and(eq(vehicles.orgId, ctx.orgId), eq(vehicles.userId, ctx.userId)));
@@ -107,6 +114,7 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
     const ctx = requireAuth(req);
     const { id } = idParams.parse(req.params);
     const v = vehicleSchema.parse(req.body);
+    assertVehicle(v.type);
     const row = await db.transaction(async (tx) => {
       if (v.isDefault) {
         await tx.update(vehicles).set({ isDefault: false }).where(and(eq(vehicles.orgId, ctx.orgId), eq(vehicles.userId, ctx.userId)));
@@ -137,15 +145,30 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
       .from(savedPlaces)
       .where(and(eq(savedPlaces.orgId, ctx.orgId), eq(savedPlaces.userId, ctx.userId)))
       .orderBy(asc(savedPlaces.label));
-    return rows.map((p) => ({ id: p.id, label: p.label, address: p.address, lat: p.lat, lng: p.lng }));
+    return rows.map(toPlaceDto);
   });
 
   app.post('/api/places', async (req, reply) => {
     const ctx = requireAuth(req);
     const p = savedPlaceSchema.parse(req.body);
+    const mine = and(eq(savedPlaces.orgId, ctx.orgId), eq(savedPlaces.userId, ctx.userId));
+    if ((await db.$count(savedPlaces, mine)) >= MAX_PLACES) throw new AppError('VALIDATION', { fields: { label: 'Você já tem lugares demais' } });
     const [row] = await db.insert(savedPlaces).values({ ...p, orgId: ctx.orgId, userId: ctx.userId }).returning();
     reply.status(201);
-    return { id: row.id, label: row.label, address: row.address, lat: row.lat, lng: row.lng };
+    return toPlaceDto(row);
+  });
+
+  app.put('/api/places/:id', async (req): Promise<SavedPlaceDto> => {
+    const ctx = requireAuth(req);
+    const { id } = idParams.parse(req.params);
+    const p = savedPlaceSchema.parse(req.body);
+    const [row] = await db
+      .update(savedPlaces)
+      .set(p)
+      .where(and(eq(savedPlaces.id, id), eq(savedPlaces.orgId, ctx.orgId), eq(savedPlaces.userId, ctx.userId)))
+      .returning();
+    if (!row) throw new AppError('NOT_FOUND');
+    return toPlaceDto(row);
   });
 
   app.delete('/api/places/:id', async (req, reply) => {

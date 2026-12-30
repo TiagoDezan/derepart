@@ -69,7 +69,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean | object 
   app.get('/api/health', async () => ({ ok: true }));
   const routesService = routesHttp(app, deps);
   accountHttp(app, deps, routesService);
-  geoHttp(app, deps);
+  geoHttp(app, deps, routesService);
   recognitionHttp(app, deps);
   statsHttp(app, deps);
   billingHttp(app, deps);

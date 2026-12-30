@@ -5,14 +5,16 @@ import type {
   FailureReason,
   OptimizationMode,
   PackageSize,
+  PlaceKind,
   Priority,
   RouteDto,
   RouteStatus,
   RouteSummaryDto,
+  SavedPlaceDto,
   VehicleDto,
   VehicleType,
 } from '@derepart/shared';
-import type { DeliveryRow, RouteRow, VehicleRow } from '../db/schema';
+import type { DeliveryRow, PlaceRow, RouteRow, VehicleRow } from '../db/schema';
 import type { FieldCipher } from '../lib/crypto';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -107,6 +109,7 @@ export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher
       type: r.vehicleType as VehicleType,
       fuelConsumptionL100: r.fuelConsumptionL100,
       fuelPriceEurL: r.fuelPriceEurL,
+      truck: r.truck ?? null,
     },
     plan: r.plan ?? null,
     deliveries,
@@ -120,6 +123,23 @@ export function toVehicleDto(v: VehicleRow): VehicleDto {
     type: v.type as VehicleType,
     fuelConsumptionL100: v.fuelConsumptionL100,
     fuelPriceEurL: v.fuelPriceEurL,
+    truck: v.truck ?? null,
     isDefault: v.isDefault,
+  };
+}
+
+export function toPlaceDto(p: PlaceRow): SavedPlaceDto {
+  return {
+    id: p.id,
+    kind: p.kind as PlaceKind,
+    label: p.label,
+    address: p.address,
+    street: p.street,
+    number: p.number,
+    postalCode: p.postalCode,
+    city: p.city,
+    province: p.province,
+    lat: p.lat,
+    lng: p.lng,
   };
 }

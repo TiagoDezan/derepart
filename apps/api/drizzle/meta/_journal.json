@@ -43,6 +43,13 @@
       "when": 1796318155743,
       "tag": "0005_package_size",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798621930850,
+      "tag": "0006_places_and_vehicles",
+      "breakpoints": true
     }
   ]
 }

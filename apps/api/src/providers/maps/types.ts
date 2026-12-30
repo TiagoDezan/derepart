@@ -7,15 +7,20 @@ import type {
   OptimizationMode,
   PlaceSuggestion,
   RouteComplexity,
+  TruckSize,
   VehicleType,
 } from '@derepart/shared';
 import type { SolveResult, SolverStop } from '../../optimization/types';
 
 export interface RoutingOptions {
   vehicle: VehicleType;
+  /** Only for trucks. */
+  truck?: TruckSize | null;
   mode: OptimizationMode;
   departureAt?: Date;
 }
+
+export type VehicleOptions = Pick<RoutingOptions, 'vehicle' | 'truck'>;
 
 export interface Matrix {
   /** seconds; `null` = no route between the pair. */
@@ -59,7 +64,7 @@ export interface RoutingProvider {
 
 /** Turn-by-turn directions between two points. */
 export interface DirectionsProvider {
-  directions(from: LatLng, to: LatLng): Promise<DirectionsDto>;
+  directions(from: LatLng, to: LatLng, opts: VehicleOptions): Promise<DirectionsDto>;
 }
 
 /** Raw candidate from a geocoder, before validation/scoring. */
@@ -120,11 +125,13 @@ export interface MapProvider {
   readonly routingName: string;
   readonly geocoderNames: string[];
   readonly capabilities: ProviderCapabilities;
+  /** Vehicles that can be planned with the configured engines. */
+  readonly vehicles: VehicleType[];
   geocode(address: GeocodeRequest): Promise<GeocodeResponse>;
   reverseGeocode(lat: number, lng: number): Promise<GeocodeCandidate | null>;
   /** Never throws because of a provider: no suggestions is a valid answer while typing. */
   searchPlaces(text: string, near: LatLng | null): Promise<PlaceSuggestion[]>;
-  directions(from: LatLng, to: LatLng): Promise<DirectionsDto>;
+  directions(from: LatLng, to: LatLng, opts: VehicleOptions): Promise<DirectionsDto>;
   calculateRoute(origin: LatLng, destination: LatLng, waypoints: LatLng[], opts: RoutingOptions): Promise<RouteResult>;
   calculateMatrix(locations: LatLng[], opts: RoutingOptions): Promise<Matrix>;
   optimizeRoute(req: OptimizeRequest): Promise<OptimizeResponse>;
