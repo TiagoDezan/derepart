@@ -34,21 +34,12 @@ export interface SettingsDto {
   retentionDays: number;
 }
 
-/** Size of a truck: narrow, low or weak roads are avoided. null = the usual size of a truck. */
-export interface TruckSize {
-  heightM: number | null;
-  widthM: number | null;
-  lengthM: number | null;
-  weightT: number | null;
-}
-
 export interface VehicleDto {
   id: string;
   name: string;
   type: VehicleType;
   fuelConsumptionL100: number | null;
   fuelPriceEurL: number | null;
-  truck: TruckSize | null;
   isDefault: boolean;
 }
 
@@ -177,7 +168,6 @@ export interface RouteDto extends RouteSummaryDto {
     type: VehicleType;
     fuelConsumptionL100: number | null;
     fuelPriceEurL: number | null;
-    truck: TruckSize | null;
   };
   plan: RoutePlanDto | null;
   deliveries: DeliveryDto[];
@@ -329,8 +319,6 @@ export interface PublicConfigDto {
   mapProvider: string;
   trafficAware: boolean;
   roadPreferences: boolean;
-  /** Vehicles this server can plan for: truck needs an engine that knows heights and weights. */
-  vehicles: VehicleType[];
   geocoders: string[];
   aiProvider: string | null;
   maxStops: number;

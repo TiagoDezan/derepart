@@ -1,4 +1,4 @@
-import type { OptimizeResultDto, PublicConfigDto, RouteDto, SavedPlaceDto, VehicleDto } from '@derepart/shared';
+import type { OptimizeResultDto, RouteDto, SavedPlaceDto, VehicleDto } from '@derepart/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
@@ -23,7 +23,6 @@ const start = { label: 'Almacén', lat: 36.62226, lng: -4.49986 };
 
 describe('vehicles, saved places and time windows', () => {
   const car = new SpyRouting();
-  const truck = new SpyRouting();
   let deps: Awaited<ReturnType<typeof testDeps>>;
   let app: FastifyInstance;
 
@@ -40,7 +39,7 @@ describe('vehicles, saved places and time windows', () => {
 
   beforeAll(async () => {
     deps = await testDeps();
-    const maps = new CompositeMapProvider([new FakeGeocoder(FIXTURE_ADDRESSES)], car, 300, { warn: () => {} }, null, car, { engine: truck, vehicles: ['truck'] });
+    const maps = new CompositeMapProvider([new FakeGeocoder(FIXTURE_ADDRESSES)], car, 300, { warn: () => {} }, null, car);
     app = await buildApp({ ...deps, maps });
     ana = await client('ana@example.com');
   });
@@ -55,7 +54,7 @@ describe('vehicles, saved places and time windows', () => {
     return { street, number, postalCode, city, formattedAddress, lat, lng, ...extra };
   };
 
-  it('plans and guides with the vehicle of the route, truck size included', async () => {
+  it('plans and guides with the vehicle of the route', async () => {
     const route = (await ana<RouteDto>('POST', '/api/routes', { start })).body;
     expect(route.vehicle.type).toBe('car');
     for (const i of [1, 2]) await ana('POST', `/api/routes/${route.id}/deliveries`, stop(i));
@@ -63,41 +62,28 @@ describe('vehicles, saved places and time windows', () => {
     expect(car.asked.at(-1)?.vehicle).toBe('car');
 
     const v = await mine();
-    const size = { heightM: 3.5, widthM: null, lengthM: null, weightT: 7.5 };
-    expect((await ana('PUT', `/api/vehicles/${v.id}`, { ...v, type: 'truck', truck: size })).status).toBe(200);
+    expect((await ana('PUT', `/api/vehicles/${v.id}`, { ...v, type: 'bicycle' })).status).toBe(200);
     const changed = (await ana<RouteDto>('PATCH', `/api/routes/${route.id}`, { vehicleId: null })).body;
-    expect(changed.vehicle).toMatchObject({ type: 'truck', truck: size });
+    expect(changed.vehicle.type).toBe('bicycle');
     expect(changed.plan?.stale).toBe(true);
 
     car.asked = [];
     expect((await ana('POST', `/api/routes/${route.id}/optimize`, {})).status).toBe(200);
-    expect(truck.asked.at(-1)).toMatchObject({ vehicle: 'truck', truck: size });
     await ana('POST', '/api/directions', { from: start, to: start, routeId: route.id });
     await ana('POST', '/api/directions', { from: start, to: start });
-    expect(truck.asked.slice(-2).every((o) => o.vehicle === 'truck')).toBe(true);
-    expect(car.asked).toEqual([]);
-
-    // Another size alone also makes the plan old.
-    await ana('PUT', `/api/vehicles/${v.id}`, { ...v, type: 'truck', truck: { ...size, heightM: 4 } });
-    expect((await ana<RouteDto>('PATCH', `/api/routes/${route.id}`, { vehicleId: null })).body.plan?.stale).toBe(true);
+    expect(car.asked.length).toBeGreaterThan(2);
+    expect(car.asked.every((o) => o.vehicle === 'bicycle')).toBe(true);
     const bob = await client('bob@example.com');
     expect((await bob('POST', '/api/directions', { from: start, to: start, routeId: route.id })).status).toBe(404);
     await ana('PUT', `/api/vehicles/${v.id}`, { ...v, type: 'car' });
   });
 
-  it('does not offer trucks without an engine for them', async () => {
-    expect((await ana<PublicConfigDto>('GET', '/api/config')).body.vehicles).toContain('truck');
-    const plain = await testDeps();
-    const other = await buildApp(plain);
-    expect((await other.inject({ url: '/api/config' })).json().vehicles).toEqual(['car', 'motorbike', 'van', 'bicycle', 'other']);
-    const headers = { 'x-derepart-client': 'native' };
-    const reg = await other.inject({ method: 'POST', url: '/api/auth/register', headers, payload: { name: 'Eva', email: 'eva@example.com', password: 'segredo-123' } });
-    const auth = { ...headers, authorization: `Bearer ${reg.json().token}` };
-    const refused = await other.inject({ method: 'POST', url: '/api/vehicles', headers: auth, payload: { type: 'truck' } });
-    expect(refused.statusCode).toBe(400);
-    await expect(plain.maps.directions(start, start, { vehicle: 'truck' })).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
-    await other.close();
-    await plain.close();
+  it('knows no trucks, and takes what the apps send without minding', async () => {
+    const v = await mine();
+    expect((await ana('PUT', `/api/vehicles/${v.id}`, { ...v, type: 'truck' })).status).toBe(400);
+    // the apps still have a hidden, always empty field for it
+    expect((await ana('PUT', `/api/vehicles/${v.id}`, { ...v, truck: null })).body).toEqual(v);
+    expect((await app.inject('/api/config')).json()).not.toHaveProperty('vehicles');
   });
 
   it('saves, edits and deletes places, each driver only their own', async () => {

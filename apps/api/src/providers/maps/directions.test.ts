@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OsrmRouting } from './routing/osrm';
-import { ValhallaRouting } from './routing/valhalla';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -51,18 +50,5 @@ describe('turn-by-turn directions', () => {
     });
     await osrm.directions({ lat: 0, lng: 0 }, { lat: 1, lng: 1 }, { vehicle: 'bicycle' }).catch(() => {});
     expect(asked).toContain('https://bike.test/route/');
-  });
-
-  it('tells Valhalla the size of the truck, only what is known', async () => {
-    let body: Record<string, unknown> = {};
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-      body = JSON.parse(String(init.body));
-      return Response.json({ code: 'Ok', routes: [{ distance: 1, duration: 1, geometry: 'abc', legs: [{ distance: 1, duration: 1, steps: [] }] }] });
-    });
-    const truck = { heightM: 3.5, widthM: null, lengthM: null, weightT: 7.5 };
-    const r = await new ValhallaRouting('https://valhalla.test', 1000, 50).directions({ lat: 0, lng: 0 }, { lat: 1, lng: 1 }, { vehicle: 'truck', truck });
-    expect(r.geometry).toBe('abc');
-    expect(body).toMatchObject({ costing: 'truck', format: 'osrm', shape_format: 'polyline5', costing_options: { truck: { height: 3.5, weight: 7.5 } } });
-    expect((body.costing_options as { truck: object }).truck).not.toHaveProperty('width');
   });
 });

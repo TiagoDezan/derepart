@@ -193,21 +193,11 @@ export const completeRouteSchema = z.object({
 
 // ---- vehicles / settings / places ---------------------------------------------
 
-const truckSide = (max: number) => z.number().min(0.5).max(max).nullish().transform((v) => v ?? null);
-
-export const truckSizeSchema = z.object({
-  heightM: truckSide(6),
-  widthM: truckSide(5),
-  lengthM: truckSide(40),
-  weightT: truckSide(100),
-});
-
 export const vehicleSchema = z.object({
   name: trimmed(60).min(1).default('Meu veículo'),
   type: z.enum(VEHICLE_TYPES),
   fuelConsumptionL100: z.number().min(0).max(60).nullish().transform((v) => v ?? null),
   fuelPriceEurL: z.number().min(0).max(10).nullish().transform((v) => v ?? null),
-  truck: truckSizeSchema.nullish().transform((v) => v ?? null),
   isDefault: z.boolean().default(true),
 });
 export type VehicleInput = z.input<typeof vehicleSchema>;

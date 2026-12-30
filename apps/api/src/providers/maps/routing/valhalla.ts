@@ -1,8 +1,7 @@
-import { decodePolyline, encodePolyline, type DirectionsDto, type LatLng, type OptimizationMode } from '@derepart/shared';
+import { decodePolyline, encodePolyline, type LatLng, type OptimizationMode, type VehicleType } from '@derepart/shared';
 import { AppError } from '../../../lib/errors';
 import { fetchJson, ProviderHttpError } from '../../../lib/http';
-import type { DirectionsProvider, Matrix, ProviderCapabilities, RouteResult, RoutingOptions, RoutingProvider, VehicleOptions } from '../types';
-import { toDirections, type OsrmRouteResponse } from './osrm';
+import type { Matrix, ProviderCapabilities, RouteResult, RoutingOptions, RoutingProvider } from '../types';
 import { computeComplexity, type StepInfo } from './complexity';
 
 interface ValhallaMatrixResponse {
@@ -22,8 +21,7 @@ interface ValhallaRouteResponse {
 /** Maneuver types that are not decisions: start*, destination*, becomes, continue, stay straight. */
 const NON_MANEUVER_TYPES = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 22]);
 
-function costing({ vehicle }: VehicleOptions): string {
-  if (vehicle === 'truck') return 'truck';
+function costing(vehicle: VehicleType): string {
   if (vehicle === 'bicycle') return 'bicycle';
   if (vehicle === 'motorbike') return 'motorcycle';
   return 'auto';
@@ -33,8 +31,8 @@ function costing({ vehicle }: VehicleOptions): string {
  * Road preferences per profile. These are objective road attributes from OSM
  * (surface, highway class), not a claim about what the driver knows.
  */
-function costingOptions(v: VehicleOptions, mode: OptimizationMode): Record<string, unknown> {
-  const c = costing(v);
+function costingOptions(vehicle: VehicleType, mode: OptimizationMode): Record<string, unknown> {
+  const c = costing(vehicle);
   if (c === 'bicycle') {
     return { bicycle: mode === 'fastest' ? {} : { avoid_bad_surfaces: 0.5 } };
   }
@@ -43,14 +41,11 @@ function costingOptions(v: VehicleOptions, mode: OptimizationMode): Record<strin
     economic: { exclude_unpaved: true },
     balanced: { exclude_unpaved: true, use_tracks: 0, use_living_roads: 0.1, use_highways: 0.8 },
   };
-  if (c !== 'truck') return { [c]: base[mode] };
-  // What the driver left empty keeps Valhalla's size for a big truck: the safe side.
-  const size = { height: v.truck?.heightM, width: v.truck?.widthM, length: v.truck?.lengthM, weight: v.truck?.weightT };
-  return { truck: { ...base[mode], ...Object.fromEntries(Object.entries(size).filter(([, x]) => x != null)) } };
+  return { [c]: base[mode] };
 }
 
 /** Valhalla over OpenStreetMap: like OSRM, no live traffic, but road preferences per request. */
-export class ValhallaRouting implements RoutingProvider, DirectionsProvider {
+export class ValhallaRouting implements RoutingProvider {
   readonly name = 'valhalla';
   readonly capabilities: ProviderCapabilities;
 
@@ -67,8 +62,8 @@ export class ValhallaRouting implements RoutingProvider, DirectionsProvider {
     const res = await this.call<ValhallaMatrixResponse>('/sources_to_targets', {
       sources: locs,
       targets: locs,
-      costing: costing(opts),
-      costing_options: costingOptions(opts, opts.mode),
+      costing: costing(opts.vehicle),
+      costing_options: costingOptions(opts.vehicle, opts.mode),
       units: 'kilometers',
     });
     const n = points.length;
@@ -86,8 +81,8 @@ export class ValhallaRouting implements RoutingProvider, DirectionsProvider {
   async calculateRoute(points: LatLng[], opts: RoutingOptions): Promise<RouteResult> {
     const res = await this.call<ValhallaRouteResponse>('/route', {
       locations: points.map((p) => ({ lat: p.lat, lon: p.lng, type: 'break' })),
-      costing: costing(opts),
-      costing_options: costingOptions(opts, opts.mode),
+      costing: costing(opts.vehicle),
+      costing_options: costingOptions(opts.vehicle, opts.mode),
       units: 'kilometers',
       directions_options: { units: 'kilometers', language: 'es-ES' },
     });
@@ -110,22 +105,6 @@ export class ValhallaRouting implements RoutingProvider, DirectionsProvider {
       complexity: computeComplexity(steps, distanceM),
       trafficAware: false,
     };
-  }
-
-  /** Valhalla speaks OSRM's format, so the apps get the same maneuvers from both. */
-  async directions(from: LatLng, to: LatLng, opts: VehicleOptions): Promise<DirectionsDto> {
-    const res = await this.call<OsrmRouteResponse>('/route', {
-      locations: [from, to].map((p) => ({ lat: p.lat, lon: p.lng, type: 'break' })),
-      costing: costing(opts),
-      costing_options: costingOptions(opts, 'balanced'),
-      format: 'osrm',
-      shape_format: 'polyline5',
-      units: 'kilometers',
-      language: 'es-ES',
-    });
-    const route = res.routes?.[0];
-    if (!route) throw new AppError('ROUTE_IMPOSSIBLE');
-    return toDirections(route);
   }
 
   private async call<T>(path: string, body: unknown): Promise<T> {

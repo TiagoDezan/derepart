@@ -726,12 +726,6 @@
           "notNull": true,
           "default": "'car'"
         },
-        "truck": {
-          "name": "truck",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "fuel_consumption_l100": {
           "name": "fuel_consumption_l100",
           "type": "double precision",
@@ -1407,12 +1401,6 @@
         "fuel_price_eur_l": {
           "name": "fuel_price_eur_l",
           "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "truck": {
-          "name": "truck",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

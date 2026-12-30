@@ -109,7 +109,6 @@ export function toRouteDto(r: RouteRow, rows: DeliveryRow[], cipher: FieldCipher
       type: r.vehicleType as VehicleType,
       fuelConsumptionL100: r.fuelConsumptionL100,
       fuelPriceEurL: r.fuelPriceEurL,
-      truck: r.truck ?? null,
     },
     plan: r.plan ?? null,
     deliveries,
@@ -123,7 +122,6 @@ export function toVehicleDto(v: VehicleRow): VehicleDto {
     type: v.type as VehicleType,
     fuelConsumptionL100: v.fuelConsumptionL100,
     fuelPriceEurL: v.fuelPriceEurL,
-    truck: v.truck ?? null,
     isDefault: v.isDefault,
   };
 }

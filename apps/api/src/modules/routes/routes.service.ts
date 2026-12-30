@@ -15,7 +15,6 @@ import {
   type RouteEventType,
   type RoutePlanDto,
   type RouteSummaryDto,
-  type TruckSize,
   type UpdateDeliveryInput,
   type UpdateRouteInput,
   type VehicleType,
@@ -37,9 +36,6 @@ const LOCKED_STATUSES = ['completed', 'cancelled'];
 function bySequence(a: { sequence: number | null; createdAt: Date }, b: { sequence: number | null; createdAt: Date }) {
   return (a.sequence ?? 1e9) - (b.sequence ?? 1e9) || a.createdAt.getTime() - b.createdAt.getTime();
 }
-
-const sameTruck = (a?: TruckSize | null, b?: TruckSize | null) =>
-  (['heightM', 'widthM', 'lengthM', 'weightT'] as const).every((k) => (a?.[k] ?? null) === (b?.[k] ?? null));
 
 export class RoutesService {
   constructor(private readonly deps: AppDeps) {}
@@ -121,7 +117,6 @@ export class RoutesService {
         startLat: input.start.lat,
         startLng: input.start.lng,
         vehicleType: vehicle?.type ?? 'car',
-        truck: vehicle?.truck ?? null,
         fuelConsumptionL100: vehicle?.fuelConsumptionL100 ?? null,
         fuelPriceEurL: vehicle?.fuelPriceEurL ?? null,
       })
@@ -153,11 +148,10 @@ export class RoutesService {
       Object.assign(patch, {
         vehicleId: v?.id ?? null,
         vehicleType: v?.type ?? 'car',
-        truck: v?.truck ?? null,
         fuelConsumptionL100: v?.fuelConsumptionL100 ?? null,
         fuelPriceEurL: v?.fuelPriceEurL ?? null,
       });
-      invalidates = invalidates || (v?.type ?? 'car') !== route.vehicleType || !sameTruck(v?.truck, route.truck);
+      invalidates = invalidates || (v?.type ?? 'car') !== route.vehicleType;
     }
     if (invalidates && route.plan) patch.plan = { ...route.plan, stale: true };
     if (Object.keys(patch).length) await this.db.update(routes).set(patch).where(eq(routes.id, id));
@@ -327,7 +321,7 @@ export class RoutesService {
           .map((x) => x.node)
       : null;
 
-    const opts = { vehicle: route.vehicleType as VehicleType, truck: route.truck, mode, departureAt: departure };
+    const opts = { vehicle: route.vehicleType as VehicleType, mode, departureAt: departure };
     let result;
     try {
       result = await this.deps.maps.optimizeRoute({ points, stops, end, opts, first, order });
@@ -665,13 +659,13 @@ export class RoutesService {
   }
 
   /** The vehicle a GPS request is for: the one of the route, or the driver's own. */
-  async vehicleFor(ctx: AuthContext, routeId: string | null): Promise<{ vehicle: VehicleType; truck: TruckSize | null }> {
+  async vehicleFor(ctx: AuthContext, routeId: string | null): Promise<{ vehicle: VehicleType }> {
     if (routeId) {
       const r = await this.loadRoute(ctx, routeId);
-      return { vehicle: r.vehicleType as VehicleType, truck: r.truck };
+      return { vehicle: r.vehicleType as VehicleType };
     }
     const v = await this.resolveVehicle(ctx, null);
-    return { vehicle: (v?.type ?? 'car') as VehicleType, truck: v?.truck ?? null };
+    return { vehicle: (v?.type ?? 'car') as VehicleType };
   }
 
   private async settingsFor(ctx: AuthContext) {

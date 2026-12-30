@@ -13,7 +13,6 @@ export function geoHttp(app: FastifyInstance, deps: AppDeps, routes: RoutesServi
     mapProvider: deps.maps.routingName,
     trafficAware: deps.maps.capabilities.traffic,
     roadPreferences: deps.maps.capabilities.roadPreferences,
-    vehicles: deps.maps.vehicles,
     geocoders: deps.maps.geocoderNames,
     aiProvider: deps.ai.name,
     maxStops: MAX_STOPS_PER_ROUTE,

@@ -7,20 +7,17 @@ import type {
   OptimizationMode,
   PlaceSuggestion,
   RouteComplexity,
-  TruckSize,
   VehicleType,
 } from '@derepart/shared';
 import type { SolveResult, SolverStop } from '../../optimization/types';
 
 export interface RoutingOptions {
   vehicle: VehicleType;
-  /** Only for trucks. */
-  truck?: TruckSize | null;
   mode: OptimizationMode;
   departureAt?: Date;
 }
 
-export type VehicleOptions = Pick<RoutingOptions, 'vehicle' | 'truck'>;
+export type VehicleOptions = Pick<RoutingOptions, 'vehicle'>;
 
 export interface Matrix {
   /** seconds; `null` = no route between the pair. */
@@ -125,8 +122,6 @@ export interface MapProvider {
   readonly routingName: string;
   readonly geocoderNames: string[];
   readonly capabilities: ProviderCapabilities;
-  /** Vehicles that can be planned with the configured engines. */
-  readonly vehicles: VehicleType[];
   geocode(address: GeocodeRequest): Promise<GeocodeResponse>;
   reverseGeocode(lat: number, lng: number): Promise<GeocodeCandidate | null>;
   /** Never throws because of a provider: no suggestions is a valid answer while typing. */

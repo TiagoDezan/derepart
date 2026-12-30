@@ -1,4 +1,3 @@
-import { VEHICLE_TYPES, type VehicleType } from '@derepart/shared';
 import type { AppConfig } from '../../config';
 import { CartoCiudadGeocoder } from './geocoders/cartociudad';
 import { GoogleGeocoder } from './geocoders/google';
@@ -30,9 +29,6 @@ export function createMapProvider(config: AppConfig, log?: { warn: (o: unknown, 
     }
   })();
 
-  // MAP_PROVIDER=valhalla uses it for everything; otherwise only for the vehicles listed.
-  const special = VEHICLE_TYPES.filter((v): v is VehicleType => config.MAP_PROVIDER === 'valhalla' || config.VALHALLA_VEHICLES.includes(v));
-
   const geocoders: GeocodingProvider[] = config.geocoders.map((name) => {
     switch (name) {
       case 'cartociudad':
@@ -53,9 +49,8 @@ export function createMapProvider(config: AppConfig, log?: { warn: (o: unknown, 
     config.OPTIMIZER_TIME_LIMIT_MS,
     log,
     new PhotonPlaces(config.PHOTON_URL, config.NOMINATIM_USER_AGENT, Math.min(t, 5000)),
-    // Turn-by-turn of the vehicles Valhalla does not handle.
+    // Turn-by-turn always comes from OSRM, whatever engine orders the stops.
     new OsrmRouting(config.OSRM_URL, config.OSRM_BIKE_URL, t, config.OSRM_MAX_TABLE_SIZE, config.NOMINATIM_USER_AGENT),
-    special.length ? { engine: new ValhallaRouting(config.VALHALLA_URL, t, config.VALHALLA_MAX_MATRIX_LOCATIONS), vehicles: special } : null,
   );
 }
 

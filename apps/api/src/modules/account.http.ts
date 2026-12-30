@@ -1,4 +1,4 @@
-import { loginSchema, registerSchema, savedPlaceSchema, settingsSchema, vehicleSchema, type SavedPlaceDto, type VehicleType } from '@derepart/shared';
+import { loginSchema, registerSchema, savedPlaceSchema, settingsSchema, vehicleSchema, type SavedPlaceDto } from '@derepart/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -80,11 +80,6 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
   });
 
   // ---- vehicles ----
-  /** A truck planned as a car would be sent under low bridges: better to refuse it. */
-  const assertVehicle = (type: VehicleType) => {
-    if (!deps.maps.vehicles.includes(type)) throw new AppError('VALIDATION', { fields: { type: 'Este veículo ainda não está disponível' } });
-  };
-
   app.get('/api/vehicles', async (req) => {
     const ctx = requireAuth(req);
     const rows = await db
@@ -98,7 +93,6 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
   app.post('/api/vehicles', async (req, reply) => {
     const ctx = requireAuth(req);
     const v = vehicleSchema.parse(req.body);
-    assertVehicle(v.type);
     const row = await db.transaction(async (tx) => {
       if (v.isDefault) {
         await tx.update(vehicles).set({ isDefault: false }).where(and(eq(vehicles.orgId, ctx.orgId), eq(vehicles.userId, ctx.userId)));
@@ -114,7 +108,6 @@ export function accountHttp(app: FastifyInstance, deps: AppDeps, routesService: 
     const ctx = requireAuth(req);
     const { id } = idParams.parse(req.params);
     const v = vehicleSchema.parse(req.body);
-    assertVehicle(v.type);
     const row = await db.transaction(async (tx) => {
       if (v.isDefault) {
         await tx.update(vehicles).set({ isDefault: false }).where(and(eq(vehicles.orgId, ctx.orgId), eq(vehicles.userId, ctx.userId)));

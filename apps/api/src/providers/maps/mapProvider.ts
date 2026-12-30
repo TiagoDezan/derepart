@@ -8,8 +8,6 @@ import {
   type GeocodeResponse,
   type LatLng,
   type PlaceSuggestion,
-  VEHICLE_TYPES,
-  type VehicleType,
 } from '@derepart/shared';
 import { AppError } from '../../lib/errors';
 import { TtlCache } from '../../lib/http';
@@ -51,25 +49,12 @@ export class CompositeMapProvider implements MapProvider {
     private readonly log: { warn: (obj: unknown, msg: string) => void } = console,
     private readonly places: PlaceProvider | null = null,
     private readonly guide: DirectionsProvider | null = null,
-    /** Engine for the vehicles the main one does not know (Valhalla: truck, motorbike). */
-    private readonly special: { engine: RoutingProvider & DirectionsProvider; vehicles: VehicleType[] } | null = null,
   ) {
     if (geocoders.length === 0) throw new Error('Nenhum geocoder configurado');
   }
 
   get routingName() {
     return this.routing.name;
-  }
-
-  get vehicles(): VehicleType[] {
-    return VEHICLE_TYPES.filter((v) => v !== 'truck' || this.special?.vehicles.includes(v));
-  }
-
-  /** Never falls back to a car: a truck would get roads it cannot use. */
-  private engine(o: VehicleOptions): RoutingProvider {
-    if (this.special?.vehicles.includes(o.vehicle)) return this.special.engine;
-    if (o.vehicle === 'truck') throw new AppError('PROVIDER_UNAVAILABLE', undefined, { cause: 'no truck routing engine' });
-    return this.routing;
   }
 
   get geocoderNames() {
@@ -166,8 +151,7 @@ export class CompositeMapProvider implements MapProvider {
   }
 
   async directions(from: LatLng, to: LatLng, opts: VehicleOptions): Promise<DirectionsDto> {
-    if (this.special?.vehicles.includes(opts.vehicle)) return this.special.engine.directions(from, to, opts);
-    if (!this.guide || opts.vehicle === 'truck') throw new AppError('PROVIDER_UNAVAILABLE');
+    if (!this.guide) throw new AppError('PROVIDER_UNAVAILABLE');
     return this.guide.directions(from, to, opts);
   }
 
@@ -176,13 +160,12 @@ export class CompositeMapProvider implements MapProvider {
   }
 
   async getRouteDetails(orderedPoints: LatLng[], opts: RoutingOptions): Promise<RouteResult> {
-    const engine = this.engine(opts);
-    const max = engine.capabilities.maxRouteWaypoints;
-    if (orderedPoints.length <= max) return engine.calculateRoute(orderedPoints, opts);
+    const max = this.routing.capabilities.maxRouteWaypoints;
+    if (orderedPoints.length <= max) return this.routing.calculateRoute(orderedPoints, opts);
     // split into overlapping chunks and stitch
     const parts: RouteResult[] = [];
     for (let i = 0; i < orderedPoints.length - 1; i += max - 1) {
-      parts.push(await engine.calculateRoute(orderedPoints.slice(i, i + max), opts));
+      parts.push(await this.routing.calculateRoute(orderedPoints.slice(i, i + max), opts));
     }
     const shape: [number, number][] = [];
     for (const p of parts) {
@@ -208,9 +191,8 @@ export class CompositeMapProvider implements MapProvider {
   /** Full matrix; splits into blocks when the engine limits the matrix size. */
   async calculateMatrix(locations: LatLng[], opts: RoutingOptions): Promise<Matrix> {
     const n = locations.length;
-    const engine = this.engine(opts);
-    const max = engine.capabilities.maxMatrixLocations;
-    if (n <= max) return engine.calculateMatrix(locations, opts);
+    const max = this.routing.capabilities.maxMatrixLocations;
+    if (n <= max) return this.routing.calculateMatrix(locations, opts);
     const block = Math.floor(max / 2);
     const durations: (number | null)[][] = Array.from({ length: n }, () => new Array(n).fill(null));
     const distances: (number | null)[][] = Array.from({ length: n }, () => new Array(n).fill(null));
@@ -220,7 +202,7 @@ export class CompositeMapProvider implements MapProvider {
         const ia = range(a, Math.min(n, a + block));
         const ib = b === a ? [] : range(b, Math.min(n, b + block));
         const idx = [...ia, ...ib];
-        const sub = await engine.calculateMatrix(
+        const sub = await this.routing.calculateMatrix(
           idx.map((i) => locations[i]),
           opts,
         );

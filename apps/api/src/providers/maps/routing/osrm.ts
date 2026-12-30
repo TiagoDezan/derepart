@@ -10,7 +10,7 @@ interface OsrmStep {
   distance: number;
   maneuver: { type: string; modifier?: string; exit?: number; location: [number, number] };
 }
-export interface OsrmRouteResponse {
+interface OsrmRouteResponse {
   code: string;
   message?: string;
   routes: {
@@ -120,8 +120,7 @@ function mapOsrmCode(code: string, message?: string): AppError {
   return new AppError('PROVIDER_UNAVAILABLE', undefined, { cause: `${code}: ${message}` });
 }
 
-/** Also the answer of Valhalla with format=osrm. */
-export function toDirections(route: OsrmRouteResponse['routes'][number]): DirectionsDto {
+function toDirections(route: OsrmRouteResponse['routes'][number]): DirectionsDto {
   return {
     distanceM: route.distance,
     durationS: route.duration,

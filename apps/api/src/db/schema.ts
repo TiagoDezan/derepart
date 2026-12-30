@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { RoutePlanDto, TruckSize } from '@derepart/shared';
+import type { RoutePlanDto } from '@derepart/shared';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -126,7 +126,6 @@ export const vehicles = pgTable(
     type: text('type').notNull(),
     fuelConsumptionL100: doublePrecision('fuel_consumption_l100'),
     fuelPriceEurL: doublePrecision('fuel_price_eur_l'),
-    truck: jsonb('truck').$type<TruckSize>(),
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -180,7 +179,6 @@ export const routes = pgTable(
     startLng: doublePrecision('start_lng'),
     /** Vehicle snapshot at planning time, so history keeps its estimates. */
     vehicleType: text('vehicle_type').notNull().default('car'),
-    truck: jsonb('truck').$type<TruckSize>(),
     fuelConsumptionL100: doublePrecision('fuel_consumption_l100'),
     fuelPriceEurL: doublePrecision('fuel_price_eur_l'),
     plannedDistanceM: doublePrecision('planned_distance_m'),

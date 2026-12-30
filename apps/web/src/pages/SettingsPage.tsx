@@ -38,7 +38,6 @@ export default function SettingsPage() {
 
 function VehicleSection() {
   const q = useVehicles();
-  const config = useConfig();
   const vehicle = q.data?.find((v) => v.isDefault) ?? q.data?.[0];
   const [type, setType] = useState<VehicleType>('car');
   const [name, setName] = useState('');
@@ -59,7 +58,7 @@ function VehicleSection() {
     setBusy(true);
     setMsg(null);
     try {
-      const body = { name: name || 'Meu veículo', type, fuelConsumptionL100: type === 'bicycle' ? 0 : num(consumption), fuelPriceEurL: num(price), truck: vehicle?.truck ?? null, isDefault: true };
+      const body = { name: name || 'Meu veículo', type, fuelConsumptionL100: type === 'bicycle' ? 0 : num(consumption), fuelPriceEurL: num(price), isDefault: true };
       if (vehicle) await api<VehicleDto>(`/vehicles/${vehicle.id}`, { method: 'PUT', body });
       else await api<VehicleDto>('/vehicles', { method: 'POST', body });
       await queryClient.invalidateQueries({ queryKey: keys.vehicles });
@@ -78,7 +77,7 @@ function VehicleSection() {
       <div className="grid grid-cols-2 gap-3">
         <Field label="Tipo">
           <Select value={type} onChange={(e) => setType(e.target.value as VehicleType)}>
-            {VEHICLE_TYPES.filter((t) => t !== 'truck' || t === type || config.data?.vehicles.includes(t)).map((t) => (
+            {VEHICLE_TYPES.map((t) => (
               <option key={t} value={t}>
                 {LABELS.vehicle[t]}
               </option>

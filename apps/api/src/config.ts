@@ -53,11 +53,6 @@ const envSchema = z.object({
   OSRM_MAX_TABLE_SIZE: z.coerce.number().int().min(2).default(100),
   VALHALLA_URL: z.string().url().default('https://valhalla1.openstreetmap.de'),
   VALHALLA_MAX_MATRIX_LOCATIONS: z.coerce.number().int().min(2).default(50),
-  /**
-   * Vehicles planned with Valhalla while MAP_PROVIDER handles the rest, e.g. `truck,motorbike`.
-   * Trucks are only offered when they are listed here: set it with an own server in VALHALLA_URL.
-   */
-  VALHALLA_VEHICLES: list,
   CARTOCIUDAD_URL: z.string().url().default('https://www.cartociudad.es/geocoder/api/geocoder'),
   /** Photon (OpenStreetMap search-as-you-type). The public instance allows moderate use; self-host for volume. */
   PHOTON_URL: z.string().url().default('https://photon.komoot.io'),
