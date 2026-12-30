@@ -39,12 +39,25 @@ class ApiError(val code: String, private val serverMessage: String? = null) : Ex
             "ROUTE_NOT_EDITABLE" to "Esta ruta ya no se puede editar.",
             "OCR_FAILED" to "No hemos podido leer la etiqueta. Prueba con más luz o escribe la dirección.",
             "OFFLINE" to "Sin conexión. Lo guardamos y lo enviamos cuando vuelva la red.",
+            // The server's own texts for these are in Portuguese, for the web app.
+            "CONFLICT" to "Esto ha cambiado mientras tanto. Vuelve a abrirlo e inténtalo de nuevo.",
+            "FORBIDDEN" to "No tienes permiso para hacer esto.",
+            "NOT_FOUND" to "Ya no existe o ya no tienes acceso.",
+            "INVITE_NOT_FOUND" to "Este código no existe, ya se ha usado o ha caducado.",
+            "COMPANY_PLAN_REQUIRED" to "La empresa no tiene un plan activo. El dueño puede elegirlo en Ajustes > Empresa.",
+            "COMPANY_PLAN_FULL" to "La empresa ya tiene todos los repartidores de su plan.",
+            "COMPANY_NO_PLACE" to "Ahora mismo no hay sitio en esta empresa. Avisa a quien te dio el código: puedes volver a usarlo.",
+            "ALREADY_MEMBER" to "Ya formas parte de esta empresa.",
+            "IMPORT_UNREADABLE" to "No hemos podido leer este archivo. Guarda la hoja como .xlsx o .csv.",
+            "IMPORT_NO_ADDRESS" to "No encontramos direcciones. La hoja necesita una fila con los títulos de las columnas, y una llamada «Dirección».",
+            "IMPORT_TOO_LONG" to "La hoja tiene más de 150 entregas. Divídela en dos.",
             "PLAN_LIMIT" to "Has llegado al límite del plan gratuito.",
         )
     }
 }
 
-val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
+// coerceInputValues: a value added by the server later on becomes the default instead of breaking the route.
+val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
 
 /**
  * Talks to the Derepart API (apps/api). Native clients send `X-Derepart-Client: native` and a
@@ -63,6 +76,8 @@ class ApiClient(context: Context) {
     suspend inline fun <reified T> get(path: String): T = decode(send("GET", path, null))
     suspend inline fun <reified T, reified B> post(path: String, body: B): T = decode(send("POST", path, json.encodeToString(body)))
     suspend inline fun <reified T, reified B> put(path: String, body: B): T = decode(send("PUT", path, json.encodeToString(body)))
+    /** `body` is JSON already: some changes have to send a null. */
+    suspend inline fun <reified T> patch(path: String, body: String): T = decode(send("PATCH", path, body))
     suspend inline fun <reified T> deleteReturning(path: String): T = decode(send("DELETE", path, null))
     suspend fun delete(path: String) { send("DELETE", path, null) }
 
@@ -70,7 +85,11 @@ class ApiClient(context: Context) {
 
     @Serializable private class ErrorWrapper(val error: E) { @Serializable class E(val code: String, val message: String? = null) }
 
-    suspend fun send(method: String, path: String, body: String?, retried: Boolean = false): String {
+    suspend fun send(method: String, path: String, body: String?): String = raw(method, path, body).decodeToString()
+    /** The body as it comes, for images. */
+    suspend fun bytes(path: String): ByteArray = raw("GET", path, null)
+
+    private suspend fun raw(method: String, path: String, body: String?, retried: Boolean = false): ByteArray {
         val token = if (auth.isSignedIn) auth.accessToken() else null
         return try {
             rawSend(method, path, body, token)
@@ -78,11 +97,11 @@ class ApiClient(context: Context) {
             // The token may have been revoked or expired early: refresh once and retry.
             if (e.code != "UNAUTHENTICATED" || token == null || retried) throw e
             auth.refresh(token)
-            send(method, path, body, retried = true)
+            raw(method, path, body, retried = true)
         }
     }
 
-    private suspend fun rawSend(method: String, path: String, body: String?, token: String?): String = withContext(Dispatchers.IO) {
+    private suspend fun rawSend(method: String, path: String, body: String?, token: String?): ByteArray = withContext(Dispatchers.IO) {
         val conn = (URL(baseUrl + path).openConnection() as HttpURLConnection)
         try {
             conn.requestMethod = method
@@ -97,12 +116,12 @@ class ApiClient(context: Context) {
                 conn.outputStream.use { it.write(body.toByteArray()) }
             }
             val status = conn.responseCode
-            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val answer = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
             if (status !in 200..299) {
-                val w = runCatching { json.decodeFromString<ErrorWrapper>(text) }.getOrNull()
+                val w = runCatching { json.decodeFromString<ErrorWrapper>(answer.decodeToString()) }.getOrNull()
                 throw w?.let { ApiError(it.error.code, it.error.message) } ?: ApiError(if (status == 401) "UNAUTHENTICATED" else "INTERNAL")
             }
-            text
+            answer
         } catch (e: ApiError) {
             throw e
         } catch (e: UnknownHostException) {

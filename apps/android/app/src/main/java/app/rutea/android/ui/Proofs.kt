@@ -36,15 +36,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +84,13 @@ import app.rutea.android.core.ClientEvent
 import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.DeliveryProof
 import app.rutea.android.core.LocalRecords
+import app.rutea.android.core.NamedRef
+import app.rutea.android.core.ProofImage
 import app.rutea.android.core.ProofSheet
 import app.rutea.android.core.nilIfEmpty
+import app.rutea.android.core.sendProofs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
 
@@ -112,9 +121,9 @@ fun openAppSettings(context: Context) {
     runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
 }
 
-/** Photo or signature of a delivery. From an open stop it also marks it as delivered. */
+/** Photo or signature of a delivery. From an open stop it also marks it as delivered. When it is of a company, it gets a copy. */
 @Composable
-fun ProofCapture(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
+fun ProofCapture(model: AppModel, d: DeliveryDto, company: NamedRef?, onClose: () -> Unit) {
     val context = LocalContext.current
     val open = d.status.isOpen
     var photo by remember { mutableStateOf<Bitmap?>(null) }
@@ -138,9 +147,10 @@ fun ProofCapture(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
     fun save() {
         val address = listOf(d.line1, d.line2).filter { it.isNotEmpty() }.joinToString(", ")
         val now = Instant.now().toString()
-        val proof = DeliveryProof(d.id, if (open) now else d.deliveredAt ?: now, if (open) null else now, address, d.recipientName, receivedBy.nilIfEmpty())
+        val proof = DeliveryProof(d.id, if (open) now else d.deliveredAt ?: now, if (open) null else now, address, d.recipientName, receivedBy.nilIfEmpty(), company = company?.name, sendTo = company?.let { d.routeId })
         if (!model.records.save(proof, photo, signature)) { failed = true; return }
         if (open) model.mark(d, ClientEvent.Kind.DELIVERY_COMPLETED)
+        model.scope.launch { model.sendProofs() }
         onClose()
     }
 
@@ -158,7 +168,11 @@ fun ProofCapture(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
             }
             if (cameraDenied) TextButton({ openAppSettings(context) }) { Text("Permite la cámara en los ajustes del móvil", style = ts(14, FontWeight.SemiBold, R.warnInk)) }
             Field("Recibido por (opcional)", receivedBy) { receivedBy = it }
-            Text("Se guarda en este móvil durante ${LocalRecords.PROOF_DAYS} días. No se envía a ningún sitio.", style = ts(13, color = R.muted))
+            Text(
+                if (company == null) "Se guarda en este móvil durante ${LocalRecords.PROOF_DAYS} días. No se envía a ningún sitio."
+                else "Se guarda en este móvil y se envía a ${company.name}, que puede verlo durante ${LocalRecords.PROOF_DAYS} días.",
+                style = ts(13, color = R.muted),
+            )
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PrimaryButton(
@@ -266,29 +280,51 @@ private fun SignaturePad(onClose: () -> Unit, onDone: (Bitmap) -> Unit) {
     }
 }
 
-/** The saved proof, ready to send to the recipient or the company. */
+/** The saved proof, ready to send to the recipient or the company. `routeId`: the images are in the company's copy and not on this phone. */
 @Composable
-fun ProofPage(model: AppModel, proof: DeliveryProof, onClose: () -> Unit) {
+fun ProofPage(model: AppModel, proof: DeliveryProof, routeId: String? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     // Paper: the same in light and dark, as it is what gets shared.
-    val sheet = remember(proof) { ProofSheet.render(proof, model.records.photo(proof), model.records.signature(proof)) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(ProofSheet.render(proof, null, null)) }
+    LaunchedEffect(proof.id, attempt) {
+        loading = true; failed = false
+        suspend fun image(kind: ProofImage) = model.backend.proofImage(routeId!!, proof.id, kind).let { BitmapFactory.decodeByteArray(it, 0, it.size) ?: error("not an image") }
+        try {
+            val photo = if (routeId == null) model.records.photo(proof) else if (proof.hasPhoto) image(ProofImage.PHOTO) else null
+            val signature = if (routeId == null) model.records.signature(proof) else if (proof.hasSignature) image(ProofImage.SIGNATURE) else null
+            sheet = ProofSheet.render(proof, photo, signature)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+        loading = false
+    }
     Page("Comprobante", onClose, action = {
-        CircleIconButton(Icons.Filled.Share, "Compartir comprobante") {
+        if (!loading && !failed) CircleIconButton(Icons.Filled.Share, "Compartir comprobante") {
             runCatching { ProofSheet.file(File(context.cacheDir, "shared"), proof, sheet) }.onSuccess { share(context, it, "image/jpeg") }
         }
     }) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Image(
                 sheet.asImageBitmap(), listOfNotNull("Entrega realizada", proof.recipient, proof.address, proof.receivedBy?.let { "Recibido por $it" }).joinToString(", "),
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.FillWidth,
             )
+            if (loading) CircularProgressIndicator(Modifier.padding(20.dp), color = R.primary)
+            if (failed) {
+                Text("No hemos podido cargar las imágenes.", style = ts(15, color = R.muted))
+                SecondaryButton("Reintentar", Modifier.fillMaxWidth(), height = 48.dp) { attempt++ }
+            }
+            if (model.records.proofs[proof.id]?.sendTo != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.CloudUpload, null, tint = R.muted, modifier = Modifier.size(18.dp))
+                Text("Se enviará a tu empresa cuando haya conexión.", style = ts(14, color = R.muted))
+            }
         }
-        TextButton({ confirm = true }, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) { Text("Borrar comprobante", style = ts(16, FontWeight.SemiBold, R.danger)) }
+        if (routeId == null) TextButton({ confirm = true }, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) { Text("Borrar comprobante", style = ts(16, FontWeight.SemiBold, R.danger)) }
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text("¿Borrar este comprobante?") }, text = { Text("No se puede recuperar.") },
+        title = { Text("¿Borrar este comprobante?") }, text = { Text(if (proof.company != null && proof.sendTo == null) "Se borra de este móvil. Tu empresa conserva su copia." else "No se puede recuperar.") },
         confirmButton = { TextButton({ confirm = false; model.records.remove(proof.id); onClose() }) { Text("Borrar", color = R.danger) } },
         dismissButton = { TextButton({ confirm = false }) { Text("Cancelar") } },
     )

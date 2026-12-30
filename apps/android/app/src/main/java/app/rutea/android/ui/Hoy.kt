@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.PlayArrow
@@ -109,6 +110,12 @@ private fun HoyHome(model: AppModel, covered: Boolean, openScanner: () -> Unit, 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("RUTA DE HOY", style = ts(13, FontWeight.Bold, on.copy(alpha = 0.85f)))
                     Text(r?.name ?: "Sin ruta todavía", style = ts(22, FontWeight.Bold, on), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    r?.company?.let { c ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.Business, null, tint = on, modifier = Modifier.size(16.dp))
+                            Text(c.name, style = ts(14, FontWeight.SemiBold, on), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
                 if (r != null) Text(
                     r.status.label, style = ts(13, FontWeight.SemiBold, on),
@@ -129,6 +136,8 @@ private fun HoyHome(model: AppModel, covered: Boolean, openScanner: () -> Unit, 
                 if (!hasStops) openScanner() else navigate(if (inProgress) HoyRoute.DRIVE else HoyRoute.PLAN)
             }
         }
+
+        CompanyHoySection(model)
 
         Column(Modifier.clip(RoundedCornerShape(20.dp)).background(R.surface).border(1.dp, R.line, RoundedCornerShape(20.dp))) {
             HoyRow(Icons.Filled.Add, "Añadir dirección", "Escribir o buscar una dirección") { adding = true }

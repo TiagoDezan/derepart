@@ -39,7 +39,9 @@ import app.rutea.android.core.DaySummary
 import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.DeliveryProof
 import app.rutea.android.core.DeliveryStatus
+import app.rutea.android.core.NamedRef
 import app.rutea.android.core.PaywallReason
+import app.rutea.android.core.proves
 import androidx.compose.material.icons.filled.AutoAwesome
 import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteStatus
@@ -53,6 +55,9 @@ fun DaySummaryPage(model: AppModel, day: LocalDate, onClose: () -> Unit) {
     var summary by remember { mutableStateOf<DaySummary?>(null) }
     var incomplete by remember { mutableStateOf(false) }
     var proof by remember { mutableStateOf<DeliveryProof?>(null) }
+    var proofRoute by remember { mutableStateOf<String?>(null) }
+    /** Routes that are of a company. */
+    var companies by remember { mutableStateOf(emptyMap<String, NamedRef>()) }
     var adding by remember { mutableStateOf<DeliveryDto?>(null) }
     val folder = remember { File(context.cacheDir, "shared") }
 
@@ -72,6 +77,7 @@ fun DaySummaryPage(model: AppModel, day: LocalDate, onClose: () -> Unit) {
             val i = found.indexOfFirst { it.id == mine.id }
             if (i < 0) found += mine else if (model.pendingEvents.isNotEmpty()) found[i] = mine
         }
+        companies = found.mapNotNull { r -> r.company?.let { r.id to it } }.toMap()
         summary = DaySummary(day, found.sortedBy { it.startedAt ?: it.createdAt }, model.records.proofs.toMap())
     }
 
@@ -110,12 +116,12 @@ fun DaySummaryPage(model: AppModel, day: LocalDate, onClose: () -> Unit) {
                     }
                 }
             }
-            items(s.rows, key = { it.delivery.id }) { r -> SummaryRow(r, onProof = { proof = it }, onAdd = { model.pro(PaywallReason.PROOF) { adding = r.delivery } }) }
+            items(s.rows, key = { it.delivery.id }) { r -> SummaryRow(r, onProof = { proof = it; proofRoute = r.delivery.routeId }, onAdd = { if (model.proves(companies[r.delivery.routeId])) adding = r.delivery else model.paywall = PaywallReason.PROOF }) }
             item { Spacer(Modifier.size(16.dp)) }
         }
     }
-    proof?.let { ProofPage(model, it) { proof = null } }
-    adding?.let { ProofCapture(model, it) { adding = null } }
+    proof?.let { ProofPage(model, it, if (model.records.proofs[it.id] == null) proofRoute else null) { proof = null } }
+    adding?.let { ProofCapture(model, it, companies[it.routeId]) { adding = null } }
 }
 
 @Composable

@@ -28,6 +28,7 @@ import type {
   RouteResult,
   RoutingOptions,
   RoutingProvider,
+  VehicleOptions,
 } from './types';
 
 const GOOD_ENOUGH = 0.85;
@@ -149,9 +150,9 @@ export class CompositeMapProvider implements MapProvider {
     return null;
   }
 
-  async directions(from: LatLng, to: LatLng): Promise<DirectionsDto> {
+  async directions(from: LatLng, to: LatLng, opts: VehicleOptions): Promise<DirectionsDto> {
     if (!this.guide) throw new AppError('PROVIDER_UNAVAILABLE');
-    return this.guide.directions(from, to);
+    return this.guide.directions(from, to, opts);
   }
 
   calculateRoute(origin: LatLng, destination: LatLng, waypoints: LatLng[], opts: RoutingOptions): Promise<RouteResult> {

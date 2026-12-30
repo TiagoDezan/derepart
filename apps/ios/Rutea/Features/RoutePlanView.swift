@@ -31,9 +31,11 @@ struct RoutePlanView: View {
                         modePicker
                         VStack(spacing: 8) {
                             StartPointCard()
+                            VehicleCard()
                             if route.openCount > 1 { FirstStopCard { d in begin(with: d) } }
                         }
                         totals(route)
+                        lateNotice(route)
                         stopList(route)
                     }
                     .padding(16)
@@ -57,7 +59,7 @@ struct RoutePlanView: View {
     private var modePicker: some View {
         HStack(spacing: 2) {
             ForEach(OptimizationMode.allCases.reversed()) { m in
-                let locked = !store.isPro && !PlanLimits.freeModes.contains(m)
+                let locked = model.isLimited(store.isPro) && !PlanLimits.freeModes.contains(m)
                 modeButton(m.label, selected: !model.isFree && mode == m, locked: locked) {
                     if locked { model.paywall = .mode } else { mode = m; model.isFree = false }
                 }
@@ -124,6 +126,18 @@ struct RoutePlanView: View {
         }
     }
 
+    @ViewBuilder private func lateNotice(_ r: RouteDto) -> some View {
+        let late = r.plan?.stale == false ? r.deliveries.filter(\.isLate).count : 0
+        if late > 0 {
+            Label(late == 1 ? String(localized: "1 parada queda fuera de su franja horaria. Sal antes o cambia el orden.") : String(localized: "\(late) paradas quedan fuera de su franja horaria. Sal antes o cambia el orden."),
+                  systemImage: "clock.badge.exclamationmark")
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.warnInk)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityIdentifier("plan.late")
+        }
+    }
+
     private func metric(_ value: String, _ label: LocalizedStringKey, color: Color = Theme.ink) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.system(size: 20, weight: .heavy)).foregroundStyle(color).minimumScaleFactor(0.7).lineLimit(1)
@@ -139,8 +153,11 @@ struct RoutePlanView: View {
                     StopDot(number: d.sequence ?? idx + 1, status: d.status, priority: d.priority)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(d.line1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text([d.city, d.priority != .normal ? d.priority.label : nil, d.packageSize?.short, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
+                        Text([d.city, d.priority != .normal ? d.priority.label : nil, d.packageSize?.short, d.window.label, d.etaAt.map { Fmt.time($0) }].compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                        if d.isLate, r.plan?.stale == false {
+                            Label("Llegas fuera de la franja", systemImage: "clock.badge.exclamationmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.warnInk)
+                        }
                     }
                     Spacer()
                     if !d.status.isOpen { Text(d.status.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted) }
@@ -150,7 +167,7 @@ struct RoutePlanView: View {
                 .onTapGesture { editing = d }
                 .contextMenu {
                     if d.status.isOpen { Button { begin(with: d) } label: { Label("Empezar por esta parada", systemImage: "flag.fill") } }
-                    Button { editing = d } label: { Label("Notas y tamaño", systemImage: "square.and.pencil") }
+                    Button { editing = d } label: { Label("Notas, horario y tamaño", systemImage: "square.and.pencil") }
                     Button(role: .destructive) { Task { await model.removeDelivery(d) } } label: { Label("Quitar parada", systemImage: "trash") }
                 }
                 if idx < r.deliveries.count - 1 { Divider().overlay(Theme.line).padding(.leading, 52) }

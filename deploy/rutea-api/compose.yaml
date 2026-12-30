@@ -16,5 +16,12 @@ services:
       # Plesk nginx reaches the container through the Docker bridge.
       TRUST_PROXY: 127.0.0.1,::1,172.16.0.0/12
       APPLE_ROOT_CA_PATHS: ./certs/AppleRootCA-G3.cer
+      PROOFS_DIR: /data/proofs
+    volumes:
+      - rutea-proofs:/data/proofs
     ports:
       - 127.0.0.1:8407:8787
+
+# Photos and signatures of company deliveries, encrypted by the API.
+volumes:
+  rutea-proofs:

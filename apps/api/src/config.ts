@@ -63,6 +63,14 @@ const envSchema = z.object({
   GOOGLE_TRAFFIC_AWARE: bool,
   PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
 
+  // ---- companies ----
+  /** Lets people create companies (several drivers) and join them. Off until it is on sale. */
+  FLEET_ENABLED: bool,
+  /** Where the photos and signatures of company deliveries are kept (encrypted). */
+  PROOFS_DIR: z.string().default('./.data/proofs'),
+  /** Address of this API as recipients reach it: their tracking links start with it. */
+  PUBLIC_URL: z.string().url().default('https://rutea-api.noobperdido.com'),
+
   // ---- optimisation ----
   OPTIMIZER_TIME_LIMIT_MS: z.coerce.number().int().min(100).max(30000).default(1500),
 

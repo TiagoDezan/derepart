@@ -9,7 +9,8 @@ export function statsHttp(app: FastifyInstance, deps: AppDeps) {
   app.get('/api/stats', async (req): Promise<StatsDto> => {
     const ctx = requireAuth(req);
     const q = statsQuerySchema.parse(req.query);
-    const conds = [eq(routes.orgId, ctx.orgId), eq(routes.userId, ctx.userId), eq(routes.status, 'completed')];
+    // what this driver drove, for themselves or for a company
+    const conds = [eq(routes.userId, ctx.userId), eq(routes.status, 'completed')];
     if (q.from) conds.push(gte(routes.completedAt, new Date(`${q.from}T00:00:00Z`)));
     if (q.to) conds.push(lt(routes.completedAt, new Date(new Date(`${q.to}T00:00:00Z`).getTime() + 86_400_000)));
     const where = and(...conds);

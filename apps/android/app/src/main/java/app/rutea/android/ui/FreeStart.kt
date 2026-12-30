@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import app.rutea.android.core.AppModel
 import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.Fmt
+import app.rutea.android.core.GeocodeCandidate
 import app.rutea.android.core.LatLng
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RouteStatus
@@ -55,7 +56,7 @@ fun StartPointCard(model: AppModel) {
     var picking by remember { mutableStateOf(false) }
     val label = model.route?.takeIf { it.status != RouteStatus.COMPLETED }?.start?.label?.takeIf { it.isNotBlank() } ?: "Mi ubicación"
     ChoiceRow(Icons.Filled.MyLocation, "Salida", label) { picking = true }
-    if (picking) StartPicker(model) { picking = false }
+    if (picking) StartPicker(model, onDismiss = { picking = false }) { model.scope.launch { model.setStart(it) } }
 }
 
 /** Which stop the route begins with: the one the plan suggests, or any other the driver prefers. */
@@ -70,7 +71,7 @@ fun FirstStopCard(model: AppModel, onPick: (DeliveryDto?) -> Unit) {
 }
 
 @Composable
-private fun ChoiceRow(icon: ImageVector, title: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun ChoiceRow(icon: ImageVector, title: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(R.surface).border(1.dp, R.line, shape).clickable(enabled = enabled, onClick = onClick).padding(12.dp),
@@ -119,27 +120,30 @@ fun StopPicker(
     }
 }
 
-/** Pick the start: current location or a searched address. */
+/** Pick the start: current location (null) or a searched address. */
 @Composable
-private fun StartPicker(model: AppModel, onDismiss: () -> Unit) {
+fun StartPicker(model: AppModel, onDismiss: () -> Unit, onPick: (GeocodeCandidate?) -> Unit) {
     var text by remember { mutableStateOf("") }
     PickerSheet("Punto de salida", onDismiss) {
-        PickRow(chosen = false, onClick = { onDismiss(); model.scope.launch { model.setStart(null) } }) {
+        PickRow(chosen = false, onClick = { onDismiss(); onPick(null) }) {
             Icon(Icons.Filled.MyLocation, null, tint = R.primary, modifier = Modifier.size(24.dp))
             Text("Usar mi ubicación actual", style = ts(16, FontWeight.SemiBold, R.primary), modifier = Modifier.weight(1f))
+        }
+        model.places.forEach { p ->
+            PickRow(chosen = false, onClick = { onDismiss(); onPick(p.candidate().copy(formattedAddress = "${p.label}, ${p.address}")) }) { SavedPlaceLabel(p) }
         }
         Field("Dirección, tienda o lugar", text) { text = it }
         PlaceSuggestions(model, text) { p ->
             val c = p.candidate()
             onDismiss()
-            model.scope.launch { model.setStart(if (p.isBusiness) c.copy(formattedAddress = "${p.name}, ${c.formattedAddress}") else c) }
+            onPick(if (p.isBusiness) c.copy(formattedAddress = "${p.name}, ${c.formattedAddress}") else c)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun PickerSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = R.background) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding().imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,7 +156,7 @@ private fun PickerSheet(title: String, onDismiss: () -> Unit, content: @Composab
 }
 
 @Composable
-private fun PickRow(chosen: Boolean, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+fun PickRow(chosen: Boolean, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -13,6 +13,10 @@ struct DeliveryProof: Codable, Identifiable, Hashable {
     var receivedBy: String?
     var hasPhoto = false
     var hasSignature = false
+    /// The company that gets a copy.
+    var company: String?
+    /// Its route, while the copy hasn't arrived.
+    var sendTo: String?
 }
 
 /// What the driver learned about an address, for the next time.
@@ -94,6 +98,20 @@ final class LocalRecords: ObservableObject {
     func remove(proof id: String) {
         guard let folder, proofs.removeValue(forKey: id) != nil else { return }
         for name in ["\(id)-photo.jpg", "\(id)-signature.png"] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        _ = write("proofs.json", proofs)
+    }
+
+    /// Smaller than the one kept here: it travels over the phone's network.
+    func upload(_ p: DeliveryProof) -> ProofUpload {
+        let f = ISO8601DateFormatter()
+        return ProofUpload(at: f.string(from: p.at), addedAt: p.addedAt.map(f.string), receivedBy: p.receivedBy.map { String($0.prefix(120)) },
+                           photo: photo(p)?.resized(maxSide: 1024).jpegData(compressionQuality: 0.6)?.base64EncodedString(),
+                           signature: signature(p)?.resized(maxSide: 1024).pngData()?.base64EncodedString())
+    }
+
+    func sent(proof id: String) {
+        guard proofs[id] != nil else { return }
+        proofs[id]?.sendTo = nil
         _ = write("proofs.json", proofs)
     }
 

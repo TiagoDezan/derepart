@@ -6,7 +6,7 @@ struct StartPointCard: View {
     @State private var picking = false
 
     private var label: String {
-        guard let r = model.route, r.status != .completed, let l = r.start.label, !l.isEmpty else { return String(localized: "Mi ubicación") }
+        guard let r = model.work, r.status != .completed, let l = r.start.label, !l.isEmpty else { return String(localized: "Mi ubicación") }
         return l
     }
 
@@ -121,6 +121,8 @@ struct StopPickerView: View {
 /// Pick the start: current location or a searched address.
 struct StartPickerView: View {
     @EnvironmentObject var model: AppModel
+    /// Where a route that doesn't exist yet will start; without it, the start of the route on screen changes.
+    var onPick: ((GeocodeCandidate) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [GeocodeCandidate] = []
@@ -134,9 +136,23 @@ struct StartPickerView: View {
             List {
                 Section {
                     Button {
-                        Task { await model.setStart(nil); dismiss() }
+                        Task { await use(nil) }
                     } label: {
                         Label("Usar mi ubicación actual", systemImage: "location.fill").foregroundStyle(Theme.primary)
+                    }
+                }
+                if !model.places.isEmpty {
+                    Section("Mis lugares") {
+                        ForEach(model.places) { p in
+                            Button {
+                                Task {
+                                    var c = p.candidate
+                                    c.formattedAddress = "\(p.label), \(p.address)"
+                                    await use(c)
+                                }
+                            } label: { SavedPlaceRow(place: p) }
+                                .accessibilityIdentifier("start.place")
+                        }
                     }
                 }
                 Section {
@@ -160,13 +176,13 @@ struct StartPickerView: View {
                                 searching = false
                                 guard var c = found?.candidate else { return }
                                 if let found, found.isBusiness { c.formattedAddress = "\(found.name), \(c.formattedAddress)" }
-                                await model.setStart(c); dismiss()
+                                await use(c)
                             }
                         } label: { PlaceRow(title: s.title, subtitle: s.subtitle) }
                     }
                     ForEach(results, id: \.self) { c in
                         Button {
-                            Task { await model.setStart(c); dismiss() }
+                            Task { await use(c) }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c.formattedAddress).foregroundStyle(Theme.ink)
@@ -186,6 +202,15 @@ struct StartPickerView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func use(_ c: GeocodeCandidate?) async {
+        if let onPick {
+            if let c { onPick(c) } else if let here = await model.location.current() {
+                onPick(GeocodeCandidate(formattedAddress: String(localized: "Mi ubicación"), country: "ES", lat: here.latitude, lng: here.longitude, score: 1, corrections: []))
+            } else { model.error = APIError(code: "LOCATION_UNAVAILABLE").errorDescription; return }
+        } else { await model.setStart(c) }
+        dismiss()
     }
 
     private func search() async {

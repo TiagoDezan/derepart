@@ -157,4 +157,32 @@ class CoreTest {
         assertTrue(n.offersPro(16))
         assertEquals(false, Nudges().opened(1).opened(2).offered(2).opened(20).offersPro(20))  // hardly used since
     }
+
+    @Test fun vehicleOfTheRoute() {
+        val base = """{"id":"r","name":"R","status":"planned","optimizationMode":"balanced","createdAt":"2026-12-30T08:00:00Z","vehicle":"""
+        val truck = json.decodeFromString<RouteDto>(base + """{"type":"truck","truck":{"heightM":3.8,"widthM":null,"lengthM":null,"weightT":18}}}""").vehicle!!
+        assertEquals(VehicleType.TRUCK, truck.type)
+        assertEquals(3.8, truck.truck!!.heightM!!, 0.0)
+        assertNull(truck.truck.widthM)
+        // A type from a newer server must not break the route.
+        assertEquals(VehicleType.CAR, json.decodeFromString<RouteDto>("$base{\"type\":\"boat\"}}").vehicle!!.type)
+        assertEquals(listOf(VehicleType.CAR, VehicleType.TRUCK), PublicConfigDto(listOf("car", "boat", "truck")).types)
+        assertEquals(false, VehicleType.TRUCK in PublicConfigDto().types)
+        assertTrue(RouteExport.url(listOf(LatLng(1.0, 2.0)), VehicleType.BICYCLE)!!.contains("travelmode=bicycling"))
+    }
+
+    @Test fun timeWindows() {
+        assertEquals("09:00–14:00", TimeWindow("09:00", "14:00").label)
+        assertEquals("hasta las 14:00", TimeWindow(end = "14:00").label)
+        assertNull(TimeWindow().label)
+        assertEquals(false, TimeWindow("14:00", "14:00").valid)
+        assertTrue(TimeWindow("14:00").valid)
+    }
+
+    @Test fun savedPlaceKeepsItsName() {
+        val shop = PlaceSuggestion("Ferretería Sol", "", "Calle Real", "40", "29130", "Alhaurín de la Torre", lat = 1.0, lng = 2.0)
+        assertEquals("Ferretería Sol", SavedPlaceDto(kind = PlaceKind.OTHER).at(shop).label)
+        assertEquals("Nave 2", SavedPlaceDto(label = "Nave 2").at(shop).label)
+        assertEquals("Almacén", SavedPlaceDto(kind = PlaceKind.WAREHOUSE).at(shop.copy(name = "Calle Real, 40")).label)
+    }
 }

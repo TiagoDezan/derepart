@@ -54,7 +54,7 @@ object RoutePresence {
             nm.cancel(ONGOING)
             return
         }
-        if ((model.arrivalAlerts || model.guidance.active) && model.location.fine) RouteService.start(context) else RouteService.stop(context)
+        if ((model.arrivalAlerts || model.guidance.active || model.isSharing) && model.location.fine) RouteService.start(context) else RouteService.stop(context)
         if (canNotify(context)) nm.notify(ONGOING, ongoing(context, r, d))
     }
 
@@ -149,7 +149,8 @@ object Arrival {
 
 /**
  * Keeps the position while a route is driven, also with another app in front or the phone locked:
- * for the arrival notification and for the voice of Rutea's GPS. Positions are only compared, never stored.
+ * for the arrival notification and for the voice of Rutea's GPS. Positions are only compared here; they leave the phone
+ * only on a company route and when the driver agreed to share them (see AppModel.moved).
  */
 class RouteService : Service() {
     private lateinit var model: AppModel
@@ -180,6 +181,7 @@ class RouteService : Service() {
         // Two hours in the same place: the route was left open. It starts again when the app is opened.
         else if (here.time - last.time > 2 * 3600_000L) { stopSelf(); return }
 
+        model.moved(here)
         val d = model.route?.takeIf { it.status == RouteStatus.IN_PROGRESS }?.current ?: return
         val p = d.position ?: return
         if (!model.arrivalAlerts || announced == d.id) return

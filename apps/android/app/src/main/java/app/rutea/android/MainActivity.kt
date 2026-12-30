@@ -20,14 +20,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MapLibre.getInstance(this)
-        // QA: adb shell am start -n app.rutea.android/.MainActivity --ez demo true --ez forcePro true --ez noSplash true [--ez nudgesDue true]
+        // QA: adb shell am start -n app.rutea.android/.MainActivity --ez demo true --ez forcePro true --ez noSplash true [--ez nudgesDue true] [--ez demoTruck true] [--es demoFleet manager|driver|new [--ez demoNoPlan true]]
         val debug = BuildConfig.DEBUG
+        app.rutea.android.core.DemoBackend.withTruck = debug && intent.getBooleanExtra("demoTruck", false)
+        app.rutea.android.core.DemoBackend.noPlan = debug && intent.getBooleanExtra("demoNoPlan", false)
+        app.rutea.android.core.DemoBackend.fleetRole = if (debug) intent.getStringExtra("demoFleet") else null
+        if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
+        if (debug) intent.getStringExtra("apiToken")?.let { model.api.auth.useTestToken(it) }
         model.start(
             demoFlag = debug && intent.getBooleanExtra("demo", false),
             forcePro = debug && intent.getBooleanExtra("forcePro", false),
         )
         if (debug && intent.getBooleanExtra("nudgesDue", false)) model.makeNudgesDue()
-        if (debug) intent.getStringExtra("apiBaseURL")?.let { model.api.baseUrl = it }
         if (savedInstanceState == null) follow(intent)
         val skipSplash = savedInstanceState != null || model.link != null || (debug && intent.getBooleanExtra("noSplash", false))
         setContent {
@@ -53,6 +57,6 @@ class MainActivity : ComponentActivity() {
         model.link = link
     }
 
-    override fun onStart() { super.onStart(); model.inFront = true }
+    override fun onStart() { super.onStart(); model.inFront = true; model.sendPending() }
     override fun onStop() { model.inFront = false; super.onStop() }
 }

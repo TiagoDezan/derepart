@@ -120,7 +120,7 @@ describe('full delivery flow (API)', () => {
   it('has row level security enabled on every table (closes Supabase REST access)', async () => {
     const res = await deps.db.execute(sql`select relname, relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and relkind = 'r'`);
     const rows = ((res as unknown as { rows: { relname: string; relrowsecurity: boolean }[] }).rows ?? res) as { relname: string; relrowsecurity: boolean }[];
-    expect(rows.length).toBe(11);
+    expect(rows.length).toBe(16);
     expect(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname)).toEqual([]);
   });
 

@@ -33,6 +33,9 @@ struct StopDetailsView: View {
     @State private var phone = ""
     @State private var notes = ""
     @State private var size: PackageSize?
+    @State private var window = TimeWindow()
+    @State private var load = StopLoad()
+    @State private var keeping: SavedPlaceDto?
     @State private var saving = false
     @State private var placeNote = ""
     @State private var proof = false
@@ -47,10 +50,17 @@ struct StopDetailsView: View {
                         Text(delivery.line1).font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.ink)
                         Text(delivery.line2).font(.system(size: 15)).foregroundStyle(Theme.muted)
                     }
+                    if company != nil { StopLoadFields(load: $load) }
                     PackageSizePicker(size: $size)
+                    TimeWindowFields(window: $window)
                     StopNotesFields(phone: $phone, notes: $notes)
                     PlaceMemoryFields(delivery: delivery, note: $placeNote)
-                    if delivery.status == .delivered || model.records.proofs[delivery.id] != nil { proofButton }
+                    if let p = SavedPlaceDto(delivery), !model.places.contains(where: { $0.address == p.address }) {
+                        Button { keeping = p } label: { Label("Guardar en Mis lugares", systemImage: "bookmark") }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .accessibilityIdentifier("stop.keep")
+                    }
+                    if delivery.status == .delivered || model.records.proofs[delivery.id] != nil || shared != nil { proofButton }
                 }
                 .padding(20)
             }
@@ -63,33 +73,38 @@ struct StopDetailsView: View {
                     Button("Guardar") {
                         Task {
                             saving = true
-                            if placeNote.nilIfEmpty != model.records.place(delivery.placeKey)?.note {
-                                model.records.update(delivery.placeKey) { $0.note = placeNote.nilIfEmpty }
-                            }
-                            if await model.updateDetails(delivery, phone: phone.nilIfEmpty, notes: notes.nilIfEmpty, size: size) { dismiss() }
-                            saving = false
+                            defer { saving = false }
+                            let door = model.door(delivery)
+                            if placeNote.nilIfEmpty != door.note, !(await model.saveDoor(delivery, note: placeNote.nilIfEmpty, point: door.point)) { return }
+                            if await model.updateDetails(delivery, phone: phone.nilIfEmpty, notes: notes.nilIfEmpty, size: size, window: window, load: company == nil ? nil : load) { dismiss() }
                         }
                     }
-                    .disabled(saving)
+                    .disabled(saving || !TimeWindowFields.valid(window))
                 }
             }
             .onAppear {
                 phone = delivery.phone ?? ""
                 notes = delivery.notes ?? ""
                 size = delivery.packageSize
-                placeNote = model.records.place(delivery.placeKey)?.note ?? ""
+                window = delivery.window
+                load = delivery.load
+                placeNote = model.door(delivery).note ?? ""
             }
+            .sheet(item: $keeping) { SavedPlaceEditor(place: $0) }
             .sheet(item: $paywall) { PaywallView(reason: $0) }
             .sheet(isPresented: $proof) {
-                if let p = model.records.proofs[delivery.id] { ProofView(proof: p) } else { ProofCaptureView(delivery: delivery) }
+                if let p = model.records.proofs[delivery.id] { ProofView(proof: p) } else if let shared { ProofView(proof: shared, routeId: delivery.routeId) } else { ProofCaptureView(delivery: delivery, company: company) }
             }
         }
         .presentationDetents([.large])
     }
 
+    private var company: NamedRef? { model.company(of: delivery) }
+    private var shared: DeliveryProof? { DeliveryProof(model.fresh(delivery)) }
+
     private var proofButton: some View {
-        Button { if model.isPro || model.records.proofs[delivery.id] != nil { proof = true } else { paywall = .proof } } label: {
-            Label(model.records.proofs[delivery.id] == nil ? "Añadir comprobante" : "Ver comprobante", systemImage: "checkmark.seal")
+        Button { if model.proves(company) || model.records.proofs[delivery.id] != nil { proof = true } else { paywall = .proof } } label: {
+            Label(model.records.proofs[delivery.id] == nil && shared == nil ? "Añadir comprobante" : "Ver comprobante", systemImage: "checkmark.seal")
         }
         .buttonStyle(SecondaryButtonStyle())
         .accessibilityIdentifier("stop.proof")
@@ -122,7 +137,8 @@ struct PlaceMemoryFields: View {
     @State private var far: CLLocation?
     @State private var problem: LocalizedStringKey?
 
-    private var point: LatLng? { model.records.place(delivery.placeKey)?.point }
+    private var door: (note: String?, point: LatLng?, by: String?) { model.door(delivery) }
+    private var ofCompany: Bool { model.company(of: delivery) != nil }
 
     var body: some View {
         if delivery.placeKey != nil {
@@ -132,13 +148,13 @@ struct PlaceMemoryFields: View {
                     .lineLimit(1...4)
                     .padding(12).background(Theme.surface2, in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityIdentifier("place.note")
-                if point != nil {
+                if door.point != nil {
                     HStack {
                         Label("Punto exacto guardado", systemImage: "mappin.circle.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.softInk)
                         Spacer()
-                        Button("Quitar") { model.records.update(delivery.placeKey) { $0.lat = nil; $0.lng = nil } }.frame(minHeight: 44)
+                        Button("Quitar") { Task { _ = await model.saveDoor(delivery, note: door.note, point: nil) } }.frame(minHeight: 44)
                     }
-                } else {
+                } else if model.companyDraft == nil {  // who plans the route isn't at the door
                     Button { locate() } label: {
                         HStack { if searching { ProgressView() } else { Image(systemName: "mappin.and.ellipse") }; Text("Estoy en la puerta: guardar el punto exacto") }
                             .font(.system(size: 15, weight: .semibold)).frame(minHeight: 44)
@@ -147,7 +163,7 @@ struct PlaceMemoryFields: View {
                     .accessibilityIdentifier("place.point")
                 }
                 if let problem { Text(problem).font(.system(size: 13)).foregroundStyle(Theme.warnInk) }
-                Text("Se guarda solo en este iPhone.").font(.system(size: 13)).foregroundStyle(Theme.muted)
+                Text(ofCompany ? door.by.map { String(localized: "Lo ve todo el equipo. Guardado por \($0).") } ?? String(localized: "Lo ve todo el equipo cuando va a esta dirección.") : String(localized: "Se guarda solo en este iPhone.")).font(.system(size: 13)).foregroundStyle(Theme.muted)
             }
             .confirmationDialog(far.map { String(localized: "Estás a \(Fmt.distance(distance($0))) de la dirección. ¿Guardar este punto?") } ?? "",
                                 isPresented: Binding(get: { far != nil }, set: { if !$0 { far = nil } }), titleVisibility: .visible) {
@@ -171,7 +187,9 @@ struct PlaceMemoryFields: View {
     }
 
     private func save(_ l: CLLocation) {
-        model.records.update(delivery.placeKey) { $0.lat = l.coordinate.latitude; $0.lng = l.coordinate.longitude }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        let known = door.note, typed = note.nilIfEmpty
+        Task {
+            if await model.saveDoor(delivery, note: ofCompany ? typed : known, point: LatLng(lat: l.coordinate.latitude, lng: l.coordinate.longitude)) { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        }
     }
 }

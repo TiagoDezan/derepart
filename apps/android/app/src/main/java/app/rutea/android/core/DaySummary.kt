@@ -25,7 +25,7 @@ class DaySummary(val day: LocalDate, routes: List<RouteDto>, proofs: Map<String,
         val address: String get() = listOf(delivery.line1, delivery.line2).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
-    val rows = routes.flatMap { r -> r.ordered.map { Row(it, proofs[it.id]) } }
+    val rows = routes.flatMap { r -> r.ordered.map { Row(it, proofs[it.id] ?: it.sharedProof) } }
     val distanceM = routes.sumOf { it.actualDistanceM ?: it.plannedDistanceM ?: 0.0 }
     val durationS: Double? = routes.mapNotNull { r ->
         val done = r.deliveries.mapNotNull { Fmt.parse(it.deliveredAt) }

@@ -29,7 +29,8 @@ enum RouteExport: CaseIterable, Identifiable {
     }
 
     /// Without origin, both apps start where the driver is.
-    func url(_ stops: [CLLocationCoordinate2D]) -> URL? {
+    func url(_ stops: [CLLocationCoordinate2D], vehicle: VehicleType? = nil) -> URL? {
+        let bike = vehicle == .bicycle
         let points = stops.map { "\($0.latitude),\($0.longitude)" }
         guard let last = points.last else { return nil }
         let middle = points.dropLast()
@@ -37,11 +38,11 @@ enum RouteExport: CaseIterable, Identifiable {
         switch self {
         case .google:
             c = URLComponents(string: "https://www.google.com/maps/dir/")!
-            c.queryItems = [.init(name: "api", value: "1"), .init(name: "travelmode", value: "driving"), .init(name: "destination", value: last)]
+            c.queryItems = [.init(name: "api", value: "1"), .init(name: "travelmode", value: bike ? "bicycling" : "driving"), .init(name: "destination", value: last)]
             if !middle.isEmpty { c.queryItems?.append(.init(name: "waypoints", value: middle.joined(separator: "|"))) }
         case .apple:
             c = URLComponents(string: "https://maps.apple.com/directions")!
-            c.queryItems = [.init(name: "destination", value: last), .init(name: "mode", value: "driving")]
+            c.queryItems = [.init(name: "destination", value: last), .init(name: "mode", value: bike ? "cycling" : "driving")]
                 + middle.map { .init(name: "waypoint", value: $0) }
         }
         return c.url

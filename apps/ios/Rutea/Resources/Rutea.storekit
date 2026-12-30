@@ -10,21 +10,15 @@
     ]
   },
   "identifier" : "6E2B1F7C",
-  "nonRenewingSubscriptions" : [
-
-  ],
-  "products" : [
-
-  ],
+  "nonRenewingSubscriptions" : [],
+  "products" : [],
   "settings" : {
     "_applicationInternalID" : "",
     "_developerTeamID" : "999B6DT494",
     "_failTransactionsEnabled" : false,
     "_locale" : "es_ES",
     "_storefront" : "ESP",
-    "_storeKitErrors" : [
-
-    ]
+    "_storeKitErrors" : []
   },
   "subscriptionGroups" : [
     {
@@ -39,12 +33,8 @@
       "name" : "Rutea Pro",
       "subscriptions" : [
         {
-          "adHocOffers" : [
-
-          ],
-          "codeOffers" : [
-
-          ],
+          "adHocOffers" : [],
+          "codeOffers" : [],
           "displayPrice" : "19.99",
           "familyShareable" : false,
           "groupNumber" : 1,
@@ -66,17 +56,11 @@
           "referenceName" : "Pro anual",
           "subscriptionGroupID" : "7A1C3D10",
           "type" : "RecurringSubscription",
-          "winbackOffers" : [
-
-          ]
+          "winbackOffers" : []
         },
         {
-          "adHocOffers" : [
-
-          ],
-          "codeOffers" : [
-
-          ],
+          "adHocOffers" : [],
+          "codeOffers" : [],
           "displayPrice" : "2.99",
           "familyShareable" : false,
           "groupNumber" : 1,
@@ -98,9 +82,124 @@
           "referenceName" : "Pro mensual",
           "subscriptionGroupID" : "7A1C3D10",
           "type" : "RecurringSubscription",
-          "winbackOffers" : [
-
-          ]
+          "winbackOffers" : []
+        }
+      ]
+    },
+    {
+      "id" : "7A1C3D20",
+      "localizations" : [
+        {
+          "description" : "Rutas para todo tu equipo",
+          "displayName" : "Rutea Empresas",
+          "locale" : "es_ES"
+        }
+      ],
+      "name" : "Rutea Empresas",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "699.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "7A1C3D21",
+          "introductoryOffer" : {
+            "internalID" : "7A1C3D30",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "Hasta 15 repartidores",
+              "displayName" : "Empresas 15 anual",
+              "locale" : "es_ES"
+            }
+          ],
+          "productID" : "app.rutea.ios.company15.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Empresas 15 anual",
+          "subscriptionGroupID" : "7A1C3D20",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "69.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "7A1C3D22",
+          "introductoryOffer" : {
+            "internalID" : "7A1C3D31",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "Hasta 15 repartidores",
+              "displayName" : "Empresas 15 mensual",
+              "locale" : "es_ES"
+            }
+          ],
+          "productID" : "app.rutea.ios.company15.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Empresas 15 mensual",
+          "subscriptionGroupID" : "7A1C3D20",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "299.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "7A1C3D23",
+          "introductoryOffer" : {
+            "internalID" : "7A1C3D32",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "Hasta 5 repartidores",
+              "displayName" : "Empresas 5 anual",
+              "locale" : "es_ES"
+            }
+          ],
+          "productID" : "app.rutea.ios.company5.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Empresas 5 anual",
+          "subscriptionGroupID" : "7A1C3D20",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "29.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "7A1C3D24",
+          "introductoryOffer" : {
+            "internalID" : "7A1C3D33",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P2W"
+          },
+          "localizations" : [
+            {
+              "description" : "Hasta 5 repartidores",
+              "displayName" : "Empresas 5 mensual",
+              "locale" : "es_ES"
+            }
+          ],
+          "productID" : "app.rutea.ios.company5.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Empresas 5 mensual",
+          "subscriptionGroupID" : "7A1C3D20",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
         }
       ]
     }

@@ -31,8 +31,8 @@ struct ConfirmAddressView: View {
     @State private var priority: Priority = .normal
     @State private var notes = ""
     @State private var packageSize: PackageSize?
-    @State private var hasDeadline = false
-    @State private var deadline = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var window: TimeWindow
+    @State private var load: StopLoad
     @State private var current: RecognitionResult?
     @State private var candidate: GeocodeCandidate?
     @State private var source = Source.geocoder
@@ -59,6 +59,11 @@ struct ConfirmAddressView: View {
         case .nearby: true
         case .pin: false
         }
+    }
+
+    init(result: RecognitionResult, rawText: String, window: TimeWindow = .init(), load: StopLoad = .init(), onDone: @escaping () -> Void) {
+        self.result = result; self.rawText = rawText; self.onDone = onDone
+        _window = State(initialValue: window); _load = State(initialValue: load)
     }
 
     var body: some View {
@@ -248,10 +253,8 @@ struct ConfirmAddressView: View {
             }
             Spacer()
         }
-        Toggle(isOn: $hasDeadline) { Text("Entregar antes de una hora").font(.system(size: 15)) }
-        if hasDeadline {
-            DatePicker("Hasta las", selection: $deadline, displayedComponents: .hourAndMinute)
-        }
+        TimeWindowFields(window: $window)
+        if model.work?.company != nil { StopLoadFields(load: $load) }
         PackageSizePicker(size: $packageSize)
         StopNotesFields(phone: $phone, notes: $notes)
     }
@@ -273,7 +276,7 @@ struct ConfirmAddressView: View {
                 }
             }
             .buttonStyle(PrimaryButtonStyle(height: 54))
-            .disabled(saving || searching || (!ready && street.nilIfEmpty == nil))
+            .disabled(saving || searching || (ready && !TimeWindowFields.valid(window)) || (!ready && street.nilIfEmpty == nil))
             .accessibilityIdentifier("confirm.main")
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
@@ -396,23 +399,23 @@ struct ConfirmAddressView: View {
         guard let c = candidate else { return }
         saving = true
         defer { saving = false }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
         let a = resolved(c)
         let exact = source == .geocoder && !approximate
         let line = [[a.street, a.number].compactMap { $0 }.joined(separator: ", "), [a.postalCode, a.city].compactMap { $0 }.joined(separator: " ")]
             .filter { !$0.isEmpty }.joined(separator: ", ")
         // The warning travels with the stop, so it is there when the driver arrives.
-        let door = model.records.place(PlaceMemory.key(street: a.street, number: a.number, postalCode: a.postalCode, city: a.city))?.point
+        let door = model.work?.company != nil ? nil : model.records.place(PlaceMemory.key(street: a.street, number: a.number, postalCode: a.postalCode, city: a.city))?.point
         let warning = approximate && door == nil ? String(localized: "Ubicación aproximada: \(approximatePlace(c))") : nil
+        let ofCompany = model.work?.company != nil
         let d = NewDelivery(recipientName: name.nilIfEmpty, phone: phone.nilIfEmpty, street: a.street,
                             number: a.number, complement: complement.nilIfEmpty,
                             postalCode: a.postalCode, city: a.city, province: c.province,
                             country: c.country, formattedAddress: exact ? c.formattedAddress : line, lat: c.lat, lng: c.lng,
                             notes: [warning, notes.nilIfEmpty].compactMap { $0 }.joined(separator: "\n").nilIfEmpty,
                             priority: priority, packageSize: packageSize,
-                            timeWindowEnd: hasDeadline ? f.string(from: deadline) : nil,
-                            source: result.usedAi ? "ai" : "ocr", confidence: min(1, max(0, approximate ? min(0.5, result.confidence) : result.confidence)))
+                            timeWindowStart: window.start, timeWindowEnd: window.end,
+                            source: result.usedAi ? "ai" : "ocr", confidence: min(1, max(0, approximate ? min(0.5, result.confidence) : result.confidence)),
+                            parcels: ofCompany ? load.parcels : nil, skills: ofCompany ? load.skills : nil)
         if await model.addDelivery(d, isPro: store.isPro) {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onDone()

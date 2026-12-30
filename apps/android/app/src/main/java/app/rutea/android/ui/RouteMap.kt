@@ -17,6 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.DeliveryStatus
 import app.rutea.android.core.Polyline
 import app.rutea.android.core.Priority
@@ -29,6 +30,7 @@ import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
@@ -58,6 +60,39 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
+/**
+ * A map view that follows the life of the screen, and its map once it is ready. `texture`: drawn like any other
+ * view, so that it can have round corners.
+ */
+@Composable
+internal fun rememberMapView(texture: Boolean = false): Pair<MapView, MapLibreMap?> {
+    val context = LocalContext.current
+    val mapView = remember { MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(texture)) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        mapView.onCreate(null)
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
+        mapView.getMapAsync { m -> map = m }
+        onDispose {
+            lifecycle.removeObserver(obs)
+            mapView.onPause(); mapView.onStop(); mapView.onDestroy()
+        }
+    }
+    return mapView to map
+}
+
 /** How the map camera behaves (same three modes as the iOS full-screen GPS map). */
 enum class MapCamera { FOLLOW, OVERVIEW, NORTH }
 
@@ -86,32 +121,9 @@ fun RouteMap(
     val context = LocalContext.current
     val dark = R.background == RuteaColors.dark.background
     val styleUrl = if (dark) "https://tiles.openfreemap.org/styles/dark" else "https://tiles.openfreemap.org/styles/positron"
-    val mapView = remember { MapView(context) }
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val (mapView, map) = rememberMapView()
     var style by remember { mutableStateOf<Style?>(null) }
     val primary = R.primary.toArgb()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-
-    DisposableEffect(lifecycle) {
-        mapView.onCreate(null)
-        val obs = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> {}
-            }
-        }
-        lifecycle.addObserver(obs)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
-        mapView.getMapAsync { m -> map = m }
-        onDispose {
-            lifecycle.removeObserver(obs)
-            mapView.onPause(); mapView.onStop(); mapView.onDestroy()
-        }
-    }
 
     LaunchedEffect(map, styleUrl) {
         val m = map ?: return@LaunchedEffect
@@ -148,15 +160,7 @@ fun RouteMap(
             val lat = d.lat ?: return@forEachIndexed
             val lng = d.lng ?: return@forEachIndexed
             val current = d.id == highlight
-            val color = when {
-                current -> RuteaColors.mint.toArgb()
-                d.status == DeliveryStatus.DELIVERED -> AColor.parseColor("#12805C")
-                d.status == DeliveryStatus.FAILED -> AColor.parseColor("#C42B1C")
-                d.status == DeliveryStatus.SKIPPED -> AColor.parseColor("#9AA5A1")
-                d.priority == Priority.URGENT -> AColor.parseColor("#B45309")
-                else -> AColor.parseColor("#0B7A55")
-            }
-            features += dot(lng, lat, "${d.sequence ?: (i + 1)}", color, current)
+            features += dot(lng, lat, "${d.sequence ?: (i + 1)}", stopColor(d, current), current)
         }
         (s.getSource("stops") as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(features))
         val line = route?.let(::lineOf).orEmpty()
@@ -223,7 +227,16 @@ fun RouteMap(
     AndroidView({ mapView }, modifier)
 }
 
-private fun dot(lng: Double, lat: Double, label: String, color: Int, current: Boolean): Feature =
+internal fun stopColor(d: DeliveryDto, current: Boolean): Int = when {
+    current -> RuteaColors.mint.toArgb()
+    d.status == DeliveryStatus.DELIVERED -> AColor.parseColor("#12805C")
+    d.status == DeliveryStatus.FAILED -> AColor.parseColor("#C42B1C")
+    d.status == DeliveryStatus.SKIPPED -> AColor.parseColor("#9AA5A1")
+    d.priority == Priority.URGENT -> AColor.parseColor("#B45309")
+    else -> AColor.parseColor("#0B7A55")
+}
+
+internal fun dot(lng: Double, lat: Double, label: String, color: Int, current: Boolean): Feature =
     Feature.fromGeometry(Point.fromLngLat(lng, lat)).apply {
         addStringProperty("label", label)
         addStringProperty("color", String.format("#%06X", 0xFFFFFF and color))

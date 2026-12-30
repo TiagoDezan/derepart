@@ -6,10 +6,16 @@ import Foundation
 actor DemoBackend: Backend {
     static let shared = DemoBackend()
 
-    private var store: [String: RouteDto] = [:]
+    var store: [String: RouteDto] = [:]
+    var fleet = DemoFleet()
+    var myVehicle = VehicleDto(id: "demo")
+    private var myPlaces: [SavedPlaceDto] = [
+        SavedPlaceDto(id: "demo-warehouse", kind: .warehouse, label: String(localized: "Almacén"), address: "Plaza Costa del Sol, Torremolinos",
+                      street: "Plaza Costa del Sol", postalCode: "29620", city: "Torremolinos", lat: 36.62226, lng: -4.49986),
+    ]
     private var settings = SettingsDto(defaultMode: .balanced, navApp: .apple, serviceTimeS: 120, allowAiImages: false, retentionDays: 90)
-    private let startPoint = LatLng(lat: 36.62226, lng: -4.49986)
-    private let iso = ISO8601DateFormatter()
+    let startPoint = LatLng(lat: 36.62226, lng: -4.49986)
+    let iso = ISO8601DateFormatter()
 
     init() {
         #if DEBUG
@@ -17,6 +23,10 @@ actor DemoBackend: Backend {
         #endif
         let route = Self.sampleRoute(start: LatLng(lat: 36.62226, lng: -4.49986))
         store[route.id] = route
+        #if DEBUG
+        // `-demoFleet manager|driver|new`: the company screens, also without a server.
+        if let role = UserDefaults.standard.string(forKey: "demoFleet") { fleet = DemoFleet(role: role, store: &store) }
+        #endif
     }
 
     func me() async throws -> MeDto {
@@ -24,17 +34,13 @@ actor DemoBackend: Backend {
     }
 
     func activeRoute() async throws -> RouteDto? {
-        store.values.filter { $0.status != .completed && $0.status != .cancelled }.max { $0.createdAt < $1.createdAt }
+        let open = store.values.filter { $0.status != .completed && $0.status != .cancelled && $0.isMine }
+        return open.first { $0.status == .in_progress } ?? open.first { $0.scheduledOn == Day.text(.now) }
+            ?? open.filter { $0.scheduledOn == nil }.max { $0.createdAt < $1.createdAt }
     }
 
     func routes() async throws -> [RouteSummaryDto] {
-        store.values.sorted { $0.createdAt > $1.createdAt }.map {
-            RouteSummaryDto(id: $0.id, name: $0.name, status: $0.status, optimizationMode: $0.optimizationMode,
-                            deliveriesTotal: $0.deliveries.count, deliveriesDone: $0.deliveries.filter { $0.status == .delivered }.count,
-                            deliveriesFailed: $0.deliveries.filter { $0.status == .failed }.count,
-                            plannedDistanceM: $0.plannedDistanceM, plannedDurationS: $0.plannedDurationS,
-                            baselineDistanceM: $0.baselineDistanceM, createdAt: $0.createdAt, completedAt: nil)
-        }
+        store.values.filter(\.isMine).sorted { $0.createdAt > $1.createdAt }.map(\.summary)
     }
 
     func route(_ id: String) async throws -> RouteDto {
@@ -45,16 +51,20 @@ actor DemoBackend: Backend {
     func createRoute(name: String?, start: LatLng, label: String) async throws -> RouteDto {
         let r = RouteDto(id: UUID().uuidString.lowercased(), name: name ?? String(localized: "Ruta de hoy"), status: .draft, optimizationMode: settings.defaultMode,
                          returnToStart: false, start: .init(label: label, lat: start.lat, lng: start.lng),
-                         deliveriesTotal: 0, deliveriesDone: 0, deliveriesFailed: 0, createdAt: iso.string(from: Date()), deliveries: [])
+                         deliveriesTotal: 0, deliveriesDone: 0, deliveriesFailed: 0, createdAt: iso.string(from: Date()),
+                         vehicle: .init(type: myVehicle.type, truck: myVehicle.truck), deliveries: [])
         store[r.id] = r
         return r
     }
 
     func deleteRoute(_ id: String) async throws { store[id] = nil }
 
-    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async throws -> RouteDto {
+    func updateDetails(_ routeId: String, _ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?) async throws -> RouteDto {
         guard var r = store[routeId], let i = r.deliveries.firstIndex(where: { $0.id == d.id }) else { throw APIError(code: "NOT_FOUND") }
         r.deliveries[i].phone = phone; r.deliveries[i].notes = notes; r.deliveries[i].packageSize = size
+        if r.deliveries[i].window != window { r.plan?.stale = true }
+        r.deliveries[i].timeWindowStart = window.start; r.deliveries[i].timeWindowEnd = window.end
+        if let load { r.deliveries[i].parcels = load.parcels; r.deliveries[i].skills = load.skills }
         store[routeId] = r
         return r
     }
@@ -115,11 +125,13 @@ actor DemoBackend: Backend {
             let dist = Self.roadM(prev, pts[idx])
             let secs = dist / (38_000.0 / 3600)
             clock = clock.addingTimeInterval(secs)
+            if let from = Self.time(open[idx].timeWindowStart), clock < from, Self.time(open[idx].timeWindowEnd).map({ $0 > Date() }) ?? true { clock = from }
             if let i = r.deliveries.firstIndex(where: { $0.id == open[idx].id }) {
                 r.deliveries[i].sequence = doneCount + rank + 1
                 r.deliveries[i].legDistanceM = dist
                 r.deliveries[i].legDurationS = secs
                 r.deliveries[i].etaAt = iso.string(from: clock)
+                r.deliveries[i].windowViolated = Self.time(open[idx].timeWindowEnd).map { clock > $0 } ?? false
             }
             clock = clock.addingTimeInterval(Double(settings.serviceTimeS))
             prev = pts[idx]
@@ -222,11 +234,64 @@ actor DemoBackend: Backend {
                         kmPerDelivery: nil, savedDistanceKm: saved, savedDurationS: saved / 38 * 3600, savedFuelL: saved * 0.065)
     }
 
+    func config() async throws -> PublicConfigDto {
+        var types = VehicleType.allCases.filter { $0 != .truck }  // its directions only exist on the server
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demoTruck") { types = VehicleType.allCases }
+        #endif
+        return PublicConfigDto(authProvider: "demo", aiProvider: nil, maxStops: 150, vehicles: types, fleet: fleet.enabled)
+    }
+    func vehicle() async throws -> VehicleDto? { myVehicle }
+    func saveVehicle(_ v: VehicleDto) async throws -> VehicleDto { myVehicle = v; return v }
+    func updateVehicle(_ routeId: String) async throws -> RouteDto {
+        guard var r = store[routeId] else { throw APIError(code: "NOT_FOUND") }
+        let v = RouteVehicle(type: myVehicle.type, truck: myVehicle.truck)
+        if r.vehicle ?? .init(type: .car) != v { r.plan?.stale = true }
+        r.vehicle = v
+        store[routeId] = r
+        return r
+    }
+    func places() async throws -> [SavedPlaceDto] { myPlaces }
+    func savePlace(_ p: SavedPlaceDto) async throws -> SavedPlaceDto {
+        var p = p
+        if p.id.isEmpty { p.id = UUID().uuidString.lowercased() }
+        myPlaces.removeAll { $0.id == p.id }
+        myPlaces.append(p)
+        return p
+    }
+    func deletePlace(_ id: String) async throws { myPlaces.removeAll { $0.id == id } }
+    func directions(from: LatLng, to: LatLng, routeId: String?) async throws -> DirectionsDto {
+        #if DEBUG
+        // Stands in for the server in the GPS tests, with the public OpenStreetMap router.
+        if ProcessInfo.processInfo.arguments.contains("-demoTruck") {
+            struct Osrm: Decodable {
+                struct Route: Decodable { var distance: Double; var duration: Double; var geometry: String; var legs: [Leg] }
+                struct Leg: Decodable { var steps: [Step] }
+                struct Step: Decodable { var name: String; var distance: Double; var maneuver: Maneuver }
+                struct Maneuver: Decodable { var type: String; var modifier: String?; var exit: Int?; var location: [Double] }
+                var routes: [Route]
+            }
+            let url = URL(string: "https://router.project-osrm.org/route/v1/driving/\(from.lng),\(from.lat);\(to.lng),\(to.lat)?overview=full&geometries=polyline&steps=true")!
+            let r = try JSONDecoder().decode(Osrm.self, from: try await URLSession.shared.data(from: url).0).routes[0]
+            return DirectionsDto(distanceM: r.distance, durationS: r.duration, geometry: r.geometry, steps: r.legs.flatMap(\.steps).map {
+                .init(type: $0.maneuver.type, modifier: $0.maneuver.modifier, road: $0.name, exit: $0.maneuver.exit, distanceM: $0.distance, lat: $0.maneuver.location[1], lng: $0.maneuver.location[0])
+            })
+        }
+        #endif
+        throw APIError(code: "OFFLINE")
+    }
+
     func updateSettings(_ s: SettingsDto) async throws { settings = s }
     func deleteAccount() async throws { store = [:] }
     func syncPurchase(signedTransaction: String) async throws {}
 
     // MARK: - helpers
+
+    /// "14:30" of today.
+    static func time(_ hhmm: String?) -> Date? {
+        let p = (hhmm ?? "").split(separator: ":").compactMap { Int($0) }
+        return p.count == 2 ? Calendar.current.date(bySettingHour: p[0], minute: p[1], second: 0, of: .now) : nil
+    }
 
     static func haversine(_ a: LatLng, _ b: LatLng) -> Double {
         let r = 6_371_000.0, dLat = (b.lat - a.lat) * .pi / 180, dLng = (b.lng - a.lng) * .pi / 180
@@ -269,7 +334,8 @@ actor DemoBackend: Backend {
                     number: d.number, complement: d.complement, postalCode: d.postalCode, city: d.city, province: d.province,
                     country: d.country, formattedAddress: d.formattedAddress, lat: d.lat, lng: d.lng, notes: d.notes,
                     priority: d.priority, packageSize: d.packageSize, timeWindowStart: d.timeWindowStart, timeWindowEnd: d.timeWindowEnd, status: .pending,
-                    failureReason: nil, sequence: nil, legDistanceM: nil, legDurationS: nil, etaAt: nil, windowViolated: false, deliveredAt: nil)
+                    failureReason: nil, sequence: nil, legDistanceM: nil, legDurationS: nil, etaAt: nil, windowViolated: false, deliveredAt: nil,
+                    parcels: d.parcels, skills: d.skills)
     }
 
     static func sampleRoute(start: LatLng) -> RouteDto {

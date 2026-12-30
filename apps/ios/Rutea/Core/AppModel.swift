@@ -20,6 +20,21 @@ final class AppModel: ObservableObject {
     @Published var busy = false
     @Published var error: String?
     @Published var paywall: PaywallReason?
+    /// The driver's own vehicle, the ones the server can plan for, and the places they go to often.
+    @Published private(set) var vehicle: VehicleDto?
+    @Published private(set) var vehicleTypes = VehicleType.allCases.filter { $0 != .truck }
+    @Published private(set) var places: [SavedPlaceDto] = []
+    /// Companies this person belongs to, whether new ones can be made, and the routes still to do.
+    @Published var companies: [CompanyDto] = []
+    @Published private(set) var fleetEnabled = false
+    @Published var openRoutes: [RouteSummaryDto] = []
+    /// The company route a manager has open. While it is set, new stops go there and not to the driver's own route.
+    @Published var companyDraft: RouteDto?
+    /// Going up closes everything opened inside Ajustes: after joining or leaving a company.
+    @Published var settingsStack = 0
+    /// Chosen by hand among several: a refresh doesn't change it for the server's choice.
+    var pickedRoute: String?
+    var lastShared = Date.distantPast
     @Published var splashing = false
     @Published var pendingEvents: [ClientEvent] = []
     @Published var hideTabBar = false
@@ -33,7 +48,10 @@ final class AppModel: ObservableObject {
     @AppStorage("askProof") var askProof = false
     /// Copied from Store: a lapsed subscription must not leave the driver with a GPS that doesn't guide or a proof they can't save.
     @Published var isPro = UserDefaults.standard.bool(forKey: "wasPro")
-    var asksProof: Bool { askProof && isPro }
+    var asksProof: Bool { askProof && proves(route?.company) }
+    /// What the people of the company can do, to ask for it in a stop.
+    @Published var teamSkills: [String] = []
+    var sendingProofs = false
     @AppStorage("navApp") var navAppRaw: String = NavApp.apple.rawValue
 
     /// Asks driving mode to open Rutea's own GPS.
@@ -93,6 +111,11 @@ final class AppModel: ObservableObject {
         // Here and not in the screen: the voice has to go on with the phone locked.
         positions = location.$last.compactMap { $0 }.sink { [guidance] here in
             Task { @MainActor in guidance.moved(to: here) }
+        }
+        guidance.serverDirections = { [weak self] from, to in
+            guard let self, let v = self.currentVehicle, v.needsServerDirections else { return nil }
+            let backend = self.backend, id = self.route?.id
+            return (v, { try await backend.directions(from: LatLng(lat: from.latitude, lng: from.longitude), to: LatLng(lat: to.latitude, lng: to.longitude), routeId: id) })
         }
         recordChanges = records.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         let args = ProcessInfo.processInfo.arguments
@@ -157,6 +180,10 @@ final class AppModel: ObservableObject {
         try? FileManager.default.removeItem(at: routeCacheURL)
         setRoute(nil)
         me = nil
+        vehicle = nil
+        places = []
+        savePlacesCache()
+        companies = []; openRoutes = []; companyDraft = nil; pickedRoute = nil; fleetEnabled = false; teamSkills = []
         session = .signedOut
         UserDefaults.standard.removeObject(forKey: "accountId")
         openRecords()
@@ -178,13 +205,75 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - Vehicle and places
+
+    /// The vehicle of the route, or the one the next route will have.
+    var currentVehicle: VehicleType? { route.flatMap { $0.status == .completed ? nil : $0.vehicle?.type } ?? vehicle?.type }
+
+    private func loadProfile() async {
+        async let v = try? backend.vehicle()
+        async let config = try? backend.config()
+        async let p = try? backend.places()
+        let (mine, offered, saved) = await (v, config, p)
+        if let mine { vehicle = mine }
+        if let offered {
+            vehicleTypes = offered.vehicles ?? VehicleType.allCases.filter { $0 != .truck }
+            fleetEnabled = offered.fleet == true
+        }
+        if let saved { places = Self.sorted(saved); savePlacesCache() } else if places.isEmpty { places = readPlacesCache() }
+        await loadCompanies()
+    }
+
+    /// Saves the vehicle and plans the route of the day for it.
+    func saveVehicle(_ v: VehicleDto) async -> Bool {
+        do {
+            vehicle = try await backend.saveVehicle(v)
+            guard let r = route, r.status != .completed else { return true }
+            setRoute(try await backend.updateVehicle(r.id))
+            if route?.status == .in_progress, route?.plan?.stale == true { await measureAgain() }
+            return true
+        } catch { self.error = error.localizedDescription; return false }
+    }
+
+    func savePlace(_ p: SavedPlaceDto) async -> Bool {
+        do {
+            let saved = try await backend.savePlace(p)
+            places = Self.sorted(places.filter { $0.id != saved.id } + [saved])
+            savePlacesCache()
+            return true
+        } catch { self.error = error.localizedDescription; return false }
+    }
+
+    func deletePlace(_ p: SavedPlaceDto) async {
+        do { try await backend.deletePlace(p.id); places.removeAll { $0.id == p.id }; savePlacesCache() } catch { self.error = error.localizedDescription }
+    }
+
+    private static func sorted(_ p: [SavedPlaceDto]) -> [SavedPlaceDto] {
+        let order = PlaceKind.allCases
+        return p.sorted { (order.firstIndex(of: $0.kind)!, $0.label.lowercased()) < (order.firstIndex(of: $1.kind)!, $1.label.lowercased()) }
+    }
+
+    private var placesCacheURL: URL { routeCacheURL.deletingLastPathComponent().appendingPathComponent("savedplaces.json") }
+    private func readPlacesCache() -> [SavedPlaceDto] {
+        guard session == .signedIn else { return [] }
+        return (try? Data(contentsOf: placesCacheURL)).flatMap { try? JSONDecoder().decode([SavedPlaceDto].self, from: $0) } ?? []
+    }
+    private func savePlacesCache() {
+        guard session == .signedIn, !places.isEmpty, let data = try? JSONEncoder().encode(places) else { try? FileManager.default.removeItem(at: placesCacheURL); return }
+        try? data.write(to: placesCacheURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
     // MARK: - Route
 
     func refresh() async {
         await flushOutbox()
+        Task { await loadProfile() }
+        Task { await sendProofs() }
         do {
             if me == nil { me = try await backend.me(); openRecords() }
-            if let id = route?.id, let fresh = try? await backend.route(id), fresh.status != .completed {
+            // With a company, the route of today may have been assigned after another one was opened.
+            let keeps = companies.isEmpty || route?.status == .in_progress || route?.id == pickedRoute
+            if keeps, let id = route?.id, let fresh = try? await backend.route(id), fresh.status != .completed {
                 setRoute(fresh)
             } else {
                 setRoute(try await backend.activeRoute())
@@ -213,6 +302,7 @@ final class AppModel: ObservableObject {
 
     /// Creates today's route if there is none, starting where the driver is (or at the start they chose).
     func ensureRoute(start chosen: GeocodeCandidate? = nil) async throws -> RouteDto {
+        if let companyDraft { return companyDraft }
         if let route, route.status != .completed { return route }
         var start = LatLng(lat: 36.62226, lng: -4.49986)
         var label = String(localized: "Mi ubicación")
@@ -227,16 +317,20 @@ final class AppModel: ObservableObject {
     }
 
     /// Phone, notes and parcel size of a stop.
-    func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) async -> Bool {
-        guard let r = route else { return false }
-        do { setRoute(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size)); return true }
+    func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad? = nil) async -> Bool {
+        guard let r = work else { return false }
+        do {
+            setWork(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size, window: window, load: load))
+            if r.id == route?.id, r.status == .in_progress, d.window != window { Task { await measureAgain() } }
+            return true
+        }
         catch { self.error = error.localizedDescription; return false }
     }
 
     /// Changes where the route starts: an address, or nil for the current location.
     func setStart(_ place: GeocodeCandidate?) async {
         do {
-            guard let r = route, r.status != .completed else { _ = try await ensureRoute(start: place); return }
+            guard let r = work, r.status != .completed else { _ = try await ensureRoute(start: place); return }
             var start: LatLng, label: String
             if let place {
                 start = LatLng(lat: place.lat, lng: place.lng); label = place.formattedAddress
@@ -244,7 +338,7 @@ final class AppModel: ObservableObject {
                 guard let here = await location.current() else { error = APIError(code: "LOCATION_UNAVAILABLE").errorDescription; return }
                 start = LatLng(lat: here.latitude, lng: here.longitude); label = String(localized: "Mi ubicación")
             }
-            setRoute(try await backend.updateStart(r.id, start: start, label: label))
+            setWork(try await backend.updateStart(r.id, start: start, label: label))
         } catch {
             self.error = error.localizedDescription
         }
@@ -288,13 +382,13 @@ final class AppModel: ObservableObject {
     func addDelivery(_ d: NewDelivery, isPro: Bool) async -> Bool {
         do {
             let r = try await ensureRoute()
-            if !isPro && r.deliveries.count >= PlanLimits.freeStops {
+            if !isPro && r.company == nil && r.deliveries.count >= PlanLimits.freeStops {
                 paywall = .stops
                 return false
             }
             var d = d
-            if let p = records.place(d.placeKey)?.point { d.lat = p.lat; d.lng = p.lng }  // the door the driver saved
-            setRoute(try await backend.addDelivery(r.id, d))
+            if r.company == nil, let p = records.place(d.placeKey)?.point { d.lat = p.lat; d.lng = p.lng }  // the door the driver saved
+            setWork(try await backend.addDelivery(r.id, d))
             return true
         } catch {
             self.error = error.localizedDescription
@@ -303,8 +397,8 @@ final class AppModel: ObservableObject {
     }
 
     func removeDelivery(_ d: DeliveryDto) async {
-        guard let r = route else { return }
-        do { setRoute(try await backend.removeDelivery(r.id, d.id)) } catch { self.error = error.localizedDescription }
+        guard let r = work else { return }
+        do { setWork(try await backend.removeDelivery(r.id, d.id)) } catch { self.error = error.localizedDescription }
     }
 
     /// The stop the driver wants to begin with, chosen before leaving. nil: the plan decides.
@@ -330,8 +424,9 @@ final class AppModel: ObservableObject {
     /// `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan.
     @discardableResult
     func optimize(mode: OptimizationMode, isPro: Bool, fromHere: Bool = false, keepOrder: Bool = false) async -> Bool {
-        guard let r = route else { return false }
-        if !isPro {
+        guard let r = work else { return false }
+        let own = companyDraft == nil
+        if isLimited(isPro) {
             if r.openCount > PlanLimits.freeStops { paywall = .stops; return false }
             if !PlanLimits.freeModes.contains(mode) { paywall = .mode; return false }
             if fromHere { paywall = .recalc; return false }
@@ -340,10 +435,12 @@ final class AppModel: ObservableObject {
         defer { busy = false }
         do {
             let pos = fromHere ? await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) } : nil
-            let res = try await backend.optimize(r.id, mode: mode, position: pos, first: firstStop?.id, keepOrder: keepOrder)
-            lastSavings = res.savings
-            UserDefaults.standard.set(keepOrder ? r.id : nil, forKey: "keptRoute")
-            setRoute(res.route)
+            let res = try await backend.optimize(r.id, mode: mode, position: pos, first: own ? firstStop?.id : nil, keepOrder: keepOrder)
+            if own {
+                lastSavings = res.savings
+                UserDefaults.standard.set(keepOrder ? r.id : nil, forKey: "keptRoute")
+            }
+            setWork(res.route)
             return true
         } catch {
             self.error = error.localizedDescription
@@ -370,6 +467,16 @@ final class AppModel: ObservableObject {
             let fresh = route?.current?.id == d.id ? res.route : try? await backend.route(r.id)
             if let fresh, pendingEvents.isEmpty, route?.id == fresh.id { setRoute(fresh) }
         }
+    }
+
+    /// The plan no longer holds in the middle of the route: new times from here, with the same next stop.
+    /// With Pro, unless the route is "Libre", the stops after it are reordered too.
+    private func measureAgain() async {
+        await flushOutbox()
+        guard let r = route, let next = r.current, pendingEvents.isEmpty else { return }
+        let here = await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) }
+        guard let res = try? await backend.optimize(r.id, mode: r.optimizationMode, position: here, first: next.id, keepOrder: !isPro || isFree) else { return }
+        if pendingEvents.isEmpty, route?.id == r.id, route?.current?.id == next.id { setRoute(res.route) }
     }
 
     func complete() async {
@@ -428,9 +535,16 @@ final class AppModel: ObservableObject {
             pendingEvents.removeAll { e in batch.contains { $0.id == e.id } }
             saveOutbox()
             setRoute(fresh)
+            Task { await sendProofs() }
         } catch {
             // Offline or server error: keep the queue for the next attempt.
         }
+    }
+
+    /// Back in the app: what was marked or signed without network goes out now.
+    func sendPending() async {
+        await flushOutbox()
+        await sendProofs()
     }
 
     private func saveOutbox() {
@@ -440,6 +554,7 @@ final class AppModel: ObservableObject {
 
     /// Where to look for places first: the driver, or the start of the route.
     var searchCenter: CLLocationCoordinate2D? {
+        if let s = companyDraft?.start, let lat = s.lat, let lng = s.lng { return .init(latitude: lat, longitude: lng) }
         if let here = location.last { return here.coordinate }
         if let s = route?.start, let lat = s.lat, let lng = s.lng { return .init(latitude: lat, longitude: lng) }
         return nil
@@ -453,6 +568,11 @@ final class AppModel: ObservableObject {
         if let here = await location.current() {
             if here.meters(to: c) < 80 { return .here }
             if guidance.state == .guiding, guidance.stopId == d.id { return .arriving(guidance.eta) }
+            if let own = guidance.serverDirections?(here, c) {
+                if let time = try? await own.find().durationS { return .arriving(.now.addingTimeInterval(time)) }
+                if let planned = d.etaAt.flatMap(Fmt.parse), planned > .now { return .arriving(planned) }
+                return .onTheWay
+            }
             let r = MKDirections.Request()
             r.source = MKMapItem(placemark: MKPlacemark(coordinate: here))
             r.destination = MKMapItem(placemark: MKPlacemark(coordinate: c))
@@ -470,18 +590,24 @@ final class AppModel: ObservableObject {
 
     func navigate(to d: DeliveryDto) {
         guard let c = d.coordinate else { return }
+        let bike = currentVehicle == .bicycle
         let urls: [URL?]
         switch navApp {
         case .rutea:
             openGPS = true
             return
         case .google:
-            urls = [URL(string: "comgooglemaps://?daddr=\(c.latitude),\(c.longitude)&directionsmode=driving"),
-                    URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(c.latitude),\(c.longitude)")]
+            urls = [URL(string: "comgooglemaps://?daddr=\(c.latitude),\(c.longitude)&directionsmode=\(bike ? "bicycling" : "driving")"),
+                    URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(c.latitude),\(c.longitude)&travelmode=\(bike ? "bicycling" : "driving")")]
         case .waze:
             urls = [URL(string: "waze://?ll=\(c.latitude),\(c.longitude)&navigate=yes"),
                     URL(string: "https://waze.com/ul?ll=\(c.latitude),\(c.longitude)&navigate=yes")]
         case .apple, .geo:
+            if bike {
+                guidance.end()
+                MKMapItem(placemark: MKPlacemark(coordinate: c)).openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeCycling])
+                return
+            }
             urls = [URL(string: "http://maps.apple.com/?daddr=\(c.latitude),\(c.longitude)&dirflg=d")]
         }
         for case let url? in urls where UIApplication.shared.canOpenURL(url) || url.scheme?.hasPrefix("http") == true {

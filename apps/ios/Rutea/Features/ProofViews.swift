@@ -6,6 +6,8 @@ struct ProofCaptureView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let delivery: DeliveryDto
+    /// When the stop is of a company, it gets a copy.
+    var company: NamedRef?
     @State private var photo: UIImage?
     @State private var signature: UIImage?
     @State private var receivedBy = ""
@@ -38,7 +40,8 @@ struct ProofCaptureView: View {
                         .textContentType(.name).textInputAutocapitalization(.words)
                         .padding(14).background(Theme.surface2, in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityIdentifier("proof.name")
-                    Text(String(localized: "Se guarda en este iPhone durante \(LocalRecords.proofDays) días. No se envía a ningún sitio."))
+                    Text(company.map { String(localized: "Se guarda en este iPhone y se envía a \($0.name), que puede verlo durante \(LocalRecords.proofDays) días.") }
+                         ?? String(localized: "Se guarda en este iPhone durante \(LocalRecords.proofDays) días. No se envía a ningún sitio."))
                         .font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }
                 .padding(20)
@@ -106,9 +109,10 @@ struct ProofCaptureView: View {
 
     private func save() {
         let proof = DeliveryProof(id: delivery.id, at: open ? .now : delivery.deliveredAt.flatMap(Fmt.parse) ?? .now, addedAt: open ? nil : .now, address: [delivery.line1, delivery.line2].filter { !$0.isEmpty }.joined(separator: ", "),
-                                  recipient: delivery.recipientName, receivedBy: receivedBy.nilIfEmpty)
+                                  recipient: delivery.recipientName, receivedBy: receivedBy.nilIfEmpty, company: company?.name, sendTo: company == nil ? nil : delivery.routeId)
         guard model.records.save(proof, photo: photo, signature: signature) else { failed = true; return }
         if open { model.mark(delivery, .delivery_completed) }
+        Task { await model.sendProofs() }
         dismiss()
     }
 }
@@ -205,12 +209,31 @@ struct ProofView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let proof: DeliveryProof
+    /// Set when the images are in the company's copy and not on this phone.
+    var routeId: String?
+    @State private var photo: UIImage?
+    @State private var signature: UIImage?
+    @State private var loading = true
+    @State private var failed = false
+    /// Not in the company yet. It may leave while this is on screen.
+    @State private var waiting = false
     @State private var file: URL?
     @State private var confirmDelete = false
 
     var body: some View {
         NavigationStack {
-            ScrollView { sheet.padding(16) }
+            ScrollView {
+                VStack(spacing: 12) {
+                    sheet
+                    if loading { ProgressView().padding(20) }
+                    if failed {
+                        Text("No hemos podido cargar las imágenes.").font(.system(size: 15)).foregroundStyle(Theme.muted)
+                        Button("Reintentar") { Task { await load() } }.buttonStyle(SecondaryButtonStyle())
+                    }
+                    if waiting { Label("Se enviará a tu empresa cuando haya conexión.", systemImage: "icloud.and.arrow.up").font(.system(size: 14)).foregroundStyle(Theme.muted) }
+                }
+                .padding(16)
+            }
                 .background(Theme.background)
                 .navigationTitle("Comprobante")
                 .navigationBarTitleDisplayMode(.inline)
@@ -219,15 +242,31 @@ struct ProofView: View {
                     ToolbarItem(placement: .primaryAction) {
                         if let file { ShareLink(item: file).accessibilityIdentifier("proof.share") }
                     }
-                    ToolbarItem(placement: .bottomBar) {
+                    if routeId == nil { ToolbarItem(placement: .bottomBar) {
                         Button("Borrar comprobante", role: .destructive) { confirmDelete = true }.foregroundStyle(Theme.danger)
-                    }
+                    } }
                 }
-                .confirmationDialog("¿Borrar este comprobante? No se puede recuperar.", isPresented: $confirmDelete, titleVisibility: .visible) {
+                .confirmationDialog(proof.company != nil && proof.sendTo == nil ? "¿Borrarlo de este iPhone? Tu empresa conserva su copia." : "¿Borrar este comprobante? No se puede recuperar.", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Borrar", role: .destructive) { model.records.remove(proof: proof.id); dismiss() }
                 }
         }
-        .task { file = export() }
+        .onReceive(model.records.$proofs) { waiting = $0[proof.id]?.sendTo != nil }
+        .task { await load() }
+    }
+
+    private func load() async {
+        loading = true; failed = false
+        if let routeId {
+            func image(_ kind: ProofImage) async throws -> UIImage? { UIImage(data: try await model.backend.proofImage(routeId, proof.id, kind)) }
+            do {
+                if proof.hasPhoto { photo = try await image(.photo) }
+                if proof.hasSignature { signature = try await image(.signature) }
+            } catch { failed = true }
+        } else {
+            photo = model.records.photo(proof); signature = model.records.signature(proof)
+        }
+        loading = false
+        if !failed { file = export() }
     }
 
     private var sheet: some View {
@@ -240,10 +279,10 @@ struct ProofView: View {
                 Text(proof.address).font(.system(size: 16))
                 if let by = proof.receivedBy { Text(String(localized: "Recibido por \(by)")).font(.system(size: 16, weight: .semibold)) }
             }
-            if let photo = model.records.photo(proof) {
+            if let photo {
                 Image(uiImage: photo).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            if let s = model.records.signature(proof) {
+            if let s = signature {
                 Image(uiImage: s).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 130)
                     .padding(10).overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black.opacity(0.15)))
             }
@@ -261,5 +300,14 @@ struct ProofView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Rutea \(proof.at.formatted(.iso8601.year().month().day())).jpg")
         guard let data = r.uiImage?.jpegData(compressionQuality: 0.85), (try? data.write(to: url, options: .atomic)) != nil else { return nil }
         return url
+    }
+}
+
+extension DeliveryProof {
+    /// The company's copy of a stop.
+    init?(_ d: DeliveryDto) {
+        guard let p = d.proof else { return nil }
+        self.init(id: d.id, at: Fmt.parse(p.at) ?? .now, addedAt: p.addedAt.flatMap(Fmt.parse), address: [d.line1, d.line2].filter { !$0.isEmpty }.joined(separator: ", "),
+                  recipient: d.recipientName, receivedBy: p.receivedBy, hasPhoto: p.hasPhoto, hasSignature: p.hasSignature)
     }
 }

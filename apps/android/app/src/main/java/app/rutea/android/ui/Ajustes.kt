@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
@@ -30,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlanLimits
 import app.rutea.android.core.Store
+import app.rutea.android.core.VehicleType
 import kotlinx.coroutines.launch
 
 @Composable
@@ -63,7 +66,10 @@ fun AjustesScreen(model: AppModel) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
     val isPro = model.store.isPro
+    var vehicle by remember { mutableStateOf(false) }
+    var places by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { model.loadCompanies() }
     LifecycleResumeEffect(Unit) { blocked = !model.location.fine || !RoutePresence.canNotify(context); onPauseOrDispose {} }
 
     Column(Modifier.fillMaxSize().background(R.background).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -92,6 +98,15 @@ fun AjustesScreen(model: AppModel) {
             Item("Restaurar compras", color = R.primary) { scope.launch { model.store.restore() } }
         }
 
+        Section("Mi trabajo") {
+            val type = model.vehicle?.type ?: VehicleType.CAR
+            Item("Vehículo", leading = { Icon(type.icon, null, tint = R.softInk) }, trailing = { Text(type.label, style = ts(15, color = R.muted)) }) { vehicle = true }
+            Divider()
+            Item("Mis lugares", leading = { Icon(Icons.Filled.Bookmark, null, tint = R.softInk) }, trailing = { Text("${model.places.size}", style = ts(15, color = R.muted)) }) { places = true }
+        }
+
+        CompanySection(model)
+
         Section("Navegación") {
             Text("Abrir destinos con", style = ts(13, color = R.muted), modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp))
             listOf(NavApp.RUTEA, NavApp.GOOGLE, NavApp.WAZE, NavApp.GEO).forEachIndexed { i, app ->
@@ -108,13 +123,16 @@ fun AjustesScreen(model: AppModel) {
         }
 
         Section("Entregas") {
-            SwitchItem("Pedir comprobante al entregar", model.asksProof) { on -> if (on) model.pro(PaywallReason.PROOF) { model.chooseAskProof(true) } else model.chooseAskProof(false) }
+            // Pro, or a company whose routes don't need it.
+            val canProve = model.store.isPro || model.companies.isNotEmpty()
+            SwitchItem("Pedir comprobante al entregar", model.askProof && canProve) { on -> if (on && !canProve) model.paywall = PaywallReason.PROOF else model.chooseAskProof(on) }
             if (model.records.proofs.isNotEmpty() || model.records.places.isNotEmpty()) {
                 Divider()
                 Item("Borrar comprobantes y notas de direcciones", color = R.danger) { confirmErase = true }
             }
             Text(
-                "Los comprobantes, las notas y los puntos exactos se guardan solo en este móvil. Los comprobantes se borran a los ${LocalRecords.PROOF_DAYS} días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después.",
+                (if (model.companies.isEmpty()) "" else "En las rutas de una empresa, ella recibe los comprobantes y todo el equipo ve las notas y los puntos de las puertas.\n") +
+                    "Los comprobantes, las notas y los puntos exactos de tus rutas se guardan solo en este móvil. Los comprobantes se borran a los ${LocalRecords.PROOF_DAYS} días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después.",
                 style = ts(13, color = R.muted), modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp),
             )
         }
@@ -135,7 +153,8 @@ fun AjustesScreen(model: AppModel) {
 
         Section("Privacidad") {
             Text(
-                "La foto de la etiqueta se lee en el móvil y no se envía. La ubicación se usa para calcular la ruta, guiarte y avisarte al llegar, también con la pantalla apagada, solo mientras hay una ruta en curso.",
+                "La foto de la etiqueta se lee en el móvil y no se envía. La ubicación se usa para calcular la ruta, guiarte y avisarte al llegar, también con la pantalla apagada, solo mientras hay una ruta en curso." +
+                    if (model.companies.isEmpty()) "" else " Tu empresa solo la ve si aceptas compartirla, mientras haces una ruta suya: se guarda el último punto y se borra al terminar.",
                 style = ts(13, color = R.muted), modifier = Modifier.padding(14.dp),
             )
             Divider()
@@ -167,6 +186,8 @@ fun AjustesScreen(model: AppModel) {
         Spacer(Modifier.size(16.dp))
     }
 
+    if (vehicle) VehiclePage(model) { vehicle = false }
+    if (places) SavedPlacesPage(model) { places = false }
     if (confirmErase) {
         AlertDialog(
             onDismissRequest = { confirmErase = false },
@@ -187,14 +208,14 @@ fun AjustesScreen(model: AppModel) {
 }
 
 @Composable
-private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
+fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
     if (title != null) SectionLabel(title) else Spacer(Modifier.size(16.dp))
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(R.surface).border(1.dp, R.line, shape), content = content)
 }
 
 @Composable
-private fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -205,10 +226,10 @@ private fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) 
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = 14.dp), color = R.line)
+fun Divider() = HorizontalDivider(Modifier.padding(start = 14.dp), color = R.line)
 
 @Composable
-private fun Item(
+fun Item(
     title: String,
     color: Color = R.ink,
     leading: (@Composable () -> Unit)? = null,

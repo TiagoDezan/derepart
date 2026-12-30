@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -12,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { RoutePlanDto } from '@derepart/shared';
+import type { MembershipRole, RoutePlanDto } from '@derepart/shared';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -22,11 +23,12 @@ const updatedAt = () =>
     .$onUpdate(() => new Date());
 
 /**
- * Tenancy: every business row carries `org_id`. Today each user gets a personal
- * organisation; a delivery company later becomes one org with many drivers.
+ * Tenancy: every business row carries `org_id`. Each user has one personal organisation;
+ * a delivery company (`kind = 'company'`) is one more, shared by its managers and drivers.
  */
 export const organizations = pgTable('organizations', {
   id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').$type<'personal' | 'company'>().notNull().default('personal'),
   name: text('name').notNull(),
   createdAt: createdAt(),
 });
@@ -55,10 +57,45 @@ export const memberships = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: text('role').notNull().default('owner'),
+    role: text('role').$type<MembershipRole>().notNull().default('owner'),
+    /** The driver lets the company see where they are while driving one of its routes. */
+    shareLocation: boolean('share_location').notNull().default(false),
+    /** What this person can do that others can't ("Frío", "Mercancía pesada"): the company's own words. */
+    skills: text('skills').array().notNull().default([]),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('memberships_org_user_uq').on(t.orgId, t.userId), index('memberships_user_idx').on(t.userId)],
+);
+
+/** Rutea Empresas of an owner, as last verified with the store that sold it. */
+export const companyPlans = pgTable('company_plans', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  store: text('store').$type<'apple' | 'google'>().notNull(),
+  /** Apple: original transaction id. Google: purchase token. */
+  reference: text('reference').notNull(),
+  maxDrivers: integer('max_drivers').notNull(),
+  until: timestamp('until', { withTimezone: true }).notNull(),
+  purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull(),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
+});
+
+/** One-use code that lets a person into a company. */
+export const companyInvites = pgTable(
+  'company_invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    role: text('role').$type<MembershipRole>().notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('company_invites_code_uq').on(t.code), index('company_invites_org_idx').on(t.orgId)],
 );
 
 export const sessions = pgTable(
@@ -127,6 +164,11 @@ export const vehicles = pgTable(
     fuelConsumptionL100: doublePrecision('fuel_consumption_l100'),
     fuelPriceEurL: doublePrecision('fuel_price_eur_l'),
     isDefault: boolean('is_default').notNull().default(false),
+    plate: text('plate'),
+    brand: text('brand'),
+    model: text('model'),
+    /** Parcels that fit; null = nobody has said. */
+    capacity: integer('capacity'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -143,8 +185,14 @@ export const savedPlaces = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull().default('other'),
     label: text('label').notNull(),
     address: text('address').notNull(),
+    street: text('street'),
+    number: text('number'),
+    postalCode: text('postal_code'),
+    city: text('city'),
+    province: text('province'),
     lat: doublePrecision('lat').notNull(),
     lng: doublePrecision('lng').notNull(),
     createdAt: createdAt(),
@@ -159,10 +207,11 @@ export const routes = pgTable(
     orgId: uuid('org_id')
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
-    /** Driver of the route. */
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Driver of the route; null = a company route nobody has yet. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Company routes: the day it is for ('YYYY-MM-DD') and when the driver leaves ('HH:MM'). */
+    scheduledOn: date('scheduled_on', { mode: 'string' }),
+    departTime: text('depart_time'),
     vehicleId: uuid('vehicle_id').references(() => vehicles.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     status: text('status').notNull().default('draft'),
@@ -198,8 +247,22 @@ export const routes = pgTable(
     index('routes_org_idx').on(t.orgId),
     index('routes_user_status_idx').on(t.userId, t.status),
     index('routes_user_created_idx').on(t.userId, t.createdAt),
+    index('routes_org_day_idx').on(t.orgId, t.scheduledOn),
   ],
 );
+
+/** Last known place of a driver on a company route: one row, overwritten, gone when the route ends. */
+export const driverPositions = pgTable('driver_positions', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  routeId: uuid('route_id')
+    .notNull()
+    .references(() => routes.id, { onDelete: 'cascade' }),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+});
 
 export const deliveries = pgTable(
   'deliveries',
@@ -228,6 +291,9 @@ export const deliveries = pgTable(
     lng: doublePrecision('lng'),
     priority: text('priority').notNull().default('normal'),
     packageSize: text('package_size'),
+    parcels: integer('parcels').notNull().default(1),
+    /** What the driver needs to be able to do for this stop. */
+    skills: text('skills').array().notNull().default([]),
     timeWindowStart: text('time_window_start'),
     timeWindowEnd: text('time_window_end'),
     status: text('status').notNull().default('pending'),
@@ -240,10 +306,45 @@ export const deliveries = pgTable(
     deliveredAt: timestamp('delivered_at', { withTimezone: true }),
     source: text('source').notNull().default('manual'),
     confidence: doublePrecision('confidence'),
+    /** The page where the recipient follows this delivery: whoever has it can open it. */
+    trackToken: text('track_token'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('deliveries_route_idx').on(t.routeId, t.sequence), index('deliveries_org_idx').on(t.orgId)],
+  (t) => [index('deliveries_route_idx').on(t.routeId, t.sequence), index('deliveries_org_idx').on(t.orgId), uniqueIndex('deliveries_track_uq').on(t.trackToken)],
+);
+
+/** Proof of a company delivery. The images are encrypted files (services/proofStore.ts). */
+export const deliveryProofs = pgTable('delivery_proofs', {
+  deliveryId: uuid('delivery_id')
+    .primaryKey()
+    .references(() => deliveries.id, { onDelete: 'cascade' }),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+  /** Set when it was added after the delivery. */
+  addedAt: timestamp('added_at', { withTimezone: true }),
+  receivedByEnc: text('received_by_enc'),
+  hasPhoto: boolean('has_photo').notNull(),
+  hasSignature: boolean('has_signature').notNull(),
+});
+
+/** What a company knows about a door: one driver writes it, the next one who goes there reads it. */
+export const companyDoors = pgTable(
+  'company_doors',
+  {
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** Hash of the company and the building: the address itself is not kept here. */
+    placeHash: text('place_hash').notNull(),
+    noteEnc: text('note_enc'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+    /** Last delivery there; a door nobody goes to is forgotten. */
+    usedAt: timestamp('used_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.placeHash] })],
 );
 
 export const routeEvents = pgTable(
@@ -270,3 +371,4 @@ export const routeEvents = pgTable(
 export type RouteRow = typeof routes.$inferSelect;
 export type DeliveryRow = typeof deliveries.$inferSelect;
 export type VehicleRow = typeof vehicles.$inferSelect;
+export type PlaceRow = typeof savedPlaces.$inferSelect;

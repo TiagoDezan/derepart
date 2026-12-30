@@ -43,6 +43,41 @@
       "when": 1796318155743,
       "tag": "0005_package_size",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798621930850,
+      "tag": "0006_places_and_vehicles",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798623134288,
+      "tag": "0007_fleet",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798624288454,
+      "tag": "0008_vehicle_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798630608300,
+      "tag": "0009_company_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798639929817,
+      "tag": "0010_company_tools",
+      "breakpoints": true
     }
   ]
 }

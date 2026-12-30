@@ -3,7 +3,8 @@ import UIKit
 import UserNotifications
 
 /// While a route is being driven, notices when the driver reaches the next stop and asks how it went,
-/// also with Waze or Maps in front. Positions are only compared here: they are never stored or sent.
+/// also with Waze or Maps in front. Positions are only compared here; they leave the phone only on a company
+/// route and when the driver agreed to share them (see AppModel.moved).
 @MainActor
 final class ArrivalMonitor: NSObject {
     static let shared = ArrivalMonitor()
@@ -51,7 +52,7 @@ final class ArrivalMonitor: NSObject {
         center.removeDeliveredNotifications(withIdentifiers: closed)
         announced.subtract(closed)  // a stop put back to pending can be announced again
 
-        guard Self.enabled, r?.status == .in_progress, r?.current != nil else { return stop() }
+        guard Self.enabled || AppModel.shared.isSharing, r?.status == .in_progress, r?.current != nil else { return stop() }
         // iOS only lets it start from the foreground; once running it goes on in the background.
         guard !running, UIApplication.shared.applicationState != .background else { return }
         start()
@@ -61,7 +62,7 @@ final class ArrivalMonitor: NSObject {
         running = true
         lastMove = nil
         Task {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            if Self.enabled { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
             guard running else { return }
             if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
             manager.allowsBackgroundLocationUpdates = true
@@ -78,13 +79,14 @@ final class ArrivalMonitor: NSObject {
 
     private func moved(to here: CLLocation) {
         guard running else { return }
+        AppModel.shared.moved(to: here)
         if let last = lastMove, here.distance(from: last) < 200 {
             // Two hours in the same place: the route was left open. It starts again when the app is opened.
             if here.timestamp.timeIntervalSince(last.timestamp) > 2 * 3600 { return stop() }
         } else {
             lastMove = here
         }
-        guard let d = route?.current, !announced.contains(d.id), let c = d.coordinate,
+        guard Self.enabled, let d = route?.current, !announced.contains(d.id), let c = d.coordinate,
               Arrival.reached(here, stop: CLLocation(latitude: c.latitude, longitude: c.longitude)) else { return }
         announced.insert(d.id)
         announce(d)

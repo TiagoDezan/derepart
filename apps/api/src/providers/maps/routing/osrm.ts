@@ -1,7 +1,7 @@
 import type { DirectionsDto, LatLng } from '@derepart/shared';
 import { AppError } from '../../../lib/errors';
 import { fetchJson, ProviderHttpError } from '../../../lib/http';
-import type { DirectionsProvider, Matrix, ProviderCapabilities, RouteResult, RoutingOptions, RoutingProvider } from '../types';
+import type { DirectionsProvider, Matrix, ProviderCapabilities, RouteResult, RoutingOptions, RoutingProvider, VehicleOptions } from '../types';
 import { computeComplexity, type StepInfo } from './complexity';
 
 interface OsrmStep {
@@ -49,7 +49,7 @@ export class OsrmRouting implements RoutingProvider, DirectionsProvider {
     this.capabilities = { traffic: false, roadPreferences: false, maxMatrixLocations: maxTableSize, maxRouteWaypoints: 200 };
   }
 
-  private base(opts: RoutingOptions) {
+  private base(opts: VehicleOptions) {
     return `${opts.vehicle === 'bicycle' ? this.bikeUrl : this.carUrl}`.replace(/\/$/, '');
   }
 
@@ -85,27 +85,12 @@ export class OsrmRouting implements RoutingProvider, DirectionsProvider {
   }
 
   /** The steps OSRM already sends, for the in-app GPS. */
-  async directions(from: LatLng, to: LatLng): Promise<DirectionsDto> {
-    const url = `${this.carUrl.replace(/\/$/, '')}/route/v1/driving/${this.coords([from, to])}?overview=full&geometries=polyline&steps=true`;
+  async directions(from: LatLng, to: LatLng, opts: VehicleOptions): Promise<DirectionsDto> {
+    const url = `${this.base(opts)}/route/v1/driving/${this.coords([from, to])}?overview=full&geometries=polyline&steps=true`;
     const res = await this.call<OsrmRouteResponse>(url);
     const route = res.routes[0];
     if (!route) throw new AppError('ROUTE_IMPOSSIBLE');
-    return {
-      distanceM: route.distance,
-      durationS: route.duration,
-      geometry: route.geometry,
-      steps: route.legs.flatMap((l) =>
-        l.steps.map((s) => ({
-          type: s.maneuver.type,
-          modifier: s.maneuver.modifier ?? null,
-          road: s.name || s.ref || null,
-          exit: s.maneuver.exit ?? null,
-          distanceM: s.distance,
-          lat: s.maneuver.location[1],
-          lng: s.maneuver.location[0],
-        })),
-      ),
-    };
+    return toDirections(route);
   }
 
   private async call<T extends { code: string; message?: string }>(url: string): Promise<T> {
@@ -133,4 +118,23 @@ function mapOsrmCode(code: string, message?: string): AppError {
   }
   if (code === 'TooBig') return new AppError('ROUTE_TOO_LARGE', undefined, { cause: message });
   return new AppError('PROVIDER_UNAVAILABLE', undefined, { cause: `${code}: ${message}` });
+}
+
+function toDirections(route: OsrmRouteResponse['routes'][number]): DirectionsDto {
+  return {
+    distanceM: route.distance,
+    durationS: route.duration,
+    geometry: route.geometry,
+    steps: route.legs.flatMap((l) =>
+      l.steps.map((s) => ({
+        type: s.maneuver.type,
+        modifier: s.maneuver.modifier ?? null,
+        road: s.name || s.ref || null,
+        exit: s.maneuver.exit ?? null,
+        distanceM: s.distance,
+        lat: s.maneuver.location[1],
+        lng: s.maneuver.location[0],
+      })),
+    ),
+  };
 }

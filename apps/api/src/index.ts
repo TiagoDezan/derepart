@@ -6,6 +6,7 @@ import { FieldCipher, resolveDevKey } from './lib/crypto';
 import { createAiProvider } from './providers/ai';
 import { createMapProvider } from './providers/maps';
 import { purgeExpiredPersonalData } from './services/retention';
+import { ProofStore } from './services/proofStore';
 import { AuthService } from './auth/auth';
 
 async function main() {
@@ -24,6 +25,7 @@ async function main() {
   const sweep = async () => {
     try {
       const purged = await purgeExpiredPersonalData(handle.db, config.RETENTION_DEFAULT_DAYS);
+      await new ProofStore(config.PROOFS_DIR, cipher).sweep(handle.db);
       await new AuthService(deps).purgeExpiredSessions();
       if (purged) app.log.info({ purged }, 'retention: personal data removed from old routes');
     } catch (err) {

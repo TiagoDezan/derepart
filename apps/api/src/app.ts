@@ -12,6 +12,8 @@ import type { AppDeps } from './context';
 import { AppError, errorHandler } from './lib/errors';
 import { accountHttp } from './modules/account.http';
 import { billingHttp } from './modules/billing.http';
+import { fleetHttp } from './modules/fleet/fleet.http';
+import { GooglePlayVerifier } from './modules/googlePlay';
 import { geoHttp } from './modules/geo.http';
 import { recognitionHttp } from './modules/recognition/recognition.http';
 import { routesHttp } from './modules/routes/routes.http';
@@ -67,12 +69,14 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean | object 
   });
 
   app.get('/api/health', async () => ({ ok: true }));
+  const play = deps.playVerifier !== undefined ? deps.playVerifier : GooglePlayVerifier.fromConfig(deps.config);
   const routesService = routesHttp(app, deps);
   accountHttp(app, deps, routesService);
-  geoHttp(app, deps);
+  geoHttp(app, deps, routesService);
+  fleetHttp(app, deps, routesService, play);
   recognitionHttp(app, deps);
   statsHttp(app, deps);
-  billingHttp(app, deps);
+  billingHttp(app, deps, play);
 
   const webDist = deps.config.SERVE_WEB_DIST ? path.resolve(deps.config.SERVE_WEB_DIST) : null;
   if (webDist && existsSync(webDist)) {

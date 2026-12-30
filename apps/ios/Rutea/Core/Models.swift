@@ -169,6 +169,11 @@ struct DeliveryDto: Codable, Identifiable, Hashable {
     var etaAt: String?
     var windowViolated: Bool
     var deliveredAt: String?
+    var parcels: Int? = nil
+    var skills: [String]? = nil
+    /// Only on company routes.
+    var door: DoorDto? = nil
+    var proof: SharedProofDto? = nil
 
     var coordinate: CLLocationCoordinate2D? {
         guard let lat, let lng else { return nil }
@@ -219,6 +224,10 @@ struct RouteSummaryDto: Codable, Identifiable, Hashable {
     var createdAt: String
     var startedAt: String? = nil
     var completedAt: String?
+    var company: NamedRef? = nil
+    var driver: NamedRef? = nil
+    var scheduledOn: String? = nil
+    var departTime: String? = nil
 }
 
 struct RouteDto: Codable, Identifiable, Hashable {
@@ -239,7 +248,15 @@ struct RouteDto: Codable, Identifiable, Hashable {
     var startedAt: String? = nil
     var completedAt: String? = nil
     var actualDistanceM: Double? = nil
+    var vehicle: RouteVehicle? = nil
     var plan: RoutePlanDto?
+    /// Set on the routes of a company; nil on the driver's own.
+    var company: NamedRef? = nil
+    /// nil in a company route nobody has yet.
+    var driver: NamedRef? = nil
+    /// "2026-12-30" and "08:30", for company routes.
+    var scheduledOn: String? = nil
+    var departTime: String? = nil
     var deliveries: [DeliveryDto]
 
     /// Planned order; stops without a place yet go last, in the order they were added (as the server sends them).
@@ -290,7 +307,14 @@ struct StatsDto: Codable {
     var savedFuelL: Double?
 }
 
-struct PublicConfigDto: Codable { var authProvider: String; var aiProvider: String?; var maxStops: Int }
+struct PublicConfigDto: Codable {
+    var authProvider: String
+    var aiProvider: String?
+    var maxStops: Int
+    var vehicles: [VehicleType]? = nil
+    /// Companies can be created and joined on this server.
+    var fleet: Bool? = nil
+}
 
 struct ParsedLabel: Codable, Hashable {
     var recipientName: String?
@@ -379,6 +403,8 @@ struct NewDelivery: Codable, Hashable {
     var timeWindowEnd: String?
     var source: String = "manual"
     var confidence: Double?
+    var parcels: Int?
+    var skills: [String]?
 }
 
 /// Client events, also queued offline (mirrors clientEventSchema).

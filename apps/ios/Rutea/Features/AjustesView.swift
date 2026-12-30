@@ -4,6 +4,8 @@ import SwiftUI
 struct AjustesView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var store: Store
+    /// Pro, or a company whose routes don't need it.
+    private var canProve: Bool { store.isPro || !model.companies.isEmpty }
     @Environment(\.scenePhase) private var phase
     @State private var arrivalBlocked = false
     @State private var confirmDelete = false
@@ -27,6 +29,19 @@ struct AjustesView: View {
                     Button("Restaurar compras") { Task { await store.restore() } }
                 } header: { Text("Plan") }
 
+                Section("Mi trabajo") {
+                    NavigationLink { VehicleView() } label: {
+                        LabeledContent { Text((model.vehicle?.type ?? .car).label) } label: { Label("Vehículo", systemImage: (model.vehicle?.type ?? .car).icon) }
+                    }
+                    .accessibilityIdentifier("ajustes.vehicle")
+                    NavigationLink { SavedPlacesView() } label: {
+                        LabeledContent { Text("\(model.places.count)") } label: { Label("Mis lugares", systemImage: "bookmark.fill") }
+                    }
+                    .accessibilityIdentifier("ajustes.places")
+                }
+
+                CompanySection()
+
                 Section {
                     Picker("Abrir destinos con", selection: Binding(get: { model.navApp.rawValue }, set: { v in
                         if v == NavApp.rutea.rawValue, !store.isPro { model.paywall = .gps } else { model.navAppRaw = v }
@@ -46,13 +61,13 @@ struct AjustesView: View {
                 }
 
                 Section {
-                    Toggle("Pedir comprobante al entregar", isOn: Binding(get: { model.asksProof }, set: { on in
-                        if on, !store.isPro { model.paywall = .proof } else { model.askProof = on }
+                    Toggle("Pedir comprobante al entregar", isOn: Binding(get: { model.askProof && canProve }, set: { on in
+                        if on, !canProve { model.paywall = .proof } else { model.askProof = on }
                     })).tint(Theme.primary)
                     Button("Borrar comprobantes y notas de direcciones", role: .destructive) { confirmErase = true }
                         .disabled(model.records.proofs.isEmpty && model.records.places.isEmpty)
                 } header: { Text("Entregas") } footer: {
-                    Text(String(localized: "Los comprobantes, las notas y los puntos exactos se guardan solo en este iPhone. Los comprobantes se borran a los \(LocalRecords.proofDays) días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después."))
+                    Text(model.companies.isEmpty ? "" : String(localized: "En las rutas de una empresa, ella recibe los comprobantes y todo el equipo ve las notas y los puntos de las puertas.") + "\n") + Text(String(localized: "Los comprobantes, las notas y los puntos exactos de tus rutas se guardan solo en este iPhone. Los comprobantes se borran a los \(LocalRecords.proofDays) días. Desde el aviso de llegada se entrega sin comprobante; puedes añadirlo después."))
                 }
 
                 Section("Apariencia") {
@@ -65,7 +80,7 @@ struct AjustesView: View {
                 }
 
                 Section {
-                    Text("La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte al llegar a cada parada. No se guarda.")
+                    Text(model.companies.isEmpty ? "La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte al llegar a cada parada. No se guarda." : "La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación se usa para calcular la ruta y avisarte al llegar a cada parada. Tu empresa solo la ve si aceptas compartirla, mientras haces una ruta suya: se guarda el último punto y se borra al terminar.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 } header: { Text("Privacidad") }
 
@@ -88,6 +103,8 @@ struct AjustesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Ajustes")
+            .onAppear { model.companyDraft = nil; model.hideTabBar = false }
+            .task { await model.loadCompanies() }
             .task(id: phase) { arrivalBlocked = await ArrivalMonitor.shared.isBlocked() }
             .manageSubscriptionsSheet(isPresented: $manage)
             .alert("¿Borrar todos los comprobantes y notas de direcciones?", isPresented: $confirmErase) {
@@ -104,5 +121,6 @@ struct AjustesView: View {
                 Button("Vale", role: .cancel) {}
             } message: { Text(store.lastError ?? "") }
         }
+        .id(model.settingsStack)
     }
 }

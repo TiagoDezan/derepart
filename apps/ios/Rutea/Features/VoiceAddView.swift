@@ -71,7 +71,7 @@ struct VoiceAddView: View {
                     Button {
                         speech.stop()
                         Task {
-                            await model.optimize(mode: model.route?.optimizationMode ?? .balanced, isPro: store.isPro)
+                            await model.optimize(mode: model.work?.optimizationMode ?? .balanced, isPro: store.isPro)
                             dismiss()
                             if model.paywall == nil { onOptimized() }
                         }
@@ -101,10 +101,10 @@ struct VoiceAddView: View {
                 if let r = e.result {
                     ConfirmAddressView(result: r, rawText: e.text) {
                         reviewing = nil
-                        if (model.route?.deliveries.count ?? 0) > stopsAtReview, let i = entries.firstIndex(where: { $0.id == e.id }) {
+                        if (model.work?.deliveries.count ?? 0) > stopsAtReview, let i = entries.firstIndex(where: { $0.id == e.id }) {
                             entries[i].state = .added
                             entries[i].note = nil
-                            entries[i].address = model.route?.deliveries.last?.formattedAddress
+                            entries[i].address = model.work?.deliveries.last?.formattedAddress
                         }
                     }
                     .presentationDetents([.large])
@@ -121,7 +121,7 @@ struct VoiceAddView: View {
                 if let note = e.note { Text(note).font(.system(size: 13, weight: .semibold)).foregroundStyle(e.state == .review ? Theme.warnInk : Theme.muted) }
             }
             Spacer()
-            if e.state == .added, let d = model.route?.deliveries.last(where: { $0.formattedAddress == e.address }) {
+            if e.state == .added, let d = model.work?.deliveries.last(where: { $0.formattedAddress == e.address }) {
                 Button { Task { await model.removeDelivery(d); if let i = entries.firstIndex(where: { $0.id == e.id }) { entries.remove(at: i) } } } label: {
                     Image(systemName: "arrow.uturn.backward").foregroundStyle(Theme.muted)
                 }
@@ -132,7 +132,7 @@ struct VoiceAddView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             guard e.state == .review else { return }
-            stopsAtReview = model.route?.deliveries.count ?? 0
+            stopsAtReview = model.work?.deliveries.count ?? 0
             speech.pause()
             reviewing = e
         }
@@ -170,7 +170,7 @@ struct VoiceAddView: View {
         guard AppModel.isConfident(r), let d = AppModel.delivery(from: r, source: "manual") else {
             entries[i].state = .review; entries[i].address = r.geocode?.best?.formattedAddress; entries[i].note = String(localized: "Toca para revisar"); return
         }
-        if !store.isPro && (model.route?.deliveries.count ?? 0) >= PlanLimits.freeStops {
+        if model.isLimited(store.isPro) && (model.work?.deliveries.count ?? 0) >= PlanLimits.freeStops {
             speech.stop(); dismiss(); model.paywall = .stops; return
         }
         if await model.addDelivery(d, isPro: store.isPro) {

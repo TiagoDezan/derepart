@@ -38,13 +38,21 @@ object CustomerMessage {
     }
 
     /** In the recipient's language, which isn't always the driver's. */
-    fun text(moment: Moment, address: String, country: String, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun text(moment: Moment, address: String, country: String, zone: ZoneId = ZoneId.systemDefault(), link: String? = null): String {
         val time = (moment as? Moment.Arriving)?.at?.atZone(zone)?.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
         fun pick(arriving: String, onTheWay: String, here: String) = when (moment) {
             is Moment.Arriving -> arriving
             Moment.OnTheWay -> onTheWay
             Moment.Here -> here
         }
+        val follow = if (link == null) "" else "\n" + when (country.uppercase(Locale.ROOT)) {
+            "PT", "BR" -> "Acompanhe a sua entrega aqui: "
+            "FR" -> "Suivez votre livraison ici : "
+            "IT" -> "Segui la consegna qui: "
+            "DE", "AT" -> "Verfolgen Sie Ihre Lieferung hier: "
+            "GB", "IE", "US" -> "Follow your delivery here: "
+            else -> "Sigue tu entrega aquí: "
+        } + link
         return when (country.uppercase(Locale.ROOT)) {
             "PT", "BR" -> "Olá, sou o seu entregador. " + pick("Chego a $address por volta das $time.", "Estou a caminho de $address.", "Já cheguei a $address.")
             "FR" -> "Bonjour, je suis votre livreur. " + pick("J'arrive vers $time à cette adresse : $address.", "Je suis en route vers cette adresse : $address.", "Je suis arrivé à cette adresse : $address.")
@@ -52,7 +60,7 @@ object CustomerMessage {
             "DE", "AT" -> "Hallo, hier ist Ihr Paketbote. " + pick("Ich komme gegen $time Uhr zu dieser Adresse: $address.", "Ich bin unterwegs zu dieser Adresse: $address.", "Ich bin jetzt hier: $address.")
             "GB", "IE", "US" -> "Hello, this is your delivery driver. " + pick("I'll be at $address around $time.", "I'm on my way to $address.", "I'm at $address now.")
             else -> "Hola, soy tu repartidor. " + pick("Llego a $address sobre las $time.", "Voy de camino a $address.", "Ya estoy en $address.")
-        }
+        } + follow
     }
 
     fun whatsApp(phone: String, country: String, text: String): Intent? =

@@ -1,4 +1,5 @@
 import {
+  MANAGER_ROLES,
   OPEN_DELIVERY_STATUSES,
   OPTIMIZATION_PROFILES,
   type ClientEvent,
@@ -6,6 +7,7 @@ import {
   type CreateRouteInput,
   type DeliveryStatus,
   type LatLng,
+  type MembershipRole,
   type OptimizationMode,
   type OptimizeResultDto,
   type OptimizeRouteInput,
@@ -19,15 +21,17 @@ import {
   type UpdateRouteInput,
   type VehicleType,
 } from '@derepart/shared';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { AppDeps, AuthContext } from '../../context';
-import { deliveries, routeEvents, routes, userSettings, vehicles, type DeliveryRow, type RouteRow } from '../../db/schema';
+import { deliveries, driverPositions, memberships, organizations, routeEvents, routes, users, userSettings, vehicles, type DeliveryRow, type RouteRow } from '../../db/schema';
 import type { Db } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { Objective, sanitizeMatrix } from '../../optimization/evaluator';
 import type { SolverStop } from '../../optimization/types';
-import { toRouteDto, toRouteSummaryDto } from '../mappers';
-import { formatClock, windowOffsetS } from './timeWindows';
+import { doorUsed, doorsFor, placeHash } from '../fleet/doors';
+import { proofsFor } from '../fleet/proofs';
+import { toRouteDto, toRouteSummaryDto, type RouteOwners } from '../mappers';
+import { dayInZone, formatClock, momentInZone, windowOffsetS } from './timeWindows';
 
 const OPEN = OPEN_DELIVERY_STATUSES as DeliveryStatus[];
 const LOCKED_STATUSES = ['completed', 'cancelled'];
@@ -35,6 +39,30 @@ const LOCKED_STATUSES = ['completed', 'cancelled'];
 /** Planned order; stops added afterwards go last, oldest first. */
 function bySequence(a: { sequence: number | null; createdAt: Date }, b: { sequence: number | null; createdAt: Date }) {
   return (a.sequence ?? 1e9) - (b.sequence ?? 1e9) || a.createdAt.getTime() - b.createdAt.getTime();
+}
+
+type Vehicle = typeof vehicles.$inferSelect | null;
+
+const vehicleSnapshot = (v: Vehicle) => ({
+  vehicleId: v?.id ?? null,
+  vehicleType: v?.type ?? 'car',
+  fuelConsumptionL100: v?.fuelConsumptionL100 ?? null,
+  fuelPriceEurL: v?.fuelPriceEurL ?? null,
+});
+
+const changesRoads = (v: Vehicle, route: RouteRow) => (v?.type ?? 'car') !== route.vehicleType;
+
+const ownersOf = (r: { org: typeof organizations.$inferSelect; driver: { id: string; name: string } | null }): RouteOwners => ({
+  company: r.org.kind === 'company' ? { id: r.org.id, name: r.org.name } : null,
+  driver: r.driver,
+});
+
+/** Now, or the planned departure of a company route when it is still to come. */
+function departureOf(route: RouteRow, now = new Date()): Date {
+  if (!route.scheduledOn || route.status === 'in_progress') return now;
+  if (!route.departTime && route.scheduledOn <= dayInZone(now)) return now;
+  const planned = momentInZone(route.scheduledOn, route.departTime ?? '08:00');
+  return planned > now ? planned : now;
 }
 
 export class RoutesService {
@@ -47,17 +75,35 @@ export class RoutesService {
   // ---------------------------------------------------------------------------
   // Queries
 
-  private scope(ctx: AuthContext) {
-    return and(eq(routes.orgId, ctx.orgId), eq(routes.userId, ctx.userId));
+  private memberOf(ctx: AuthContext, roles?: readonly MembershipRole[]) {
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(memberships)
+        .where(and(eq(memberships.orgId, routes.orgId), eq(memberships.userId, ctx.userId), roles ? inArray(memberships.role, [...roles]) : undefined)),
+    );
   }
 
+  /** The routes the caller drives: their own and the ones their companies gave them. */
+  private scope(ctx: AuthContext) {
+    return and(eq(routes.userId, ctx.userId), this.memberOf(ctx));
+  }
+
+  /** The caller drives the route or manages the company it belongs to. */
   private async loadRoute(ctx: AuthContext, id: string, db: Db = this.db): Promise<RouteRow> {
     const [row] = await db
       .select()
       .from(routes)
-      .where(and(eq(routes.id, id), this.scope(ctx)));
+      .where(and(eq(routes.id, id), or(this.scope(ctx), this.memberOf(ctx, MANAGER_ROLES))));
     if (!row) throw new AppError('NOT_FOUND');
     return row;
+  }
+
+  /** Starting, delivering and finishing are only for the person on the road. */
+  private async loadDriven(ctx: AuthContext, id: string): Promise<RouteRow> {
+    const route = await this.loadRoute(ctx, id);
+    if (route.userId !== ctx.userId) throw new AppError('FORBIDDEN', undefined, { message: 'Só o motorista desta rota pode fazer isso.' });
+    return route;
   }
 
   private async loadDeliveries(routeId: string, db: Db = this.db): Promise<DeliveryRow[]> {
@@ -66,49 +112,100 @@ export class RoutesService {
 
   async getRoute(ctx: AuthContext, id: string): Promise<RouteDto> {
     const route = await this.loadRoute(ctx, id);
-    return toRouteDto(route, await this.loadDeliveries(id), this.deps.cipher);
+    const [owners] = await this.db
+      .select({ org: organizations, driver: { id: users.id, name: users.name } })
+      .from(organizations)
+      .leftJoin(users, route.userId ? eq(users.id, route.userId) : sql`false`)
+      .where(eq(organizations.id, route.orgId));
+    const stops = await this.loadDeliveries(id);
+    const { cipher } = this.deps;
+    const extras =
+      owners.org.kind === 'company'
+        ? { doors: await doorsFor(this.db, cipher, route.orgId, stops), proofs: await proofsFor(this.db, cipher, stops.map((d) => d.id)) }
+        : undefined;
+    return toRouteDto(route, stops, cipher, ownersOf(owners), extras);
+  }
+
+  /** A stop of a company, for its driver or a manager. `driver`: only for the driver. */
+  async companyStop(ctx: AuthContext, routeId: string, deliveryId: string, only?: 'driver'): Promise<{ route: RouteRow; stop: DeliveryRow }> {
+    const route = only ? await this.loadDriven(ctx, routeId) : await this.loadRoute(ctx, routeId);
+    if (!(await this.isCompany(route.orgId))) throw new AppError('FORBIDDEN');
+    if (route.piiPurgedAt) throw new AppError('ROUTE_NOT_EDITABLE');
+    return { route, stop: await this.loadDelivery(routeId, deliveryId) };
+  }
+
+  private async isCompany(orgId: string): Promise<boolean> {
+    return (await this.db.$count(organizations, and(eq(organizations.id, orgId), eq(organizations.kind, 'company')))) > 0;
   }
 
   async listRoutes(ctx: AuthContext, opts: { limit: number; offset: number; status?: string[] }): Promise<RouteSummaryDto[]> {
-    const where = opts.status?.length ? and(this.scope(ctx), inArray(routes.status, opts.status)) : this.scope(ctx);
+    return this.summaries(opts.status?.length ? and(this.scope(ctx), inArray(routes.status, opts.status)) : this.scope(ctx), opts);
+  }
+
+  /** Every route of a company for one day. The caller checks that they manage it. */
+  async listCompanyRoutes(orgId: string, day: string): Promise<RouteSummaryDto[]> {
+    return this.summaries(and(eq(routes.orgId, orgId), eq(routes.scheduledOn, day)), { limit: 300, offset: 0 });
+  }
+
+  private async summaries(where: SQL | undefined, page: { limit: number; offset: number }): Promise<RouteSummaryDto[]> {
     const rows = await this.db
       .select({
         route: routes,
+        org: organizations,
+        driver: { id: users.id, name: users.name },
         total: sql<number>`count(${deliveries.id})::int`,
         done: sql<number>`count(${deliveries.id}) filter (where ${deliveries.status} = 'delivered')::int`,
         failed: sql<number>`count(${deliveries.id}) filter (where ${deliveries.status} = 'failed')::int`,
       })
       .from(routes)
+      .innerJoin(organizations, eq(organizations.id, routes.orgId))
+      .leftJoin(users, eq(users.id, routes.userId))
       .leftJoin(deliveries, eq(deliveries.routeId, routes.id))
       .where(where)
-      .groupBy(routes.id)
+      .groupBy(routes.id, organizations.id, users.id)
       .orderBy(desc(routes.createdAt))
-      .limit(opts.limit)
-      .offset(opts.offset);
-    return rows.map((r) => toRouteSummaryDto(r.route, { total: r.total, done: r.done, failed: r.failed }));
+      .limit(page.limit)
+      .offset(page.offset);
+    return rows.map((r) => toRouteSummaryDto(r.route, { total: r.total, done: r.done, failed: r.failed }, ownersOf(r)));
   }
 
-  /** "Continuar rota": the route in progress, or the latest not-yet-finished one. */
+  /**
+   * "Continuar rota": the route in progress, the one a company gave the driver for today,
+   * or the latest not-yet-finished one. Company routes for another day wait for it.
+   */
   async getActiveRoute(ctx: AuthContext): Promise<RouteSummaryDto | null> {
     const [inProgress] = await this.listRoutes(ctx, { limit: 1, offset: 0, status: ['in_progress'] });
     if (inProgress) return inProgress;
-    const [open] = await this.listRoutes(ctx, { limit: 1, offset: 0, status: ['planned', 'draft'] });
+    const waiting = and(this.scope(ctx), inArray(routes.status, ['planned', 'draft']));
+    const one = { limit: 1, offset: 0 };
+    const today = dayInZone(new Date());
+    const [assigned] = await this.summaries(and(waiting, eq(routes.scheduledOn, today)), one);
+    if (assigned) return assigned;
+    const [open] = await this.summaries(and(waiting, or(isNull(routes.scheduledOn), lt(routes.scheduledOn, today))), one);
     return open ?? null;
   }
 
   // ---------------------------------------------------------------------------
   // Route CRUD
 
-  async createRoute(ctx: AuthContext, input: CreateRouteInput & { optimizationMode: OptimizationMode }): Promise<RouteDto> {
-    const vehicle = await this.resolveVehicle(ctx, input.vehicleId ?? null);
+  /** `company`: a route of that company, for one of its drivers or still without one. The caller checks both. */
+  async createRoute(
+    ctx: AuthContext,
+    input: CreateRouteInput & { optimizationMode: OptimizationMode },
+    company?: { orgId: string; driverId: string | null; scheduledOn: string; departTime: string | null },
+  ): Promise<RouteDto> {
+    const driverId = company ? company.driverId : ctx.userId;
+    const vehicle = await this.resolveVehicle(driverId, input.vehicleId ?? null);
     const name =
       input.name ||
       `Rota ${new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }).format(new Date())}`;
     const [row] = await this.db
       .insert(routes)
       .values({
-        orgId: ctx.orgId,
-        userId: ctx.userId,
+        orgId: company?.orgId ?? ctx.orgId,
+        userId: driverId,
+        scheduledOn: company?.scheduledOn ?? null,
+        departTime: company?.departTime ?? null,
         vehicleId: vehicle?.id ?? null,
         name,
         optimizationMode: input.optimizationMode,
@@ -121,8 +218,8 @@ export class RoutesService {
         fuelPriceEurL: vehicle?.fuelPriceEurL ?? null,
       })
       .returning();
-    await this.logEvent(ctx, row.id, 'route_created', null, {});
-    return toRouteDto(row, [], this.deps.cipher);
+    await this.logEvent(ctx, row, 'route_created', null, {});
+    return this.getRoute(ctx, row.id);
   }
 
   async updateRoute(ctx: AuthContext, id: string, input: UpdateRouteInput): Promise<RouteDto> {
@@ -144,28 +241,53 @@ export class RoutesService {
       invalidates = true;
     }
     if (input.vehicleId !== undefined) {
-      const v = await this.resolveVehicle(ctx, input.vehicleId ?? null);
-      Object.assign(patch, {
-        vehicleId: v?.id ?? null,
-        vehicleType: v?.type ?? 'car',
-        fuelConsumptionL100: v?.fuelConsumptionL100 ?? null,
-        fuelPriceEurL: v?.fuelPriceEurL ?? null,
-      });
-      invalidates = invalidates || (v?.type ?? 'car') !== route.vehicleType;
+      const v = await this.resolveVehicle(route.userId, input.vehicleId ?? null);
+      Object.assign(patch, vehicleSnapshot(v));
+      invalidates = invalidates || changesRoads(v, route);
     }
     if (invalidates && route.plan) patch.plan = { ...route.plan, stale: true };
     if (Object.keys(patch).length) await this.db.update(routes).set(patch).where(eq(routes.id, id));
     return this.getRoute(ctx, id);
   }
 
-  async deleteRoute(ctx: AuthContext, id: string): Promise<void> {
-    await this.loadRoute(ctx, id);
-    await this.db.delete(routes).where(and(eq(routes.id, id), this.scope(ctx)));
+  /** Gives a company route to a driver (or takes it back) and plans it for that driver's vehicle. The caller checks both. */
+  async assignRoute(route: RouteRow, change: { driverId?: string | null; scheduledOn?: string; departTime?: string | null }): Promise<void> {
+    this.assertEditable(route);
+    if (route.status === 'in_progress') throw new AppError('CONFLICT', undefined, { message: 'O motorista já está fazendo esta rota.' });
+    const patch: Partial<typeof routes.$inferInsert> = {};
+    let stale = false;
+    if (change.driverId !== undefined && change.driverId !== route.userId) {
+      const v = await this.resolveVehicle(change.driverId, null);
+      Object.assign(patch, { userId: change.driverId, ...vehicleSnapshot(v) });
+      stale = changesRoads(v, route);
+    }
+    // The hours of the plan come from the day and time of departure.
+    if (change.scheduledOn && change.scheduledOn !== route.scheduledOn) [patch.scheduledOn, stale] = [change.scheduledOn, true];
+    if (change.departTime !== undefined && change.departTime !== route.departTime) [patch.departTime, stale] = [change.departTime, true];
+    if (stale && route.plan) patch.plan = { ...route.plan, stale: true };
+    if (Object.keys(patch).length) await this.db.update(routes).set(patch).where(eq(routes.id, route.id));
   }
 
-  /** Deletes every route (and its deliveries/events) of the user. */
+  /** The routes a driver has yet to start for a company, after their vehicle changed. */
+  async refreshVehicle(orgId: string, userId: string): Promise<void> {
+    const v = await this.resolveVehicle(userId, null);
+    const open = await this.db.select().from(routes).where(and(eq(routes.orgId, orgId), eq(routes.userId, userId), inArray(routes.status, ['draft', 'planned'])));
+    for (const r of open) {
+      const plan = r.plan && changesRoads(v, r) ? { ...r.plan, stale: true } : r.plan;
+      await this.db.update(routes).set({ ...vehicleSnapshot(v), plan }).where(eq(routes.id, r.id));
+    }
+  }
+
+  async deleteRoute(ctx: AuthContext, id: string): Promise<void> {
+    const route = await this.loadRoute(ctx, id);
+    const [managed] = await this.db.select({ id: routes.id }).from(routes).where(and(eq(routes.id, id), this.memberOf(ctx, MANAGER_ROLES)));
+    if (!managed) throw new AppError('FORBIDDEN', undefined, { message: 'Só a empresa pode apagar esta rota.' });
+    await this.db.delete(routes).where(eq(routes.id, route.id));
+  }
+
+  /** Deletes every route (and its deliveries/events) of the user. The ones of a company belong to it. */
   async deleteAllRoutes(ctx: AuthContext): Promise<number> {
-    const res = await this.db.delete(routes).where(this.scope(ctx)).returning({ id: routes.id });
+    const res = await this.db.delete(routes).where(and(eq(routes.orgId, ctx.orgId), eq(routes.userId, ctx.userId))).returning({ id: routes.id });
     return res.length;
   }
 
@@ -178,11 +300,15 @@ export class RoutesService {
     const count = await this.db.$count(deliveries, eq(deliveries.routeId, routeId));
     if (count >= 150) throw new AppError('ROUTE_TOO_LARGE');
     const { cipher } = this.deps;
+    // The spot a driver of the company marked is better than the one on the map.
+    const at = { street: input.street, number: input.number ?? null, postalCode: input.postalCode ?? null, city: input.city ?? null };
+    const door = placeHash(route.orgId, at) && (await doorsFor(this.db, cipher, route.orgId, [{ id: 'new', ...at }])).get('new');
+    const point = door && door.lat != null && door.lng != null ? { lat: door.lat, lng: door.lng } : { lat: input.lat, lng: input.lng };
     const [row] = await this.db
       .insert(deliveries)
       .values({
         routeId,
-        orgId: ctx.orgId,
+        orgId: route.orgId,
         recipientNameEnc: cipher.encrypt(input.recipientName),
         phoneEnc: cipher.encrypt(input.phone),
         complementEnc: cipher.encrypt(input.complement),
@@ -194,10 +320,11 @@ export class RoutesService {
         province: input.province ?? null,
         country: input.country ?? 'ES',
         formattedAddress: input.formattedAddress,
-        lat: input.lat,
-        lng: input.lng,
+        ...point,
         priority: input.priority ?? 'normal',
         packageSize: input.packageSize ?? null,
+        parcels: input.parcels ?? 1,
+        skills: input.skills ?? [],
         timeWindowStart: input.timeWindowStart ?? null,
         timeWindowEnd: input.timeWindowEnd ?? null,
         source: input.source ?? 'manual',
@@ -205,7 +332,7 @@ export class RoutesService {
       })
       .returning();
     await this.markStale(route);
-    await this.logEvent(ctx, routeId, 'delivery_added', row.id, { source: row.source, duringRoute: route.status === 'in_progress' });
+    await this.logEvent(ctx, route, 'delivery_added', row.id, { source: row.source, duringRoute: route.status === 'in_progress' });
     return this.getRoute(ctx, routeId);
   }
 
@@ -219,7 +346,7 @@ export class RoutesService {
     if (input.phone !== undefined) patch.phoneEnc = cipher.encrypt(input.phone);
     if (input.complement !== undefined) patch.complementEnc = cipher.encrypt(input.complement);
     if (input.notes !== undefined) patch.notesEnc = cipher.encrypt(input.notes);
-    for (const k of ['street', 'number', 'postalCode', 'city', 'province', 'country', 'formattedAddress', 'priority', 'packageSize', 'timeWindowStart', 'timeWindowEnd', 'source', 'confidence'] as const) {
+    for (const k of ['street', 'number', 'postalCode', 'city', 'province', 'country', 'formattedAddress', 'priority', 'packageSize', 'parcels', 'skills', 'timeWindowStart', 'timeWindowEnd', 'source', 'confidence'] as const) {
       if (input[k] !== undefined) (patch as Record<string, unknown>)[k] = input[k];
     }
     const moved = (input.lat !== undefined && input.lat !== existing.lat) || (input.lng !== undefined && input.lng !== existing.lng);
@@ -228,7 +355,7 @@ export class RoutesService {
     if (Object.keys(patch).length) await this.db.update(deliveries).set(patch).where(eq(deliveries.id, deliveryId));
     const affectsPlan = moved || input.priority !== undefined || input.timeWindowStart !== undefined || input.timeWindowEnd !== undefined;
     if (affectsPlan) await this.markStale(route);
-    await this.logEvent(ctx, routeId, 'delivery_updated', deliveryId, { affectsPlan });
+    await this.logEvent(ctx, route, 'delivery_updated', deliveryId, { affectsPlan });
     return this.getRoute(ctx, routeId);
   }
 
@@ -238,7 +365,7 @@ export class RoutesService {
     await this.loadDelivery(routeId, deliveryId);
     await this.db.delete(deliveries).where(and(eq(deliveries.id, deliveryId), eq(deliveries.routeId, routeId)));
     await this.markStale(route);
-    await this.logEvent(ctx, routeId, 'delivery_removed', deliveryId, {});
+    await this.logEvent(ctx, route, 'delivery_removed', deliveryId, {});
     return this.getRoute(ctx, routeId);
   }
 
@@ -264,8 +391,8 @@ export class RoutesService {
     if (route.startLat == null || route.startLng == null) throw new AppError('VALIDATION', { fields: { start: 'Ponto de partida ausente' } });
 
     const mode = (input.optimizationMode ?? route.optimizationMode) as OptimizationMode;
-    const settings = await this.settingsFor(ctx);
-    const departure = input.departureAt ? new Date(input.departureAt) : new Date();
+    const settings = await this.settingsFor(route.userId ?? ctx.userId);
+    const departure = input.departureAt ? new Date(input.departureAt) : departureOf(route);
     const start: LatLng = { lat: route.startLat, lng: route.startLng };
 
     // Origin: GPS position when recalculating; else the last visited stop; else the start.
@@ -442,7 +569,7 @@ export class RoutesService {
       if (route.status === 'in_progress') await this.refreshEnRoute(routeId, tx as unknown as Db);
     });
 
-    await this.logEvent(ctx, routeId, recalculation && route.status === 'in_progress' ? 'route_recalculated' : 'route_optimized', null, {
+    await this.logEvent(ctx, route, recalculation && route.status === 'in_progress' ? 'route_recalculated' : 'route_optimized', null, {
       stops: open.length,
       method: solution.method,
       provider: plan.provider,
@@ -469,7 +596,7 @@ export class RoutesService {
   // Running the route
 
   async startRoute(ctx: AuthContext, routeId: string): Promise<RouteDto> {
-    const route = await this.loadRoute(ctx, routeId);
+    const route = await this.loadDriven(ctx, routeId);
     this.assertEditable(route);
     if (!route.plan) throw new AppError('CONFLICT', { reason: 'not_optimized' }, { message: 'Calcule a rota antes de iniciar.' });
     if (route.status !== 'in_progress') {
@@ -480,7 +607,7 @@ export class RoutesService {
         .where(and(this.scope(ctx), eq(routes.status, 'in_progress')));
       await this.db.update(routes).set({ status: 'in_progress', startedAt: route.startedAt ?? new Date() }).where(eq(routes.id, routeId));
       await this.refreshEnRoute(routeId);
-      await this.logEvent(ctx, routeId, 'route_started', null, {});
+      await this.logEvent(ctx, route, 'route_started', null, {});
     }
     return this.getRoute(ctx, routeId);
   }
@@ -490,7 +617,7 @@ export class RoutesService {
    * so re-sending the same batch is harmless.
    */
   async applyEvents(ctx: AuthContext, routeId: string, events: ClientEvent[]): Promise<{ route: RouteDto; applied: number; duplicates: number }> {
-    const route = await this.loadRoute(ctx, routeId);
+    const route = await this.loadDriven(ctx, routeId);
     if (route.status === 'cancelled') throw new AppError('ROUTE_NOT_EDITABLE');
     const sorted = [...events].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
     let applied = 0;
@@ -500,17 +627,18 @@ export class RoutesService {
       for (const ev of sorted) {
         if (ev.deliveryId) {
           const [d] = await tx
-            .select({ id: deliveries.id })
+            .select()
             .from(deliveries)
             .where(and(eq(deliveries.id, ev.deliveryId), eq(deliveries.routeId, routeId)));
           if (!d) continue; // delivery deleted meanwhile: ignore
+          if (ev.type === 'delivery_completed') await doorUsed(tx, route.orgId, d);
         }
         const inserted = await tx
           .insert(routeEvents)
           .values({
             id: ev.id,
             routeId,
-            orgId: ctx.orgId,
+            orgId: route.orgId,
             userId: ctx.userId,
             deliveryId: ev.deliveryId ?? null,
             type: ev.type,
@@ -548,7 +676,7 @@ export class RoutesService {
   }
 
   async completeRoute(ctx: AuthContext, routeId: string, opts: { skipRemaining: boolean }): Promise<RouteDto> {
-    const route = await this.loadRoute(ctx, routeId);
+    const route = await this.loadDriven(ctx, routeId);
     if (route.status === 'completed') return this.getRoute(ctx, routeId);
     this.assertEditable(route);
     const now = new Date();
@@ -572,7 +700,8 @@ export class RoutesService {
         actualDistanceM: driven.length ? distance : null,
       })
       .where(eq(routes.id, routeId));
-    await this.logEvent(ctx, routeId, 'route_completed', null, {
+    await this.db.delete(driverPositions).where(eq(driverPositions.routeId, routeId));
+    await this.logEvent(ctx, route, 'route_completed', null, {
       delivered: all.filter((d) => d.status === 'delivered').length,
       failed: all.filter((d) => d.status === 'failed').length,
       skipped: all.filter((d) => d.status === 'skipped').length,
@@ -649,25 +778,38 @@ export class RoutesService {
     if (LOCKED_STATUSES.includes(route.status)) throw new AppError('ROUTE_NOT_EDITABLE');
   }
 
-  private async resolveVehicle(ctx: AuthContext, vehicleId: string | null) {
-    const where = vehicleId
-      ? and(eq(vehicles.id, vehicleId), eq(vehicles.orgId, ctx.orgId))
-      : and(eq(vehicles.orgId, ctx.orgId), eq(vehicles.userId, ctx.userId), eq(vehicles.isDefault, true));
-    const [v] = await this.db.select().from(vehicles).where(where).limit(1);
+  /** One of the driver's vehicles, or the one they use by default. */
+  private async resolveVehicle(driverId: string | null, vehicleId: string | null) {
+    if (!driverId) return null;
+    const [v] = await this.db
+      .select()
+      .from(vehicles)
+      .where(and(eq(vehicles.userId, driverId), vehicleId ? eq(vehicles.id, vehicleId) : eq(vehicles.isDefault, true)))
+      .limit(1);
     if (vehicleId && !v) throw new AppError('NOT_FOUND');
     return v ?? null;
   }
 
-  private async settingsFor(ctx: AuthContext) {
-    const [s] = await this.db.select().from(userSettings).where(eq(userSettings.userId, ctx.userId));
+  /** The vehicle a GPS request is for: the one of the route, or the driver's own. */
+  async vehicleFor(ctx: AuthContext, routeId: string | null): Promise<{ vehicle: VehicleType }> {
+    if (routeId) {
+      const r = await this.loadRoute(ctx, routeId);
+      return { vehicle: r.vehicleType as VehicleType };
+    }
+    const v = await this.resolveVehicle(ctx.userId, null);
+    return { vehicle: (v?.type ?? 'car') as VehicleType };
+  }
+
+  private async settingsFor(userId: string) {
+    const [s] = await this.db.select().from(userSettings).where(eq(userSettings.userId, userId));
     return { serviceTimeS: s?.serviceTimeS ?? 180 };
   }
 
-  private async logEvent(ctx: AuthContext, routeId: string, type: RouteEventType, deliveryId: string | null, payload: Record<string, unknown>) {
+  private async logEvent(ctx: AuthContext, route: RouteRow, type: RouteEventType, deliveryId: string | null, payload: Record<string, unknown>) {
     await this.db.insert(routeEvents).values({
       id: crypto.randomUUID(),
-      routeId,
-      orgId: ctx.orgId,
+      routeId: route.id,
+      orgId: route.orgId,
       userId: ctx.userId,
       deliveryId,
       type,

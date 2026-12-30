@@ -31,7 +31,7 @@ describe('turn-by-turn directions', () => {
         ],
       });
     });
-    const r = await osrm.directions({ lat: 36.6, lng: -4.5 }, { lat: 36.62, lng: -4.52 });
+    const r = await osrm.directions({ lat: 36.6, lng: -4.5 }, { lat: 36.62, lng: -4.52 }, { vehicle: 'car' });
     expect(fetched[0]).toContain('/route/v1/driving/-4.500000,36.600000;-4.520000,36.620000?');
     expect(r).toMatchObject({ distanceM: 250, durationS: 40, geometry: 'abc' });
     expect(r.steps[1]).toEqual({ type: 'roundabout', modifier: 'right', road: 'A-404', exit: 2, distanceM: 50, lat: 36.61, lng: -4.51 });
@@ -39,6 +39,16 @@ describe('turn-by-turn directions', () => {
 
   it('says when there is no road between the points', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ code: 'NoRoute', message: 'x' }, { status: 400 }));
-    await expect(osrm.directions({ lat: 0, lng: 0 }, { lat: 1, lng: 1 })).rejects.toMatchObject({ code: 'ROUTE_IMPOSSIBLE' });
+    await expect(osrm.directions({ lat: 0, lng: 0 }, { lat: 1, lng: 1 }, { vehicle: 'car' })).rejects.toMatchObject({ code: 'ROUTE_IMPOSSIBLE' });
+  });
+
+  it('sends a bicycle by the bicycle server', async () => {
+    let asked = '';
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked = String(url);
+      return Response.json({ code: 'NoRoute' }, { status: 400 });
+    });
+    await osrm.directions({ lat: 0, lng: 0 }, { lat: 1, lng: 1 }, { vehicle: 'bicycle' }).catch(() => {});
+    expect(asked).toContain('https://bike.test/route/');
   });
 });

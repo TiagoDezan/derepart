@@ -22,6 +22,10 @@ export type Priority = (typeof PRIORITIES)[number];
 export const VEHICLE_TYPES = ['car', 'motorbike', 'van', 'bicycle', 'other'] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
 
+/** What a saved place is for: warehouse, office, a regular customer… */
+export const PLACE_KINDS = ['warehouse', 'office', 'customer', 'home', 'other'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+
 export const FAILURE_REASONS = ['absent', 'wrong_address', 'refused', 'closed', 'other'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
 
@@ -62,8 +66,12 @@ export type ClientEventType = (typeof CLIENT_EVENT_TYPES)[number];
 
 export const MEMBERSHIP_ROLES = ['owner', 'admin', 'dispatcher', 'driver'] as const;
 export type MembershipRole = (typeof MEMBERSHIP_ROLES)[number];
+/** Roles that plan the routes of a company and see all of them. */
+export const MANAGER_ROLES: readonly MembershipRole[] = ['owner', 'admin', 'dispatcher'];
+export const isManager = (role: MembershipRole) => MANAGER_ROLES.includes(role);
 
 export const LABELS = {
+  role: { owner: 'Dono', admin: 'Gestor', dispatcher: 'Gestor', driver: 'Motorista' } satisfies Record<MembershipRole, string>,
   mode: {
     fastest: 'Mais rápido',
     economic: 'Mais econômico',

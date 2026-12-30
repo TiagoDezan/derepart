@@ -7,6 +7,7 @@ import {
   NAV_APPS,
   OPTIMIZATION_MODES,
   PRIORITIES,
+  PLACE_KINDS,
   VEHICLE_TYPES,
 } from './domain';
 
@@ -80,7 +81,21 @@ export const placeSearchSchema = z.object({
 });
 
 /** Turn-by-turn directions from the driver to one stop. */
-export const directionsSchema = z.object({ from: latLngSchema, to: latLngSchema });
+export const directionsSchema = z.object({
+  from: latLngSchema,
+  to: latLngSchema,
+  /** The route being driven: its vehicle decides the roads. Without it, the driver's own vehicle. */
+  routeId: z.uuid().nullish().transform((v) => v ?? null),
+});
+
+// ---- skills -----------------------------------------------------------------
+
+/** Two spellings of the same skill are one: "Frío" and "FRÍO". */
+export const skillKey = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const skillsSchema = z
+  .array(trimmed(30).min(1))
+  .max(10)
+  .transform((v) => [...new Map(v.map((s) => [skillKey(s), s] as const)).values()]);
 
 // ---- deliveries -------------------------------------------------------------
 
@@ -93,6 +108,8 @@ const deliveryBase = addressFieldsSchema.extend({
   lng: z.number().min(-180).max(180),
   priority: z.enum(PRIORITIES).default('normal'),
   packageSize: z.enum(PACKAGE_SIZES).nullish().transform((v) => v ?? null),
+  parcels: z.number().int().min(1).max(999).default(1),
+  skills: skillsSchema.default([]),
   timeWindowStart: timeOfDaySchema.nullish().transform((v) => v ?? null),
   timeWindowEnd: timeOfDaySchema.nullish().transform((v) => v ?? null),
   source: z.enum(DELIVERY_SOURCES).default('manual'),
@@ -117,6 +134,8 @@ export const updateDeliverySchema = deliveryBase
     country: deliveryBase.shape.country.unwrap(),
     priority: deliveryBase.shape.priority.unwrap(),
     source: deliveryBase.shape.source.unwrap(),
+    parcels: deliveryBase.shape.parcels.unwrap(),
+    skills: skillsSchema,
   })
   .partial()
   .superRefine((v, ctx) =>
@@ -136,6 +155,73 @@ export const createRouteSchema = z.object({
   vehicleId: z.uuid().nullish().transform((v) => v ?? null),
 });
 export type CreateRouteInput = z.input<typeof createRouteSchema>;
+
+const companyDay = {
+  driverId: z.uuid().nullish().transform((v) => v ?? null),
+  scheduledOn: z.iso.date(),
+  departTime: timeOfDaySchema.nullish().transform((v) => v ?? null),
+};
+export const createCompanyRouteSchema = createRouteSchema.omit({ vehicleId: true }).extend(companyDay);
+export type CreateCompanyRouteInput = z.input<typeof createCompanyRouteSchema>;
+
+/** Only what is sent changes; `driverId: null` takes the route away from its driver. */
+export const updateCompanyRouteSchema = z.object({
+  driverId: z.uuid().nullish(),
+  scheduledOn: z.iso.date().optional(),
+  departTime: timeOfDaySchema.nullish(),
+});
+export type UpdateCompanyRouteInput = z.infer<typeof updateCompanyRouteSchema>;
+
+export const MAX_SPLIT_DRIVERS = 15;
+export const splitPreviewSchema = z.object({
+  driverIds: z
+    .array(z.uuid())
+    .min(2, 'Escolha pelo menos dois motoristas')
+    .max(MAX_SPLIT_DRIVERS)
+    .refine((v) => new Set(v).size === v.length, 'Motorista repetido'),
+});
+/** What the manager saw in the preview, as it is. */
+export const splitRouteSchema = z.object({
+  pieces: z
+    .array(z.object({ driverId: z.uuid(), deliveryIds: z.array(z.uuid()).min(1).max(150) }))
+    .min(2)
+    .max(MAX_SPLIT_DRIVERS)
+    .refine((v) => new Set(v.map((p) => p.driverId)).size === v.length, 'Motorista repetido')
+    .refine((v) => new Set(v.flatMap((p) => p.deliveryIds)).size === v.reduce((n, p) => n + p.deliveryIds.length, 0), 'Entrega repetida'),
+});
+export type SplitRouteInput = z.infer<typeof splitRouteSchema>;
+
+export const companySchema = z.object({ name: trimmed(80).min(1, 'Informe o nome da empresa') });
+export const inviteSchema = z.object({ role: z.enum(['dispatcher', 'driver']).default('driver') });
+export const memberRoleSchema = z.object({ role: z.enum(['dispatcher', 'driver']) });
+/** Typed by hand: spaces, dashes and lower case do not matter. */
+export const joinCompanySchema = z.object({
+  code: z
+    .string()
+    .max(40)
+    .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, '')),
+});
+export const memberSkillsSchema = z.object({ skills: skillsSchema });
+/** Both empty forgets the door. */
+export const doorSchema = z.object({ note: optionalText(500), point: latLngSchema.nullish().transform((v) => v ?? null) });
+const base64 = (max: number) => z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(max);
+export const proofSchema = z
+  .object({
+    at: z.iso.datetime({ offset: true }),
+    addedAt: z.iso.datetime({ offset: true }).nullish().transform((v) => v ?? null),
+    receivedBy: optionalText(120),
+    /** JPEG. */
+    photo: base64(2_000_000).nullish().transform((v) => v ?? null),
+    /** PNG. */
+    signature: base64(700_000).nullish().transform((v) => v ?? null),
+  })
+  .refine((v) => v.photo || v.signature || v.receivedBy, 'Comprovante vazio');
+export type ProofInput = z.infer<typeof proofSchema>;
+export const importFileSchema = z.object({ file: base64(2_700_000).min(1) });
+export const reportQuerySchema = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((v) => v.from <= v.to && Date.parse(v.to) - Date.parse(v.from) <= 366 * 86_400_000, 'Período inválido');
+export const shareLocationSchema = z.object({ shareLocation: z.boolean() });
 
 export const updateRouteSchema = z.object({
   name: optionalText(80),
@@ -187,7 +273,18 @@ export const completeRouteSchema = z.object({
 
 // ---- vehicles / settings / places ---------------------------------------------
 
+/** Plates are written with or without spaces and dashes: kept in capitals with single spaces. */
+const plateSchema = z.string().max(20).transform((v) => v.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim() || null);
+/** Left as they are when not sent: older apps know nothing of them. */
+const vehicleIdentity = {
+  plate: plateSchema.nullish(),
+  brand: optionalText(40).optional(),
+  model: optionalText(60).optional(),
+  capacity: z.number().int().min(1).max(9999).nullish(),
+};
+
 export const vehicleSchema = z.object({
+  ...vehicleIdentity,
   name: trimmed(60).min(1).default('Meu veículo'),
   type: z.enum(VEHICLE_TYPES),
   fuelConsumptionL100: z.number().min(0).max(60).nullish().transform((v) => v ?? null),
@@ -195,6 +292,8 @@ export const vehicleSchema = z.object({
   isDefault: z.boolean().default(true),
 });
 export type VehicleInput = z.input<typeof vehicleSchema>;
+export const memberVehicleSchema = z.object({ type: z.enum(VEHICLE_TYPES), ...vehicleIdentity });
+export type MemberVehicleInput = z.infer<typeof memberVehicleSchema>;
 
 export const settingsSchema = z.object({
   defaultMode: z.enum(OPTIMIZATION_MODES),
@@ -206,8 +305,15 @@ export const settingsSchema = z.object({
 export type SettingsInput = z.infer<typeof settingsSchema>;
 
 export const savedPlaceSchema = z.object({
+  kind: z.enum(PLACE_KINDS).default('other'),
   label: trimmed(60).min(1),
   address: trimmed(300).min(1),
+  /** Parts of the address, so the place can also be added as a stop. */
+  street: optionalText(160),
+  number: optionalText(20),
+  postalCode: optionalText(10),
+  city: optionalText(100),
+  province: optionalText(100),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
 });

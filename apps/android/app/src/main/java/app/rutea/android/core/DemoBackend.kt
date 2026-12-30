@@ -5,7 +5,6 @@ import app.rutea.android.BuildConfig
 import android.location.Geocoder
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -25,14 +24,18 @@ import kotlin.math.sqrt
  * Everything on the device: no server needed. Used for "Probar sin cuenta" and store review.
  * Distances are straight lines × 1,3 at 38 km/h, so numbers are estimates (same as iOS).
  */
-class DemoBackend(private val context: Context) : Backend {
-    private val lock = Mutex()
-    private val store = mutableMapOf<String, RouteDto>()
+class DemoBackend(private val context: Context, private val fleet: DemoFleet = DemoFleet()) : Backend, FleetBackend by fleet, CompanyToolsBackend by fleet {
+    private val lock = fleet.lock
+    private val store = fleet.store
     private val settings = SettingsDto(OptimizationMode.BALANCED, NavApp.GOOGLE, 120, false, 90)
+    private val myPlaces = mutableListOf(
+        SavedPlaceDto("demo-warehouse", PlaceKind.WAREHOUSE, "Almacén", "Plaza Costa del Sol, Torremolinos", "Plaza Costa del Sol", null, "29620", "Torremolinos", null, 36.62226, -4.49986),
+    )
     private val startPoint = LatLng(36.62226, -4.49986)
 
     init {
         sampleRoute(startPoint).let { store[it.id] = it }
+        fleetRole?.let(fleet::fill)
     }
 
     private suspend fun <T> locked(block: () -> T): T = lock.withLock { block() }
@@ -41,17 +44,13 @@ class DemoBackend(private val context: Context) : Backend {
     override suspend fun me() = MeDto(UserDto("demo", "Repartidor", "demo@rutea.app", "demo"), settings)
 
     override suspend fun activeRoute() = locked {
-        store.values.filter { it.status != RouteStatus.COMPLETED && it.status != RouteStatus.CANCELLED }.maxByOrNull { it.createdAt }
+        val open = store.values.filter { it.status != RouteStatus.COMPLETED && it.status != RouteStatus.CANCELLED && fleet.isMine(it) }
+        open.firstOrNull { it.status == RouteStatus.IN_PROGRESS } ?: open.firstOrNull { it.scheduledOn == java.time.LocalDate.now().toString() }
+            ?: open.filter { it.scheduledOn == null }.maxByOrNull { it.createdAt }
     }
 
     override suspend fun routes() = locked {
-        store.values.sortedByDescending { it.createdAt }.map { r ->
-            RouteSummaryDto(
-                r.id, r.name, r.status, r.optimizationMode, r.deliveries.size,
-                r.deliveries.count { it.status == DeliveryStatus.DELIVERED }, r.deliveries.count { it.status == DeliveryStatus.FAILED },
-                r.plannedDistanceM, r.plannedDurationS, r.baselineDistanceM, r.createdAt, r.startedAt, r.completedAt,
-            )
-        }
+        store.values.filter(fleet::isMine).sortedByDescending { it.createdAt }.map { it.summary }
     }
 
     override suspend fun route(id: String) = locked { get(id) }
@@ -60,6 +59,7 @@ class DemoBackend(private val context: Context) : Backend {
         val r = RouteDto(
             id = UUID.randomUUID().toString(), name = name ?: "Ruta de hoy", status = RouteStatus.DRAFT,
             optimizationMode = settings.defaultMode, start = RouteStart(label, start.lat, start.lng), createdAt = Instant.now().toString(),
+            vehicle = RouteVehicle(fleet.vehicle.type, fleet.vehicle.truck),
         )
         store[r.id] = r
         r
@@ -78,9 +78,17 @@ class DemoBackend(private val context: Context) : Backend {
         r.copy(deliveries = list, deliveriesTotal = list.size, plan = r.plan?.copy(stale = true)).also { store[routeId] = it }
     }
 
-    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) = locked {
+    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow, load: StopLoad?) = locked {
         val r = get(routeId)
-        r.copy(deliveries = r.deliveries.map { if (it.id == d.id) it.copy(phone = phone, notes = notes, packageSize = size) else it }).also { store[routeId] = it }
+        r.copy(
+            deliveries = r.deliveries.map {
+                if (it.id != d.id) it else it.copy(
+                    phone = phone, notes = notes, packageSize = size, timeWindowStart = window.start, timeWindowEnd = window.end,
+                    parcels = if (load == null) it.parcels else load.parcels, skills = if (load == null) it.skills else load.skills,
+                )
+            },
+            plan = if (d.window == window) r.plan else r.plan?.copy(stale = true),
+        ).also { store[routeId] = it }
     }
 
     override suspend fun removeDelivery(routeId: String, deliveryId: String) = locked {
@@ -117,8 +125,11 @@ class DemoBackend(private val context: Context) : Backend {
             val dist = roadM(prev, pts[idx])
             val secs = dist / speed
             clock = clock.plusSeconds(secs.toLong())
+            val opens = time(open[idx].timeWindowStart)
+            val closes = time(open[idx].timeWindowEnd)
+            if (opens != null && clock < opens && (closes == null || closes > Instant.now())) clock = opens
             val i = updated.indexOfFirst { it.id == open[idx].id }
-            updated[i] = updated[i].copy(sequence = doneCount + rank + 1, legDistanceM = dist, legDurationS = secs, etaAt = clock.toString())
+            updated[i] = updated[i].copy(sequence = doneCount + rank + 1, legDistanceM = dist, legDurationS = secs, etaAt = clock.toString(), windowViolated = closes != null && clock > closes)
             clock = clock.plusSeconds(settings.serviceTimeS.toLong())
             prev = pts[idx]
         }
@@ -239,8 +250,9 @@ class DemoBackend(private val context: Context) : Backend {
     }
 
     /** The one thing the demo can't make up: the same public OpenStreetMap router the server uses. Nothing identifies the driver. */
-    override suspend fun directions(from: LatLng, to: LatLng): DirectionsDto = withContext(Dispatchers.IO) {
-        val url = "https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=polyline&steps=true"
+    override suspend fun directions(from: LatLng, to: LatLng, routeId: String?): DirectionsDto = withContext(Dispatchers.IO) {
+        val router = if (locked { routeId?.let { store[it] }?.vehicle?.type } == VehicleType.BICYCLE) "https://routing.openstreetmap.de/routed-bike" else "https://router.project-osrm.org"
+        val url = "$router/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=polyline&steps=true"
         val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
         conn.setRequestProperty("User-Agent", "Rutea-Android/${BuildConfig.VERSION_NAME}")  // the router refuses apps that don't say who they are
         conn.connectTimeout = 10_000
@@ -271,6 +283,24 @@ class DemoBackend(private val context: Context) : Backend {
         )
     }
 
+    /** The truck's directions only exist on the server. */
+    override suspend fun config() = PublicConfigDto(if (withTruck) VehicleType.entries.map { it.name.lowercase() } else null, fleet.enabled)
+    override suspend fun vehicle(): VehicleDto? = locked { fleet.vehicle }
+    override suspend fun saveVehicle(v: VehicleDto) = locked { fleet.vehicle = v; v }
+    override suspend fun updateVehicle(routeId: String) = locked {
+        val r = get(routeId)
+        val v = RouteVehicle(fleet.vehicle.type, fleet.vehicle.truck)
+        r.copy(vehicle = v, plan = if ((r.vehicle ?: RouteVehicle()) == v) r.plan else r.plan?.copy(stale = true)).also { store[routeId] = it }
+    }
+    override suspend fun places() = locked { myPlaces.toList() }
+    override suspend fun savePlace(p: SavedPlaceDto) = locked {
+        val saved = if (p.id.isEmpty()) p.copy(id = UUID.randomUUID().toString()) else p
+        myPlaces.removeAll { it.id == saved.id }
+        myPlaces += saved
+        saved
+    }
+    override suspend fun deletePlace(id: String) = locked { myPlaces.removeAll { it.id == id }; Unit }
+
     override suspend fun deleteAccount() = locked { store.clear() }
     override suspend fun syncPurchase(productId: String, purchaseToken: String) {}
 
@@ -280,6 +310,17 @@ class DemoBackend(private val context: Context) : Backend {
     )
 
     companion object {
+        /** QA: --ez demoTruck true. */
+        var withTruck = false
+        /** QA: --ez demoNoPlan true, the company without Rutea Empresas. */
+        var noPlan = false
+        /** QA: --es demoFleet manager|driver|new. */
+        var fleetRole: String? = null
+
+        /** "14:30" of today. */
+        fun time(hhmm: String?): Instant? =
+            hhmm?.let { java.time.LocalDate.now().atTime(java.time.LocalTime.parse(it)).atZone(java.time.ZoneId.systemDefault()).toInstant() }
+
         private val STREET_WORDS = setOf("calle", "avenida", "avda", "paseo", "plaza", "camino", "carretera", "urbanizacion", "lugar", "del", "las", "los")
         private val SAMPLE = listOf(
             Sample("Juan García", "Calle San Miguel", "15", "2ºB", "29620", "Torremolinos", 36.6237, -4.5003),
@@ -344,6 +385,7 @@ class DemoBackend(private val context: Context) : Backend {
             number = d.number, complement = d.complement, postalCode = d.postalCode, city = d.city, province = d.province,
             country = d.country, formattedAddress = d.formattedAddress, lat = d.lat, lng = d.lng, notes = d.notes,
             priority = d.priority, packageSize = d.packageSize, timeWindowStart = d.timeWindowStart, timeWindowEnd = d.timeWindowEnd,
+            parcels = d.parcels, skills = d.skills,
         )
 
         fun sampleRoute(start: LatLng): RouteDto {

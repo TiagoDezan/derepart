@@ -121,7 +121,7 @@ fun ScanScreen(model: AppModel, onClose: () -> Unit) {
     val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     DisposableEffect(Unit) { onDispose { recognizer.close() } }
     val isPro = model.store.isPro
-    val added = model.route?.deliveries?.size ?: 0
+    val added = model.work?.deliveries?.size ?: 0
 
     BackHandler(result == null) { onClose() }
     // The paywall is shown by the root screen: close the camera first.

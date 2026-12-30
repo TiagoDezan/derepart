@@ -114,6 +114,11 @@ data class DeliveryDto(
     val etaAt: String? = null,
     val windowViolated: Boolean = false,
     val deliveredAt: String? = null,
+    /** Only on the routes of a company. */
+    val parcels: Int? = null,
+    val skills: List<String>? = null,
+    val door: DoorDto? = null,
+    val proof: SharedProofDto? = null,
 ) {
     val position: LatLng? get() = if (lat != null && lng != null) LatLng(lat, lng) else null
 
@@ -142,7 +147,9 @@ data class RoutePlanDto(
     @Serializable data class Comparison(val baseline: PlanTotals, val optimized: PlanTotals)
 }
 
-@Serializable data class RouteStart(val label: String? = null, val lat: Double? = null, val lng: Double? = null)
+@Serializable data class RouteStart(val label: String? = null, val lat: Double? = null, val lng: Double? = null) {
+    val position: LatLng? get() = if (lat != null && lng != null) LatLng(lat, lng) else null
+}
 
 @Serializable
 data class RouteSummaryDto(
@@ -159,6 +166,11 @@ data class RouteSummaryDto(
     val createdAt: String,
     val startedAt: String? = null,
     val completedAt: String? = null,
+    val company: NamedRef? = null,
+    val driver: NamedRef? = null,
+    /** "2026-12-30" and "08:30": when a company route is done. */
+    val scheduledOn: String? = null,
+    val departTime: String? = null,
 )
 
 @Serializable
@@ -180,8 +192,14 @@ data class RouteDto(
     val createdAt: String,
     val startedAt: String? = null,
     val completedAt: String? = null,
+    val vehicle: RouteVehicle? = null,
     val plan: RoutePlanDto? = null,
     val deliveries: List<DeliveryDto> = emptyList(),
+    /** Whose route it is, when it isn't the driver's own, and who does it. */
+    val company: NamedRef? = null,
+    val driver: NamedRef? = null,
+    val scheduledOn: String? = null,
+    val departTime: String? = null,
 ) {
     /** Planned order; stops without a place yet go last, in the order they were added (the sort is stable). */
     val ordered: List<DeliveryDto> get() = deliveries.sortedBy { it.sequence ?: Int.MAX_VALUE }
@@ -342,6 +360,9 @@ data class NewDelivery(
     val timeWindowEnd: String? = null,
     val source: String = "manual",
     val confidence: Double? = null,
+    /** Only for the routes of a company. */
+    val parcels: Int? = null,
+    val skills: List<String>? = null,
 )
 
 /** Client events, also queued offline (mirrors clientEventSchema). */
