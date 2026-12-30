@@ -44,7 +44,8 @@ class ApiError(val code: String, private val serverMessage: String? = null) : Ex
     }
 }
 
-val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
+// coerceInputValues: a value added by the server later on becomes the default instead of breaking the route.
+val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true; coerceInputValues = true }
 
 /**
  * Talks to the Derepart API (apps/api). Native clients send `X-Derepart-Client: native` and a

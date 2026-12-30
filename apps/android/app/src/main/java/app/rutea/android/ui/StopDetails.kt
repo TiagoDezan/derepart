@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.PinDrop
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
@@ -48,6 +49,8 @@ import app.rutea.android.core.Fmt
 import app.rutea.android.core.LatLng
 import app.rutea.android.core.PackageSize
 import app.rutea.android.core.PaywallReason
+import app.rutea.android.core.SavedPlaceDto
+import app.rutea.android.core.window
 import app.rutea.android.core.meters
 import app.rutea.android.core.nilIfEmpty
 import app.rutea.android.core.placeKey
@@ -62,16 +65,18 @@ fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
     var notes by remember { mutableStateOf(d.notes.orEmpty()) }
     var size by remember { mutableStateOf(d.packageSize) }
     var placeNote by remember { mutableStateOf(place?.note.orEmpty()) }
+    var window by remember { mutableStateOf(d.window) }
+    var keeping by remember { mutableStateOf<SavedPlaceDto?>(null) }
     var saving by remember { mutableStateOf(false) }
     var proof by remember { mutableStateOf(false) }
 
     fun save() {
         if (placeNote.nilIfEmpty() != model.records.place(d.placeKey)?.note) model.records.update(d.placeKey) { it.copy(note = placeNote.nilIfEmpty()) }
         // The note of the address lives in the phone: without other changes there is nothing to send.
-        if (phone.nilIfEmpty() == d.phone && notes.nilIfEmpty() == d.notes && size == d.packageSize) return onClose()
+        if (phone.nilIfEmpty() == d.phone && notes.nilIfEmpty() == d.notes && size == d.packageSize && window == d.window) return onClose()
         scope.launch {
             saving = true
-            val ok = model.updateDetails(d, phone.nilIfEmpty(), notes.nilIfEmpty(), size)
+            val ok = model.updateDetails(d, phone.nilIfEmpty(), notes.nilIfEmpty(), size, window)
             saving = false
             if (ok) onClose()
         }
@@ -85,19 +90,24 @@ fun StopDetails(model: AppModel, d: DeliveryDto, onClose: () -> Unit) {
                 Text(d.line2, style = ts(15, color = R.muted))
             }
             PackageSizePicker(size) { size = it }
+            TimeWindowFields(window) { window = it }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Field("Teléfono del destinatario", phone, keyboard = KeyboardType.Phone) { phone = it }
                 NoteField("Notas: portal, conserjería, horario…", notes) { notes = it }
             }
             if (d.placeKey != null) PlaceMemoryFields(model, d, placeNote) { placeNote = it }
+            SavedPlaceDto.of(d)?.takeIf { p -> model.places.none { it.address == p.address } }?.let { p ->
+                SecondaryButton("Guardar en Mis lugares", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.BookmarkBorder) { keeping = p }
+            }
             if (d.status == DeliveryStatus.DELIVERED || model.records.proofs[d.id] != null) {
                 SecondaryButton(if (model.records.proofs[d.id] == null) "Añadir comprobante" else "Ver comprobante", Modifier.fillMaxWidth(), height = 48.dp, icon = Icons.Filled.Verified) {
                     if (model.records.proofs[d.id] != null) proof = true else model.pro(PaywallReason.PROOF) { proof = true }
                 }
             }
         }
-        PrimaryButton("Guardar", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), loading = saving, onClick = ::save)
+        PrimaryButton("Guardar", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = window.valid, loading = saving, onClick = ::save)
     }
+    keeping?.let { SavedPlaceEditor(model, it) { keeping = null } }
     if (proof) {
         val p = model.records.proofs[d.id]
         if (p != null) ProofPage(model, p) { proof = false } else ProofCapture(model, d) { proof = false }

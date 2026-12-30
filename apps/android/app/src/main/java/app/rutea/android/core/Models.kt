@@ -180,6 +180,7 @@ data class RouteDto(
     val createdAt: String,
     val startedAt: String? = null,
     val completedAt: String? = null,
+    val vehicle: RouteVehicle? = null,
     val plan: RoutePlanDto? = null,
     val deliveries: List<DeliveryDto> = emptyList(),
 ) {

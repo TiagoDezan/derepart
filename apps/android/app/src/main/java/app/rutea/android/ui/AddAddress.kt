@@ -60,6 +60,7 @@ fun AddAddressSheet(model: AppModel, onDismiss: () -> Unit) {
                     TextButton(onDismiss) { Text("Cerrar", color = R.primary) }
                 }
                 Text("Escribe la dirección o el nombre de una tienda, restaurante o lugar. También puedes pegar la etiqueta entera.", style = ts(15, color = R.muted))
+                SavedPlaceChips(model) { result = it.recognition() }
                 TextField(
                     text, { text = it },
                     Modifier.fillMaxWidth().heightIn(min = 110.dp).focusRequester(focus).border(1.dp, R.line, RoundedCornerShape(16.dp)),

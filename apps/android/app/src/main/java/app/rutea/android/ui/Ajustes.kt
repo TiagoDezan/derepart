@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
@@ -54,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlanLimits
 import app.rutea.android.core.Store
+import app.rutea.android.core.VehicleType
 import kotlinx.coroutines.launch
 
 @Composable
@@ -63,6 +65,8 @@ fun AjustesScreen(model: AppModel) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmErase by remember { mutableStateOf(false) }
     val isPro = model.store.isPro
+    var vehicle by remember { mutableStateOf(false) }
+    var places by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { blocked = !model.location.fine || !RoutePresence.canNotify(context); onPauseOrDispose {} }
 
@@ -90,6 +94,13 @@ fun AjustesScreen(model: AppModel) {
             }
             Divider()
             Item("Restaurar compras", color = R.primary) { scope.launch { model.store.restore() } }
+        }
+
+        Section("Mi trabajo") {
+            val type = model.vehicle?.type ?: VehicleType.CAR
+            Item("Vehículo", leading = { Icon(type.icon, null, tint = R.softInk) }, trailing = { Text(type.label, style = ts(15, color = R.muted)) }) { vehicle = true }
+            Divider()
+            Item("Mis lugares", leading = { Icon(Icons.Filled.Bookmark, null, tint = R.softInk) }, trailing = { Text("${model.places.size}", style = ts(15, color = R.muted)) }) { places = true }
         }
 
         Section("Navegación") {
@@ -167,6 +178,8 @@ fun AjustesScreen(model: AppModel) {
         Spacer(Modifier.size(16.dp))
     }
 
+    if (vehicle) VehiclePage(model) { vehicle = false }
+    if (places) SavedPlacesPage(model) { places = false }
     if (confirmErase) {
         AlertDialog(
             onDismissRequest = { confirmErase = false },
@@ -187,14 +200,14 @@ fun AjustesScreen(model: AppModel) {
 }
 
 @Composable
-private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
+fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
     if (title != null) SectionLabel(title) else Spacer(Modifier.size(16.dp))
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(R.surface).border(1.dp, R.line, shape), content = content)
 }
 
 @Composable
-private fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -205,10 +218,10 @@ private fun SwitchItem(title: String, on: Boolean, onChange: (Boolean) -> Unit) 
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(Modifier.padding(start = 14.dp), color = R.line)
+fun Divider() = HorizontalDivider(Modifier.padding(start = 14.dp), color = R.line)
 
 @Composable
-private fun Item(
+fun Item(
     title: String,
     color: Color = R.ink,
     leading: (@Composable () -> Unit)? = null,

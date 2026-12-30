@@ -29,6 +29,10 @@ class DemoBackend(private val context: Context) : Backend {
     private val lock = Mutex()
     private val store = mutableMapOf<String, RouteDto>()
     private val settings = SettingsDto(OptimizationMode.BALANCED, NavApp.GOOGLE, 120, false, 90)
+    private var myVehicle = VehicleDto("demo")
+    private val myPlaces = mutableListOf(
+        SavedPlaceDto("demo-warehouse", PlaceKind.WAREHOUSE, "Almacén", "Plaza Costa del Sol, Torremolinos", "Plaza Costa del Sol", null, "29620", "Torremolinos", null, 36.62226, -4.49986),
+    )
     private val startPoint = LatLng(36.62226, -4.49986)
 
     init {
@@ -60,6 +64,7 @@ class DemoBackend(private val context: Context) : Backend {
         val r = RouteDto(
             id = UUID.randomUUID().toString(), name = name ?: "Ruta de hoy", status = RouteStatus.DRAFT,
             optimizationMode = settings.defaultMode, start = RouteStart(label, start.lat, start.lng), createdAt = Instant.now().toString(),
+            vehicle = RouteVehicle(myVehicle.type, myVehicle.truck),
         )
         store[r.id] = r
         r
@@ -78,9 +83,12 @@ class DemoBackend(private val context: Context) : Backend {
         r.copy(deliveries = list, deliveriesTotal = list.size, plan = r.plan?.copy(stale = true)).also { store[routeId] = it }
     }
 
-    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?) = locked {
+    override suspend fun updateDetails(routeId: String, d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) = locked {
         val r = get(routeId)
-        r.copy(deliveries = r.deliveries.map { if (it.id == d.id) it.copy(phone = phone, notes = notes, packageSize = size) else it }).also { store[routeId] = it }
+        r.copy(
+            deliveries = r.deliveries.map { if (it.id == d.id) it.copy(phone = phone, notes = notes, packageSize = size, timeWindowStart = window.start, timeWindowEnd = window.end) else it },
+            plan = if (d.window == window) r.plan else r.plan?.copy(stale = true),
+        ).also { store[routeId] = it }
     }
 
     override suspend fun removeDelivery(routeId: String, deliveryId: String) = locked {
@@ -117,8 +125,11 @@ class DemoBackend(private val context: Context) : Backend {
             val dist = roadM(prev, pts[idx])
             val secs = dist / speed
             clock = clock.plusSeconds(secs.toLong())
+            val opens = time(open[idx].timeWindowStart)
+            val closes = time(open[idx].timeWindowEnd)
+            if (opens != null && clock < opens && (closes == null || closes > Instant.now())) clock = opens
             val i = updated.indexOfFirst { it.id == open[idx].id }
-            updated[i] = updated[i].copy(sequence = doneCount + rank + 1, legDistanceM = dist, legDurationS = secs, etaAt = clock.toString())
+            updated[i] = updated[i].copy(sequence = doneCount + rank + 1, legDistanceM = dist, legDurationS = secs, etaAt = clock.toString(), windowViolated = closes != null && clock > closes)
             clock = clock.plusSeconds(settings.serviceTimeS.toLong())
             prev = pts[idx]
         }
@@ -239,8 +250,9 @@ class DemoBackend(private val context: Context) : Backend {
     }
 
     /** The one thing the demo can't make up: the same public OpenStreetMap router the server uses. Nothing identifies the driver. */
-    override suspend fun directions(from: LatLng, to: LatLng): DirectionsDto = withContext(Dispatchers.IO) {
-        val url = "https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=polyline&steps=true"
+    override suspend fun directions(from: LatLng, to: LatLng, routeId: String?): DirectionsDto = withContext(Dispatchers.IO) {
+        val router = if (locked { routeId?.let { store[it] }?.vehicle?.type } == VehicleType.BICYCLE) "https://routing.openstreetmap.de/routed-bike" else "https://router.project-osrm.org"
+        val url = "$router/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=polyline&steps=true"
         val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
         conn.setRequestProperty("User-Agent", "Rutea-Android/${BuildConfig.VERSION_NAME}")  // the router refuses apps that don't say who they are
         conn.connectTimeout = 10_000
@@ -271,6 +283,24 @@ class DemoBackend(private val context: Context) : Backend {
         )
     }
 
+    /** The truck's directions only exist on the server. */
+    override suspend fun vehicleTypes() = if (withTruck) VehicleType.entries else VehicleType.entries - VehicleType.TRUCK
+    override suspend fun vehicle(): VehicleDto? = locked { myVehicle }
+    override suspend fun saveVehicle(v: VehicleDto) = locked { myVehicle = v; v }
+    override suspend fun updateVehicle(routeId: String) = locked {
+        val r = get(routeId)
+        val v = RouteVehicle(myVehicle.type, myVehicle.truck)
+        r.copy(vehicle = v, plan = if ((r.vehicle ?: RouteVehicle()) == v) r.plan else r.plan?.copy(stale = true)).also { store[routeId] = it }
+    }
+    override suspend fun places() = locked { myPlaces.toList() }
+    override suspend fun savePlace(p: SavedPlaceDto) = locked {
+        val saved = if (p.id.isEmpty()) p.copy(id = UUID.randomUUID().toString()) else p
+        myPlaces.removeAll { it.id == saved.id }
+        myPlaces += saved
+        saved
+    }
+    override suspend fun deletePlace(id: String) = locked { myPlaces.removeAll { it.id == id }; Unit }
+
     override suspend fun deleteAccount() = locked { store.clear() }
     override suspend fun syncPurchase(productId: String, purchaseToken: String) {}
 
@@ -280,6 +310,13 @@ class DemoBackend(private val context: Context) : Backend {
     )
 
     companion object {
+        /** QA: --ez demoTruck true. */
+        var withTruck = false
+
+        /** "14:30" of today. */
+        fun time(hhmm: String?): Instant? =
+            hhmm?.let { java.time.LocalDate.now().atTime(java.time.LocalTime.parse(it)).atZone(java.time.ZoneId.systemDefault()).toInstant() }
+
         private val STREET_WORDS = setOf("calle", "avenida", "avda", "paseo", "plaza", "camino", "carretera", "urbanizacion", "lugar", "del", "las", "los")
         private val SAMPLE = listOf(
             Sample("Juan García", "Calle San Miguel", "15", "2ºB", "29620", "Torremolinos", 36.6237, -4.5003),

@@ -63,6 +63,8 @@ import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.PlanLimits
 import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteStatus
+import app.rutea.android.core.isLate
+import app.rutea.android.core.window
 import kotlinx.coroutines.launch
 
 /** Plan screen: map, route profile, totals vs. original order, list of stops and "Empezar". */
@@ -109,9 +111,11 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StartPointCard(model)
+                    VehicleCard(model)
                     if (route.openCount > 1) FirstStopCard(model) { begin(it) }
                 }
                 Totals(route, model.isFree)
+                LateNotice(route)
                 StopList(route, onFirst = { begin(it) }, onOpen = { details = it }, onRemove = { d -> scope.launch { model.removeDelivery(d) } }, openScanner = openScanner)
             }
         }
@@ -186,6 +190,17 @@ private fun Totals(r: RouteDto, free: Boolean) {
 }
 
 @Composable
+private fun LateNotice(r: RouteDto) {
+    val late = if (r.plan?.stale == false) r.deliveries.count { it.isLate } else 0
+    if (late == 0) return
+    Text(
+        (if (late == 1) "1 parada queda fuera de su franja horaria." else "$late paradas quedan fuera de su franja horaria.") + " Sal antes o cambia el orden.",
+        style = ts(14, FontWeight.SemiBold, R.warnInk),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(R.warnBg).padding(12.dp),
+    )
+}
+
+@Composable
 private fun RowScope.Metric(value: String, label: String, color: Color = R.ink) {
     Column(Modifier.weight(1f)) {
         Text(value, style = ts(20, FontWeight.Black, color), maxLines = 1)
@@ -210,9 +225,10 @@ private fun StopList(r: RouteDto, onFirst: (DeliveryDto) -> Unit, onOpen: (Deliv
                     Column(Modifier.weight(1f)) {
                         Text(d.line1, style = ts(15, FontWeight.SemiBold, R.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            listOfNotNull(d.city, d.priority.takeIf { it != app.rutea.android.core.Priority.NORMAL }?.label, d.etaAt?.let { Fmt.time(it) }).joinToString(" · "),
+                            listOfNotNull(d.city, d.priority.takeIf { it != app.rutea.android.core.Priority.NORMAL }?.label, d.window.label, d.etaAt?.let { Fmt.time(it) }).joinToString(" · "),
                             style = ts(13, color = R.muted),
                         )
+                        if (d.isLate && r.plan?.stale == false) Text("Llegas fuera de la franja", style = ts(13, FontWeight.SemiBold, R.warnInk))
                     }
                     if (!d.status.isOpen) Text(d.status.label, style = ts(12, FontWeight.SemiBold, R.muted))
                 }

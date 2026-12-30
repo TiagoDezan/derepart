@@ -34,7 +34,7 @@ class AppModel private constructor(app: Context) {
     private val remote by lazy { RemoteBackend(api) }
     val location = LocationService(app)
     val records = LocalRecords(app.filesDir)
-    val guidance = Guidance(app, scope) { from, to -> backend.directions(from, to) }
+    val guidance = Guidance(app, scope) { from, to -> backend.directions(from, to, route?.id) }
     lateinit var store: Store
         private set
 
@@ -45,6 +45,10 @@ class AppModel private constructor(app: Context) {
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var paywall by mutableStateOf<PaywallReason?>(null)
+    /** The driver's own vehicle, the ones the server can plan for, and the places they go to often. */
+    var vehicle by mutableStateOf<VehicleDto?>(null); private set
+    var vehicleTypes by mutableStateOf(VehicleType.entries - VehicleType.TRUCK); private set
+    var places by mutableStateOf<List<SavedPlaceDto>>(emptyList()); private set
     var splashing by mutableStateOf(false)
     val pendingEvents = mutableStateListOf<ClientEvent>()
     var appearance by mutableStateOf(prefs.getString("appearance", "system") ?: "system"); private set
@@ -98,6 +102,7 @@ class AppModel private constructor(app: Context) {
     val backend: Backend get() = if (session == Session.DEMO) demo else remote
 
     private val outboxFile = File(app.filesDir, "outbox.json")
+    private val placesCacheFile = File(app.filesDir, "savedplaces.json")
     private val routeCacheFile = File(app.filesDir, "route.json")
 
     private var started = false
@@ -175,6 +180,8 @@ class AppModel private constructor(app: Context) {
         prefs.edit().putBoolean("demoMode", false).remove("accountId").apply()
         updateRoute(null)
         me = null
+        vehicle = null
+        keepPlaces(emptyList())
         session = Session.SIGNED_OUT
         openRecords()
     }
@@ -196,10 +203,50 @@ class AppModel private constructor(app: Context) {
     }
 
     // endregion
+    // region Vehicle and places
+
+    /** The vehicle of the route, or the one the next route will have. */
+    val currentVehicle: VehicleType? get() = route?.takeIf { it.status != RouteStatus.COMPLETED }?.vehicle?.type ?: vehicle?.type
+
+    private suspend fun loadProfile() {
+        runCatching { backend.vehicle() }.getOrNull()?.let { vehicle = it }
+        runCatching { backend.vehicleTypes() }.getOrNull()?.let { vehicleTypes = it }
+        val saved = runCatching { backend.places() }.getOrNull()
+        if (saved != null) keepPlaces(saved)
+        else if (places.isEmpty() && session == Session.SIGNED_IN) places = runCatching { json.decodeFromString<List<SavedPlaceDto>>(placesCacheFile.readText()) }.getOrDefault(emptyList())
+    }
+
+    /** Saves the vehicle and plans the route of the day for it. */
+    suspend fun saveVehicle(v: VehicleDto): Boolean = try {
+        vehicle = backend.saveVehicle(v)
+        route?.takeIf { it.status != RouteStatus.COMPLETED }?.let { r ->
+            updateRoute(backend.updateVehicle(r.id))
+            if (route?.status == RouteStatus.IN_PROGRESS && route?.plan?.stale == true) measureAgain()
+        }
+        true
+    } catch (e: Exception) { error = e.message; false }
+
+    suspend fun savePlace(p: SavedPlaceDto): Boolean = try {
+        val saved = backend.savePlace(p)
+        keepPlaces(places.filter { it.id != saved.id } + saved)
+        true
+    } catch (e: Exception) { error = e.message; false }
+
+    suspend fun deletePlace(p: SavedPlaceDto) {
+        try { backend.deletePlace(p.id); keepPlaces(places.filter { it.id != p.id }) } catch (e: Exception) { error = e.message }
+    }
+
+    private fun keepPlaces(list: List<SavedPlaceDto>) {
+        places = list.sortedWith(compareBy({ it.kind }, { it.label.lowercase() }))
+        if (session == Session.SIGNED_IN && list.isNotEmpty()) runCatching { placesCacheFile.writeText(json.encodeToString(places)) } else placesCacheFile.delete()
+    }
+
+    // endregion
     // region Route
 
     suspend fun refresh() {
         flushOutbox()
+        scope.launch { loadProfile() }
         try {
             if (me == null) { me = backend.me(); openRecords() }
             val id = route?.id
@@ -272,9 +319,13 @@ class AppModel private constructor(app: Context) {
         false
     }
 
-    suspend fun updateDetails(d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?): Boolean {
+    suspend fun updateDetails(d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow): Boolean {
         val r = route ?: return false
-        return try { updateRoute(backend.updateDetails(r.id, d, phone, notes, size)); true } catch (e: Exception) { error = e.message; false }
+        return try {
+            updateRoute(backend.updateDetails(r.id, d, phone, notes, size, window))
+            if (r.status == RouteStatus.IN_PROGRESS && d.window != window) scope.launch { measureAgain() }
+            true
+        } catch (e: Exception) { error = e.message; false }
     }
 
     suspend fun removeDelivery(d: DeliveryDto) {
@@ -344,6 +395,19 @@ class AppModel private constructor(app: Context) {
         }
     }
 
+    /**
+     * The plan no longer holds in the middle of the route: new times from here, with the same next stop.
+     * With Pro, unless the route is "Libre", the stops after it are reordered too.
+     */
+    private suspend fun measureAgain() {
+        flushOutbox()
+        val r = route ?: return
+        val next = r.current ?: return
+        if (pendingEvents.isNotEmpty()) return
+        val res = runCatching { backend.optimize(r.id, r.optimizationMode, location.current(), next.id, keepOrder = !store.isPro || isFree) }.getOrNull() ?: return
+        if (pendingEvents.isEmpty() && route?.id == r.id && route?.current?.id == next.id) updateRoute(res.route)
+    }
+
     suspend fun complete() {
         val r = route ?: return
         flushOutbox()
@@ -385,7 +449,7 @@ class AppModel private constructor(app: Context) {
         if (here != null) {
             if (here.meters(to) < 80) return CustomerMessage.Moment.Here
             if (guidance.state == Guidance.State.GUIDING && guidance.stopId == d.id) return CustomerMessage.Moment.Arriving(guidance.eta)
-            val time = withTimeoutOrNull(5_000) { runCatching { backend.directions(here, to) }.getOrNull()?.durationS }
+            val time = withTimeoutOrNull(5_000) { runCatching { backend.directions(here, to, route?.id) }.getOrNull()?.durationS }
             if (time != null) return CustomerMessage.Moment.Arriving(Instant.now().plusSeconds(time.toLong()))
         }
         val planned = Fmt.parse(d.etaAt)
@@ -421,10 +485,11 @@ class AppModel private constructor(app: Context) {
         val lng = d.lng ?: return
         if (navApp == NavApp.RUTEA) { openGps = true; return }
         guidance.end()  // two voices at once would be worse than none
+        val bike = currentVehicle == VehicleType.BICYCLE
         val intents = when (navApp) {
             NavApp.GOOGLE -> listOf(
-                Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=d")).setPackage("com.google.android.apps.maps"),
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=${if (bike) "b" else "d"}")).setPackage("com.google.android.apps.maps"),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=${RouteExport.travelMode(currentVehicle)}")),
             )
             NavApp.WAZE -> listOf(
                 Intent(Intent.ACTION_VIEW, Uri.parse("waze://?ll=$lat,$lng&navigate=yes")),

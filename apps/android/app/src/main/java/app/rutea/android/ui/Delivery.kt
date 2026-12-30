@@ -110,6 +110,7 @@ import app.rutea.android.core.PaywallReason
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RouteDto
 import app.rutea.android.core.RouteExport
+import app.rutea.android.core.window
 import app.rutea.android.core.RoutePresence
 import app.rutea.android.core.placeKey
 import com.google.android.play.core.review.ReviewManagerFactory
@@ -263,8 +264,8 @@ private fun StopCard(
         Card(padding = 18.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (d.priority != Priority.NORMAL || d.timeWindowEnd != null) {
-                        Pill(listOfNotNull(d.priority.takeIf { it != Priority.NORMAL }?.label, d.timeWindowEnd?.let { "hasta las $it" }).joinToString(" · "), R.warnBg, R.warnInk)
+                    if (d.priority != Priority.NORMAL || d.window.label != null) {
+                        Pill(listOfNotNull(d.priority.takeIf { it != Priority.NORMAL }?.label, d.window.label).joinToString(" · "), R.warnBg, R.warnInk)
                     }
                     Spacer(Modifier.weight(1f))
                     if (d.etaAt != null) Text("llegada ≈ ${Fmt.time(d.etaAt)}", style = ts(14, FontWeight.SemiBold, R.muted))
@@ -281,7 +282,7 @@ private fun StopCard(
                     val stops = RouteExport.block(route, RouteExport.hasGoogleMaps(context)).size
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
-                            if (!RouteExport.open(context, route)) model.error = "No hay ninguna app de mapas para abrir la ruta."
+                            if (!RouteExport.open(context, route, model.currentVehicle)) model.error = "No hay ninguna app de mapas para abrir la ruta."
                         },
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {

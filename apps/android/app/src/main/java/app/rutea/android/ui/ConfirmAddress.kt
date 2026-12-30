@@ -21,22 +21,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +53,7 @@ import app.rutea.android.core.PlaceSuggestion
 import app.rutea.android.core.PlaceMemory
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RecognitionResult
+import app.rutea.android.core.TimeWindow
 import app.rutea.android.core.nilIfEmpty
 import app.rutea.android.core.notes
 import kotlinx.coroutines.launch
@@ -91,10 +85,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
     var city by remember { mutableStateOf(f.city.orEmpty()) }
     var phone by remember { mutableStateOf(f.phone.orEmpty()) }
     var priority by remember { mutableStateOf(if (f.notes?.lowercase()?.contains("urgente") == true) Priority.URGENT else Priority.NORMAL) }
-    var hasDeadline by remember { mutableStateOf(false) }
-    var hour by remember { mutableIntStateOf(14) }
-    var minute by remember { mutableIntStateOf(0) }
-    var pickTime by remember { mutableStateOf(false) }
+    var window by remember { mutableStateOf(TimeWindow()) }
     fun typed() = AddressFields(street.trim(), number.nilIfEmpty(), postalCode.nilIfEmpty(), city.nilIfEmpty())
     var candidate by remember { mutableStateOf<GeocodeCandidate?>(result.geocode?.best) }
     // The address the candidate answers to: editing any of it asks for a new search.
@@ -183,7 +174,7 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
                 // The warning travels with the stop, so it is there when the driver arrives.
                 packageSize = packageSize,
                 notes = listOfNotNull(if (approximate && door == null) "Ubicación aproximada: ${approximatePlace(c)}" else null, f.notes).joinToString("\n").nilIfEmpty(),
-                timeWindowEnd = if (hasDeadline) "%02d:%02d".format(hour, minute) else null,
+                timeWindowStart = window.start, timeWindowEnd = window.end,
                 source = if (result.usedAi) "ai" else "ocr",
                 confidence = (if (approximate) minOf(0.5, result.confidence) else result.confidence).coerceIn(0.0, 1.0),
             )
@@ -308,26 +299,13 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
                 }
             }
             PackageSizePicker(packageSize) { packageSize = it }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Entregar antes de una hora", style = ts(15, color = R.ink), modifier = Modifier.weight(1f))
-                Switch(hasDeadline, { hasDeadline = it }, colors = SwitchDefaults.colors(checkedTrackColor = R.primary, checkedThumbColor = R.onPrimary))
-            }
-            if (hasDeadline) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Hasta las", style = ts(15, color = R.ink), modifier = Modifier.weight(1f))
-                    Text(
-                        "%02d:%02d".format(hour, minute), style = ts(16, FontWeight.SemiBold, R.ink),
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(R.surface2).clickable { pickTime = true }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
+            TimeWindowFields(window) { window = it }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!editing && candidate != null) SecondaryButton("Editar", Modifier.width(110.dp), height = 56.dp) { editing = true }
             PrimaryButton(
                 if (!ready) "Buscar dirección" else if (approximate) "Usar ubicación aproximada" else "Confirmar y siguiente",
-                Modifier.weight(1f), enabled = ready || street.isNotBlank(), loading = saving || searching,
+                Modifier.weight(1f), enabled = if (ready) window.valid else street.isNotBlank(), loading = saving || searching,
             ) { if (ready) save() else search() }
         }
       }
@@ -343,16 +321,6 @@ fun ConfirmAddressSheet(model: AppModel, result: RecognitionResult, rawText: Str
         }
     }
 
-    if (pickTime) {
-        val state = rememberTimePickerState(hour, minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = { TextButton({ hour = state.hour; minute = state.minute; pickTime = false }) { Text("Vale") } },
-            dismissButton = { TextButton({ pickTime = false }) { Text("Cancelar") } },
-            title = { Text("Entregar hasta las") },
-            text = { TimeInput(state) },
-        )
-    }
 }
 
 @Composable
