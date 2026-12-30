@@ -24,6 +24,17 @@ final class AppModel: ObservableObject {
     @Published private(set) var vehicle: VehicleDto?
     @Published private(set) var vehicleTypes = VehicleType.allCases.filter { $0 != .truck }
     @Published private(set) var places: [SavedPlaceDto] = []
+    /// Companies this person belongs to, whether new ones can be made, and the routes still to do.
+    @Published var companies: [CompanyDto] = []
+    @Published private(set) var fleetEnabled = false
+    @Published var openRoutes: [RouteSummaryDto] = []
+    /// The company route a manager has open. While it is set, new stops go there and not to the driver's own route.
+    @Published var companyDraft: RouteDto?
+    /// Going up closes everything opened inside Ajustes: after joining or leaving a company.
+    @Published var settingsStack = 0
+    /// Chosen by hand among several: a refresh doesn't change it for the server's choice.
+    var pickedRoute: String?
+    var lastShared = Date.distantPast
     @Published var splashing = false
     @Published var pendingEvents: [ClientEvent] = []
     @Published var hideTabBar = false
@@ -169,6 +180,7 @@ final class AppModel: ObservableObject {
         vehicle = nil
         places = []
         savePlacesCache()
+        companies = []; openRoutes = []; companyDraft = nil; pickedRoute = nil; fleetEnabled = false
         session = .signedOut
         UserDefaults.standard.removeObject(forKey: "accountId")
         openRecords()
@@ -197,12 +209,16 @@ final class AppModel: ObservableObject {
 
     private func loadProfile() async {
         async let v = try? backend.vehicle()
-        async let types = try? backend.vehicleTypes()
+        async let config = try? backend.config()
         async let p = try? backend.places()
-        let (mine, offered, saved) = await (v, types, p)
+        let (mine, offered, saved) = await (v, config, p)
         if let mine { vehicle = mine }
-        if let offered { vehicleTypes = offered }
+        if let offered {
+            vehicleTypes = offered.vehicles ?? VehicleType.allCases.filter { $0 != .truck }
+            fleetEnabled = offered.fleet == true
+        }
         if let saved { places = Self.sorted(saved); savePlacesCache() } else if places.isEmpty { places = readPlacesCache() }
+        await loadCompanies()
     }
 
     /// Saves the vehicle and plans the route of the day for it.
@@ -251,7 +267,9 @@ final class AppModel: ObservableObject {
         Task { await loadProfile() }
         do {
             if me == nil { me = try await backend.me(); openRecords() }
-            if let id = route?.id, let fresh = try? await backend.route(id), fresh.status != .completed {
+            // With a company, the route of today may have been assigned after another one was opened.
+            let keeps = companies.isEmpty || route?.status == .in_progress || route?.id == pickedRoute
+            if keeps, let id = route?.id, let fresh = try? await backend.route(id), fresh.status != .completed {
                 setRoute(fresh)
             } else {
                 setRoute(try await backend.activeRoute())
@@ -280,6 +298,7 @@ final class AppModel: ObservableObject {
 
     /// Creates today's route if there is none, starting where the driver is (or at the start they chose).
     func ensureRoute(start chosen: GeocodeCandidate? = nil) async throws -> RouteDto {
+        if let companyDraft { return companyDraft }
         if let route, route.status != .completed { return route }
         var start = LatLng(lat: 36.62226, lng: -4.49986)
         var label = String(localized: "Mi ubicación")
@@ -295,10 +314,10 @@ final class AppModel: ObservableObject {
 
     /// Phone, notes and parcel size of a stop.
     func updateDetails(_ d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow) async -> Bool {
-        guard let r = route else { return false }
+        guard let r = work else { return false }
         do {
-            setRoute(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size, window: window))
-            if r.status == .in_progress, d.window != window { Task { await measureAgain() } }
+            setWork(try await backend.updateDetails(r.id, d, phone: phone, notes: notes, size: size, window: window))
+            if r.id == route?.id, r.status == .in_progress, d.window != window { Task { await measureAgain() } }
             return true
         }
         catch { self.error = error.localizedDescription; return false }
@@ -307,7 +326,7 @@ final class AppModel: ObservableObject {
     /// Changes where the route starts: an address, or nil for the current location.
     func setStart(_ place: GeocodeCandidate?) async {
         do {
-            guard let r = route, r.status != .completed else { _ = try await ensureRoute(start: place); return }
+            guard let r = work, r.status != .completed else { _ = try await ensureRoute(start: place); return }
             var start: LatLng, label: String
             if let place {
                 start = LatLng(lat: place.lat, lng: place.lng); label = place.formattedAddress
@@ -315,7 +334,7 @@ final class AppModel: ObservableObject {
                 guard let here = await location.current() else { error = APIError(code: "LOCATION_UNAVAILABLE").errorDescription; return }
                 start = LatLng(lat: here.latitude, lng: here.longitude); label = String(localized: "Mi ubicación")
             }
-            setRoute(try await backend.updateStart(r.id, start: start, label: label))
+            setWork(try await backend.updateStart(r.id, start: start, label: label))
         } catch {
             self.error = error.localizedDescription
         }
@@ -359,13 +378,13 @@ final class AppModel: ObservableObject {
     func addDelivery(_ d: NewDelivery, isPro: Bool) async -> Bool {
         do {
             let r = try await ensureRoute()
-            if !isPro && r.deliveries.count >= PlanLimits.freeStops {
+            if !isPro && r.company == nil && r.deliveries.count >= PlanLimits.freeStops {
                 paywall = .stops
                 return false
             }
             var d = d
             if let p = records.place(d.placeKey)?.point { d.lat = p.lat; d.lng = p.lng }  // the door the driver saved
-            setRoute(try await backend.addDelivery(r.id, d))
+            setWork(try await backend.addDelivery(r.id, d))
             return true
         } catch {
             self.error = error.localizedDescription
@@ -374,8 +393,8 @@ final class AppModel: ObservableObject {
     }
 
     func removeDelivery(_ d: DeliveryDto) async {
-        guard let r = route else { return }
-        do { setRoute(try await backend.removeDelivery(r.id, d.id)) } catch { self.error = error.localizedDescription }
+        guard let r = work else { return }
+        do { setWork(try await backend.removeDelivery(r.id, d.id)) } catch { self.error = error.localizedDescription }
     }
 
     /// The stop the driver wants to begin with, chosen before leaving. nil: the plan decides.
@@ -401,8 +420,9 @@ final class AppModel: ObservableObject {
     /// `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan.
     @discardableResult
     func optimize(mode: OptimizationMode, isPro: Bool, fromHere: Bool = false, keepOrder: Bool = false) async -> Bool {
-        guard let r = route else { return false }
-        if !isPro {
+        guard let r = work else { return false }
+        let own = companyDraft == nil
+        if isLimited(isPro) {
             if r.openCount > PlanLimits.freeStops { paywall = .stops; return false }
             if !PlanLimits.freeModes.contains(mode) { paywall = .mode; return false }
             if fromHere { paywall = .recalc; return false }
@@ -411,10 +431,12 @@ final class AppModel: ObservableObject {
         defer { busy = false }
         do {
             let pos = fromHere ? await location.current().map { LatLng(lat: $0.latitude, lng: $0.longitude) } : nil
-            let res = try await backend.optimize(r.id, mode: mode, position: pos, first: firstStop?.id, keepOrder: keepOrder)
-            lastSavings = res.savings
-            UserDefaults.standard.set(keepOrder ? r.id : nil, forKey: "keptRoute")
-            setRoute(res.route)
+            let res = try await backend.optimize(r.id, mode: mode, position: pos, first: own ? firstStop?.id : nil, keepOrder: keepOrder)
+            if own {
+                lastSavings = res.savings
+                UserDefaults.standard.set(keepOrder ? r.id : nil, forKey: "keptRoute")
+            }
+            setWork(res.route)
             return true
         } catch {
             self.error = error.localizedDescription
@@ -521,6 +543,7 @@ final class AppModel: ObservableObject {
 
     /// Where to look for places first: the driver, or the start of the route.
     var searchCenter: CLLocationCoordinate2D? {
+        if let s = companyDraft?.start, let lat = s.lat, let lng = s.lng { return .init(latitude: lat, longitude: lng) }
         if let here = location.last { return here.coordinate }
         if let s = route?.start, let lat = s.lat, let lng = s.lng { return .init(latitude: lat, longitude: lng) }
         return nil

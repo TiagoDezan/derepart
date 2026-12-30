@@ -50,6 +50,11 @@ struct VehicleDto: Codable, Hashable {
     var fuelPriceEurL: Double?
     var truck: TruckSize?
     var isDefault: Bool = true
+    var plate: String?
+    var brand: String?
+    var model: String?
+
+    var identity: VehicleIdentity { .init(type: type, plate: plate, brand: brand, model: model) }
 }
 
 /// The vehicle a route was planned for.

@@ -6,15 +6,16 @@ import Foundation
 actor DemoBackend: Backend {
     static let shared = DemoBackend()
 
-    private var store: [String: RouteDto] = [:]
-    private var myVehicle = VehicleDto(id: "demo")
+    var store: [String: RouteDto] = [:]
+    var fleet = DemoFleet()
+    var myVehicle = VehicleDto(id: "demo")
     private var myPlaces: [SavedPlaceDto] = [
         SavedPlaceDto(id: "demo-warehouse", kind: .warehouse, label: String(localized: "Almacén"), address: "Plaza Costa del Sol, Torremolinos",
                       street: "Plaza Costa del Sol", postalCode: "29620", city: "Torremolinos", lat: 36.62226, lng: -4.49986),
     ]
     private var settings = SettingsDto(defaultMode: .balanced, navApp: .apple, serviceTimeS: 120, allowAiImages: false, retentionDays: 90)
-    private let startPoint = LatLng(lat: 36.62226, lng: -4.49986)
-    private let iso = ISO8601DateFormatter()
+    let startPoint = LatLng(lat: 36.62226, lng: -4.49986)
+    let iso = ISO8601DateFormatter()
 
     init() {
         #if DEBUG
@@ -22,6 +23,10 @@ actor DemoBackend: Backend {
         #endif
         let route = Self.sampleRoute(start: LatLng(lat: 36.62226, lng: -4.49986))
         store[route.id] = route
+        #if DEBUG
+        // `-demoFleet manager|driver|new`: the company screens, also without a server.
+        if let role = UserDefaults.standard.string(forKey: "demoFleet") { fleet = DemoFleet(role: role, store: &store) }
+        #endif
     }
 
     func me() async throws -> MeDto {
@@ -29,17 +34,13 @@ actor DemoBackend: Backend {
     }
 
     func activeRoute() async throws -> RouteDto? {
-        store.values.filter { $0.status != .completed && $0.status != .cancelled }.max { $0.createdAt < $1.createdAt }
+        let open = store.values.filter { $0.status != .completed && $0.status != .cancelled && $0.isMine }
+        return open.first { $0.status == .in_progress } ?? open.first { $0.scheduledOn == Day.text(.now) }
+            ?? open.filter { $0.scheduledOn == nil }.max { $0.createdAt < $1.createdAt }
     }
 
     func routes() async throws -> [RouteSummaryDto] {
-        store.values.sorted { $0.createdAt > $1.createdAt }.map {
-            RouteSummaryDto(id: $0.id, name: $0.name, status: $0.status, optimizationMode: $0.optimizationMode,
-                            deliveriesTotal: $0.deliveries.count, deliveriesDone: $0.deliveries.filter { $0.status == .delivered }.count,
-                            deliveriesFailed: $0.deliveries.filter { $0.status == .failed }.count,
-                            plannedDistanceM: $0.plannedDistanceM, plannedDurationS: $0.plannedDurationS,
-                            baselineDistanceM: $0.baselineDistanceM, createdAt: $0.createdAt, completedAt: nil)
-        }
+        store.values.filter(\.isMine).sorted { $0.createdAt > $1.createdAt }.map(\.summary)
     }
 
     func route(_ id: String) async throws -> RouteDto {
@@ -232,11 +233,12 @@ actor DemoBackend: Backend {
                         kmPerDelivery: nil, savedDistanceKm: saved, savedDurationS: saved / 38 * 3600, savedFuelL: saved * 0.065)
     }
 
-    func vehicleTypes() async throws -> [VehicleType] {
+    func config() async throws -> PublicConfigDto {
+        var types = VehicleType.allCases.filter { $0 != .truck }  // its directions only exist on the server
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-demoTruck") { return VehicleType.allCases }
+        if ProcessInfo.processInfo.arguments.contains("-demoTruck") { types = VehicleType.allCases }
         #endif
-        return VehicleType.allCases.filter { $0 != .truck }  // its directions only exist on the server
+        return PublicConfigDto(authProvider: "demo", aiProvider: nil, maxStops: 150, vehicles: types, fleet: fleet.enabled)
     }
     func vehicle() async throws -> VehicleDto? { myVehicle }
     func saveVehicle(_ v: VehicleDto) async throws -> VehicleDto { myVehicle = v; return v }

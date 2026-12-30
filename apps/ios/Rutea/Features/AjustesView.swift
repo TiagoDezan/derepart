@@ -38,6 +38,8 @@ struct AjustesView: View {
                     .accessibilityIdentifier("ajustes.places")
                 }
 
+                CompanySection()
+
                 Section {
                     Picker("Abrir destinos con", selection: Binding(get: { model.navApp.rawValue }, set: { v in
                         if v == NavApp.rutea.rawValue, !store.isPro { model.paywall = .gps } else { model.navAppRaw = v }
@@ -76,7 +78,7 @@ struct AjustesView: View {
                 }
 
                 Section {
-                    Text("La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte al llegar a cada parada. No se guarda.")
+                    Text(model.companies.isEmpty ? "La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación solo se usa para calcular la ruta y avisarte al llegar a cada parada. No se guarda." : "La foto de la etiqueta se lee en el iPhone y no se envía. La ubicación se usa para calcular la ruta y avisarte al llegar a cada parada. Tu empresa solo la ve si aceptas compartirla, mientras haces una ruta suya: se guarda el último punto y se borra al terminar.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 } header: { Text("Privacidad") }
 
@@ -99,6 +101,8 @@ struct AjustesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Ajustes")
+            .onAppear { model.companyDraft = nil; model.hideTabBar = false }
+            .task { await model.loadCompanies() }
             .task(id: phase) { arrivalBlocked = await ArrivalMonitor.shared.isBlocked() }
             .manageSubscriptionsSheet(isPresented: $manage)
             .alert("¿Borrar todos los comprobantes y notas de direcciones?", isPresented: $confirmErase) {
@@ -115,5 +119,6 @@ struct AjustesView: View {
                 Button("Vale", role: .cancel) {}
             } message: { Text(store.lastError ?? "") }
         }
+        .id(model.settingsStack)
     }
 }

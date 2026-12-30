@@ -3,7 +3,7 @@ import Foundation
 
 /// What the app needs from the server. `RemoteBackend` talks to apps/api;
 /// `DemoBackend` keeps everything on the device (demo mode, App Review, previews).
-protocol Backend {
+protocol Backend: FleetBackend {
     func me() async throws -> MeDto
     func activeRoute() async throws -> RouteDto?
     func routes() async throws -> [RouteSummaryDto]
@@ -23,8 +23,7 @@ protocol Backend {
     func geocode(query: String) async throws -> GeocodeResponse
     /// Field by field: the server cross-checks number, postal code and town.
     func geocode(_ address: AddressFields) async throws -> GeocodeResponse
-    /// The vehicles this server can plan for.
-    func vehicleTypes() async throws -> [VehicleType]
+    func config() async throws -> PublicConfigDto
     /// The driver's own vehicle; nil when there is none yet.
     func vehicle() async throws -> VehicleDto?
     func saveVehicle(_ v: VehicleDto) async throws -> VehicleDto
@@ -122,9 +121,7 @@ struct RemoteBackend: Backend {
     func geocode(_ address: AddressFields) async throws -> GeocodeResponse {
         (try await api.post("/api/geocode", address) as GeocodeResponse).withoutNullIsland
     }
-    func vehicleTypes() async throws -> [VehicleType] {
-        (try await api.get("/api/config") as PublicConfigDto).vehicles ?? VehicleType.allCases.filter { $0 != .truck }
-    }
+    func config() async throws -> PublicConfigDto { try await api.get("/api/config") }
     func vehicle() async throws -> VehicleDto? {
         let all: [VehicleDto] = try await api.get("/api/vehicles")
         return all.first(where: \.isDefault) ?? all.first

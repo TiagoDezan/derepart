@@ -67,7 +67,7 @@ struct ImportPhotosView: View {
                 if added > 0 && !running {
                     Button {
                         Task {
-                            await model.optimize(mode: model.route?.optimizationMode ?? .balanced, isPro: store.isPro)
+                            await model.optimize(mode: model.work?.optimizationMode ?? .balanced, isPro: store.isPro)
                             if model.paywall == nil { dismiss(); onOptimized() } else { dismiss() }
                         }
                     } label: {
@@ -105,8 +105,8 @@ struct ImportPhotosView: View {
                     ConfirmAddressView(result: r, rawText: text) {
                         reviewing = nil
                         if let i = items.firstIndex(where: { $0.id == item.id }),
-                           (model.route?.deliveries.count ?? 0) > stopsAtReview {
-                            items[i].state = .added(model.route?.deliveries.last?.formattedAddress ?? "")
+                           (model.work?.deliveries.count ?? 0) > stopsAtReview {
+                            items[i].state = .added(model.work?.deliveries.last?.formattedAddress ?? "")
                         }
                     }
                     .presentationDetents([.large])
@@ -145,7 +145,7 @@ struct ImportPhotosView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if case .review = item.state, !running {
-                stopsAtReview = model.route?.deliveries.count ?? 0
+                stopsAtReview = model.work?.deliveries.count ?? 0
                 reviewing = item
             }
         }
@@ -193,10 +193,10 @@ struct ImportPhotosView: View {
             guard AppModel.isConfident(r), let d = AppModel.delivery(from: r, source: r.usedAi ? "ai" : "ocr") else {
                 items[i].state = .review(r, text); continue
             }
-            if model.route?.deliveries.contains(where: { $0.formattedAddress == d.formattedAddress && $0.status.isOpen }) == true {
+            if model.work?.deliveries.contains(where: { $0.formattedAddress == d.formattedAddress && $0.status.isOpen }) == true {
                 items[i].state = .duplicate(d.formattedAddress); continue
             }
-            if !store.isPro && (model.route?.deliveries.count ?? 0) >= PlanLimits.freeStops {
+            if model.isLimited(store.isPro) && (model.work?.deliveries.count ?? 0) >= PlanLimits.freeStops {
                 for j in i..<items.count { items[j].state = .limit }
                 return
             }

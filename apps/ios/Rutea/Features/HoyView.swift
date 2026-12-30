@@ -18,6 +18,7 @@ struct HoyView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     routeCard
+                    CompanyHoySection()
                     VStack(spacing: 0) {
                         row(icon: "plus", title: String(localized: "Añadir dirección"), detail: String(localized: "Escribir o buscar una dirección")) { addingAddress = true }
                             .accessibilityIdentifier("hoy.add")
@@ -39,7 +40,7 @@ struct HoyView: View {
                 .padding(.top, 8)
             }
             .background(Theme.background)
-            .refreshable { await model.refresh(); stats = try? await model.backend.stats() }
+            .refreshable { await model.refresh(); await model.loadCompanies(); stats = try? await model.backend.stats() }
             .navigationDestination(for: HoyRoute.self) { dest in
                 switch dest {
                 case .plan: RoutePlanView(onStart: { path = [.drive] }, openScanner: openScanner)
@@ -66,6 +67,7 @@ struct HoyView: View {
     private func follow() {
         guard let link = model.link, link != .scan, let r = model.route else { return }
         model.link = nil
+        model.companyDraft = nil
         addingAddress = false; importingPhotos = false; dictating = false
         guard !r.deliveries.isEmpty else { path = []; return }
         path = [r.status == .in_progress ? .drive : .plan]
@@ -95,6 +97,7 @@ struct HoyView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("RUTA DE HOY").font(.system(size: 13, weight: .bold)).opacity(0.85)
                     Text(r?.name ?? String(localized: "Sin ruta todavía")).font(.system(size: 22, weight: .bold)).lineLimit(1)
+                    if let c = r?.company { Label(c.name, systemImage: "building.2.fill").font(.system(size: 14, weight: .semibold)).accessibilityIdentifier("hoy.company") }
                 }
                 Spacer()
                 if let r { Text(r.status.label).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.2), in: Capsule()) }

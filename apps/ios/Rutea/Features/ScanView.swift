@@ -31,7 +31,7 @@ struct ScanView: View {
     static let sampleLabel = "DESTINATARIO\nLucía Romero\nC/ Real 40, 2ºB\n29130 Alhaurín de la Torre (Málaga)\nTel 612 345 678"
 
     private var scannerAvailable: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
-    private var added: Int { model.route?.deliveries.count ?? 0 }
+    private var added: Int { model.work?.deliveries.count ?? 0 }
 
     var body: some View {
         ZStack {

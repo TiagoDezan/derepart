@@ -219,6 +219,10 @@ struct RouteSummaryDto: Codable, Identifiable, Hashable {
     var createdAt: String
     var startedAt: String? = nil
     var completedAt: String?
+    var company: NamedRef? = nil
+    var driver: NamedRef? = nil
+    var scheduledOn: String? = nil
+    var departTime: String? = nil
 }
 
 struct RouteDto: Codable, Identifiable, Hashable {
@@ -241,6 +245,13 @@ struct RouteDto: Codable, Identifiable, Hashable {
     var actualDistanceM: Double? = nil
     var vehicle: RouteVehicle? = nil
     var plan: RoutePlanDto?
+    /// Set on the routes of a company; nil on the driver's own.
+    var company: NamedRef? = nil
+    /// nil in a company route nobody has yet.
+    var driver: NamedRef? = nil
+    /// "2026-12-30" and "08:30", for company routes.
+    var scheduledOn: String? = nil
+    var departTime: String? = nil
     var deliveries: [DeliveryDto]
 
     /// Planned order; stops without a place yet go last, in the order they were added (as the server sends them).
@@ -291,7 +302,14 @@ struct StatsDto: Codable {
     var savedFuelL: Double?
 }
 
-struct PublicConfigDto: Codable { var authProvider: String; var aiProvider: String?; var maxStops: Int; var vehicles: [VehicleType]? = nil }
+struct PublicConfigDto: Codable {
+    var authProvider: String
+    var aiProvider: String?
+    var maxStops: Int
+    var vehicles: [VehicleType]? = nil
+    /// Companies can be created and joined on this server.
+    var fleet: Bool? = nil
+}
 
 struct ParsedLabel: Codable, Hashable {
     var recipientName: String?
