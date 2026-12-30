@@ -1,5 +1,15 @@
 package app.rutea.android.ui
 
+import app.rutea.android.core.VehicleIdentity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,6 +77,7 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
     var width by remember { mutableStateOf(text(mine?.truck?.widthM)) }
     var length by remember { mutableStateOf(text(mine?.truck?.lengthM)) }
     var weight by remember { mutableStateOf(text(mine?.truck?.weightT)) }
+    var identity by remember { mutableStateOf(mine?.identity ?: VehicleIdentity()) }
     var saving by remember { mutableStateOf(false) }
     // Same limits as the server.
     val valid = type != VehicleType.TRUCK || (ok(height, 1.0..5.0) && ok(width, 1.0..4.0) && ok(length, 2.0..30.0) && ok(weight, 0.5..100.0))
@@ -81,6 +92,8 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
                 }
             }
             Hint("La ruta, los tiempos y el GPS de Rutea se calculan para este vehículo.")
+            Section(null) { VehicleIdentityFields(identity) { identity = it } }
+            Hint(if (model.companies.isEmpty()) "Es opcional: no cambia la ruta." else "Es opcional: no cambia la ruta. Tu empresa también lo ve.")
             if (type == VehicleType.TRUCK) {
                 Section("Medidas del camión") {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -98,12 +111,35 @@ fun VehiclePage(model: AppModel, onClose: () -> Unit) {
         PrimaryButton("Guardar", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = valid, loading = saving) {
             scope.launch {
                 saving = true
-                val v = (mine ?: VehicleDto()).copy(type = type)
+                val v = (mine ?: VehicleDto()).copy(type = type, plate = identity.plate.orEmpty(), brand = identity.brand.orEmpty(), model = identity.model.orEmpty())
                 val done = model.saveVehicle(if (type == VehicleType.TRUCK) v.copy(truck = TruckSize(number(height), number(width), number(length), number(weight))) else v)
                 saving = false
                 if (done) onClose()
             }
         }
+    }
+}
+
+/** Plate, brand and model; the same three wherever a vehicle is written. */
+@Composable
+fun VehicleIdentityFields(v: VehicleIdentity, onChange: (VehicleIdentity) -> Unit) {
+    IdentityRow("Matrícula", v.plate.orEmpty(), KeyboardCapitalization.Characters) { onChange(v.copy(plate = it.take(16))) }
+    Divider()
+    IdentityRow("Marca", v.brand.orEmpty(), KeyboardCapitalization.Words) { onChange(v.copy(brand = it.take(40))) }
+    Divider()
+    IdentityRow("Modelo", v.model.orEmpty(), KeyboardCapitalization.Words) { onChange(v.copy(model = it.take(40))) }
+}
+
+@Composable
+private fun IdentityRow(label: String, value: String, caps: KeyboardCapitalization, onChange: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = ts(16, FontWeight.Medium, R.ink))
+        BasicTextField(
+            value, onChange, Modifier.weight(1f).padding(vertical = 12.dp).semantics { contentDescription = label }, singleLine = true,
+            textStyle = ts(16, color = R.ink).copy(textAlign = TextAlign.End), cursorBrush = SolidColor(R.primary),
+            keyboardOptions = KeyboardOptions(capitalization = caps, autoCorrectEnabled = false),
+            decorationBox = { field -> Box(contentAlignment = Alignment.CenterEnd) { if (value.isEmpty()) Text("—", style = ts(16, color = R.muted)); field() } },
+        )
     }
 }
 

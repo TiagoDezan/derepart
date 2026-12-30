@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import app.rutea.android.core.AppModel
 import app.rutea.android.core.DeliveryDto
 import app.rutea.android.core.Fmt
+import app.rutea.android.core.GeocodeCandidate
 import app.rutea.android.core.LatLng
 import app.rutea.android.core.Priority
 import app.rutea.android.core.RouteStatus
@@ -55,7 +56,7 @@ fun StartPointCard(model: AppModel) {
     var picking by remember { mutableStateOf(false) }
     val label = model.route?.takeIf { it.status != RouteStatus.COMPLETED }?.start?.label?.takeIf { it.isNotBlank() } ?: "Mi ubicación"
     ChoiceRow(Icons.Filled.MyLocation, "Salida", label) { picking = true }
-    if (picking) StartPicker(model) { picking = false }
+    if (picking) StartPicker(model, onDismiss = { picking = false }) { model.scope.launch { model.setStart(it) } }
 }
 
 /** Which stop the route begins with: the one the plan suggests, or any other the driver prefers. */
@@ -119,23 +120,23 @@ fun StopPicker(
     }
 }
 
-/** Pick the start: current location or a searched address. */
+/** Pick the start: current location (null) or a searched address. */
 @Composable
-private fun StartPicker(model: AppModel, onDismiss: () -> Unit) {
+fun StartPicker(model: AppModel, onDismiss: () -> Unit, onPick: (GeocodeCandidate?) -> Unit) {
     var text by remember { mutableStateOf("") }
     PickerSheet("Punto de salida", onDismiss) {
-        PickRow(chosen = false, onClick = { onDismiss(); model.scope.launch { model.setStart(null) } }) {
+        PickRow(chosen = false, onClick = { onDismiss(); onPick(null) }) {
             Icon(Icons.Filled.MyLocation, null, tint = R.primary, modifier = Modifier.size(24.dp))
             Text("Usar mi ubicación actual", style = ts(16, FontWeight.SemiBold, R.primary), modifier = Modifier.weight(1f))
         }
         model.places.forEach { p ->
-            PickRow(chosen = false, onClick = { onDismiss(); model.scope.launch { model.setStart(p.candidate().copy(formattedAddress = "${p.label}, ${p.address}")) } }) { SavedPlaceLabel(p) }
+            PickRow(chosen = false, onClick = { onDismiss(); onPick(p.candidate().copy(formattedAddress = "${p.label}, ${p.address}")) }) { SavedPlaceLabel(p) }
         }
         Field("Dirección, tienda o lugar", text) { text = it }
         PlaceSuggestions(model, text) { p ->
             val c = p.candidate()
             onDismiss()
-            model.scope.launch { model.setStart(if (p.isBusiness) c.copy(formattedAddress = "${p.name}, ${c.formattedAddress}") else c) }
+            onPick(if (p.isBusiness) c.copy(formattedAddress = "${p.name}, ${c.formattedAddress}") else c)
         }
     }
 }

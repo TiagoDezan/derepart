@@ -41,7 +41,6 @@ fun TimeWindowFields(window: TimeWindow, onChange: (TimeWindow) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeRow(label: String, value: String?, initial: String, onChange: (String?) -> Unit) {
     var picking by remember { mutableStateOf(false) }
@@ -58,15 +57,20 @@ private fun TimeRow(label: String, value: String?, initial: String, onChange: (S
             colors = SwitchDefaults.colors(checkedTrackColor = R.primary, checkedThumbColor = R.onPrimary),
         )
     }
-    if (picking && value != null) {
-        val (h, m) = value.split(":").map { it.toInt() }
-        val state = rememberTimePickerState(h, m, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = { TextButton({ onChange(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute)); picking = false }) { Text("Vale") } },
-            dismissButton = { TextButton({ picking = false }) { Text("Cancelar") } },
-            title = { Text(label) },
-            text = { TimeInput(state) },
-        )
-    }
+    if (picking && value != null) TimeDialog(label, value, onDismiss = { picking = false }, onPick = onChange)
+}
+
+/** "HH:mm" in and out. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeDialog(title: String, value: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val (h, m) = value.split(":").map { it.toInt() }
+    val state = rememberTimePickerState(h, m, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton({ onPick(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute)); onDismiss() }) { Text("Vale") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        title = { Text(title) },
+        text = { TimeInput(state) },
+    )
 }

@@ -27,12 +27,18 @@ data class VehicleDto(
     val fuelPriceEurL: Double? = null,
     val truck: TruckSize? = null,
     val isDefault: Boolean = true,
-)
+    /** null when an older server doesn't know them; empty clears them. */
+    val plate: String? = null,
+    val brand: String? = null,
+    val model: String? = null,
+) {
+    val identity: VehicleIdentity get() = VehicleIdentity(type, plate, brand, model)
+}
 
 /** The vehicle a route was planned for. */
 @Serializable data class RouteVehicle(val type: VehicleType = VehicleType.CAR, val truck: TruckSize? = null)
 
-@Serializable data class PublicConfigDto(val vehicles: List<String>? = null) {
+@Serializable data class PublicConfigDto(val vehicles: List<String>? = null, /** New companies can be made. */ val fleet: Boolean = false) {
     /** Types this version doesn't know are left out. Older servers don't say: everything but the truck. */
     val types: List<VehicleType>
         get() = vehicles?.mapNotNull { v -> runCatching { json.decodeFromString<VehicleType>("\"$v\"") }.getOrNull() } ?: (VehicleType.entries - VehicleType.TRUCK)

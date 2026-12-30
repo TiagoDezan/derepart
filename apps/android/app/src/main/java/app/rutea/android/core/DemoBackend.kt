@@ -5,7 +5,6 @@ import app.rutea.android.BuildConfig
 import android.location.Geocoder
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -25,11 +24,10 @@ import kotlin.math.sqrt
  * Everything on the device: no server needed. Used for "Probar sin cuenta" and store review.
  * Distances are straight lines × 1,3 at 38 km/h, so numbers are estimates (same as iOS).
  */
-class DemoBackend(private val context: Context) : Backend {
-    private val lock = Mutex()
-    private val store = mutableMapOf<String, RouteDto>()
+class DemoBackend(private val context: Context, private val fleet: DemoFleet = DemoFleet()) : Backend, FleetBackend by fleet {
+    private val lock = fleet.lock
+    private val store = fleet.store
     private val settings = SettingsDto(OptimizationMode.BALANCED, NavApp.GOOGLE, 120, false, 90)
-    private var myVehicle = VehicleDto("demo")
     private val myPlaces = mutableListOf(
         SavedPlaceDto("demo-warehouse", PlaceKind.WAREHOUSE, "Almacén", "Plaza Costa del Sol, Torremolinos", "Plaza Costa del Sol", null, "29620", "Torremolinos", null, 36.62226, -4.49986),
     )
@@ -37,6 +35,7 @@ class DemoBackend(private val context: Context) : Backend {
 
     init {
         sampleRoute(startPoint).let { store[it.id] = it }
+        fleetRole?.let(fleet::fill)
     }
 
     private suspend fun <T> locked(block: () -> T): T = lock.withLock { block() }
@@ -45,17 +44,13 @@ class DemoBackend(private val context: Context) : Backend {
     override suspend fun me() = MeDto(UserDto("demo", "Repartidor", "demo@rutea.app", "demo"), settings)
 
     override suspend fun activeRoute() = locked {
-        store.values.filter { it.status != RouteStatus.COMPLETED && it.status != RouteStatus.CANCELLED }.maxByOrNull { it.createdAt }
+        val open = store.values.filter { it.status != RouteStatus.COMPLETED && it.status != RouteStatus.CANCELLED && fleet.isMine(it) }
+        open.firstOrNull { it.status == RouteStatus.IN_PROGRESS } ?: open.firstOrNull { it.scheduledOn == java.time.LocalDate.now().toString() }
+            ?: open.filter { it.scheduledOn == null }.maxByOrNull { it.createdAt }
     }
 
     override suspend fun routes() = locked {
-        store.values.sortedByDescending { it.createdAt }.map { r ->
-            RouteSummaryDto(
-                r.id, r.name, r.status, r.optimizationMode, r.deliveries.size,
-                r.deliveries.count { it.status == DeliveryStatus.DELIVERED }, r.deliveries.count { it.status == DeliveryStatus.FAILED },
-                r.plannedDistanceM, r.plannedDurationS, r.baselineDistanceM, r.createdAt, r.startedAt, r.completedAt,
-            )
-        }
+        store.values.filter(fleet::isMine).sortedByDescending { it.createdAt }.map { it.summary }
     }
 
     override suspend fun route(id: String) = locked { get(id) }
@@ -64,7 +59,7 @@ class DemoBackend(private val context: Context) : Backend {
         val r = RouteDto(
             id = UUID.randomUUID().toString(), name = name ?: "Ruta de hoy", status = RouteStatus.DRAFT,
             optimizationMode = settings.defaultMode, start = RouteStart(label, start.lat, start.lng), createdAt = Instant.now().toString(),
-            vehicle = RouteVehicle(myVehicle.type, myVehicle.truck),
+            vehicle = RouteVehicle(fleet.vehicle.type, fleet.vehicle.truck),
         )
         store[r.id] = r
         r
@@ -284,12 +279,12 @@ class DemoBackend(private val context: Context) : Backend {
     }
 
     /** The truck's directions only exist on the server. */
-    override suspend fun vehicleTypes() = if (withTruck) VehicleType.entries else VehicleType.entries - VehicleType.TRUCK
-    override suspend fun vehicle(): VehicleDto? = locked { myVehicle }
-    override suspend fun saveVehicle(v: VehicleDto) = locked { myVehicle = v; v }
+    override suspend fun config() = PublicConfigDto(if (withTruck) VehicleType.entries.map { it.name.lowercase() } else null, fleet.enabled)
+    override suspend fun vehicle(): VehicleDto? = locked { fleet.vehicle }
+    override suspend fun saveVehicle(v: VehicleDto) = locked { fleet.vehicle = v; v }
     override suspend fun updateVehicle(routeId: String) = locked {
         val r = get(routeId)
-        val v = RouteVehicle(myVehicle.type, myVehicle.truck)
+        val v = RouteVehicle(fleet.vehicle.type, fleet.vehicle.truck)
         r.copy(vehicle = v, plan = if ((r.vehicle ?: RouteVehicle()) == v) r.plan else r.plan?.copy(stale = true)).also { store[routeId] = it }
     }
     override suspend fun places() = locked { myPlaces.toList() }
@@ -312,6 +307,8 @@ class DemoBackend(private val context: Context) : Backend {
     companion object {
         /** QA: --ez demoTruck true. */
         var withTruck = false
+        /** QA: --es demoFleet manager|driver|new. */
+        var fleetRole: String? = null
 
         /** "14:30" of today. */
         fun time(hhmm: String?): Instant? =

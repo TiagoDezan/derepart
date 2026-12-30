@@ -75,7 +75,8 @@ fun RoutePlanScreen(model: AppModel, onBack: () -> Unit, onStart: () -> Unit, op
     var cameraTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     var details by remember { mutableStateOf<DeliveryDto?>(null) }
-    val isPro = model.store.isPro
+    // The limits of the free plan are not for the routes of a company.
+    val isPro = model.store.isPro || route.company != null
     /** Without a plan, or with one that no longer holds. */
     fun needsPlan(): Boolean {
         val r = model.route ?: return false

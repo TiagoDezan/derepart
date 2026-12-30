@@ -39,6 +39,12 @@ class ApiError(val code: String, private val serverMessage: String? = null) : Ex
             "ROUTE_NOT_EDITABLE" to "Esta ruta ya no se puede editar.",
             "OCR_FAILED" to "No hemos podido leer la etiqueta. Prueba con más luz o escribe la dirección.",
             "OFFLINE" to "Sin conexión. Lo guardamos y lo enviamos cuando vuelva la red.",
+            // The server's own texts for these are in Portuguese, for the web app.
+            "CONFLICT" to "Esto ha cambiado mientras tanto. Vuelve a abrirlo e inténtalo de nuevo.",
+            "FORBIDDEN" to "No tienes permiso para hacer esto.",
+            "NOT_FOUND" to "Ya no existe o ya no tienes acceso.",
+            "INVITE_NOT_FOUND" to "Este código no existe, ya se ha usado o ha caducado.",
+            "ALREADY_MEMBER" to "Ya formas parte de esta empresa.",
             "PLAN_LIMIT" to "Has llegado al límite del plan gratuito.",
         )
     }
@@ -64,6 +70,8 @@ class ApiClient(context: Context) {
     suspend inline fun <reified T> get(path: String): T = decode(send("GET", path, null))
     suspend inline fun <reified T, reified B> post(path: String, body: B): T = decode(send("POST", path, json.encodeToString(body)))
     suspend inline fun <reified T, reified B> put(path: String, body: B): T = decode(send("PUT", path, json.encodeToString(body)))
+    /** `body` is JSON already: some changes have to send a null. */
+    suspend inline fun <reified T> patch(path: String, body: String): T = decode(send("PATCH", path, body))
     suspend inline fun <reified T> deleteReturning(path: String): T = decode(send("DELETE", path, null))
     suspend fun delete(path: String) { send("DELETE", path, null) }
 

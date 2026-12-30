@@ -49,6 +49,15 @@ class AppModel private constructor(app: Context) {
     var vehicle by mutableStateOf<VehicleDto?>(null); private set
     var vehicleTypes by mutableStateOf(VehicleType.entries - VehicleType.TRUCK); private set
     var places by mutableStateOf<List<SavedPlaceDto>>(emptyList()); private set
+    /** Companies this person belongs to, whether new ones can be made, and the routes still to do. */
+    var companies by mutableStateOf<List<CompanyDto>>(emptyList()); private set
+    var fleetEnabled by mutableStateOf(false); private set
+    var openRoutes by mutableStateOf<List<RouteSummaryDto>>(emptyList()); private set
+    /** The company route a manager has open. While it is set, new stops go there and not to the driver's own route. */
+    var companyDraft by mutableStateOf<RouteDto?>(null)
+    /** Chosen by hand among several: a refresh doesn't change it for the server's choice. */
+    private var pickedRoute: String? = null
+    private var lastShared = Instant.EPOCH
     var splashing by mutableStateOf(false)
     val pendingEvents = mutableStateListOf<ClientEvent>()
     var appearance by mutableStateOf(prefs.getString("appearance", "system") ?: "system"); private set
@@ -182,6 +191,7 @@ class AppModel private constructor(app: Context) {
         me = null
         vehicle = null
         keepPlaces(emptyList())
+        companies = emptyList(); openRoutes = emptyList(); companyDraft = null; pickedRoute = null; fleetEnabled = false
         session = Session.SIGNED_OUT
         openRecords()
     }
@@ -210,10 +220,11 @@ class AppModel private constructor(app: Context) {
 
     private suspend fun loadProfile() {
         runCatching { backend.vehicle() }.getOrNull()?.let { vehicle = it }
-        runCatching { backend.vehicleTypes() }.getOrNull()?.let { vehicleTypes = it }
+        runCatching { backend.config() }.getOrNull()?.let { vehicleTypes = it.types; fleetEnabled = it.fleet }
         val saved = runCatching { backend.places() }.getOrNull()
         if (saved != null) keepPlaces(saved)
         else if (places.isEmpty() && session == Session.SIGNED_IN) places = runCatching { json.decodeFromString<List<SavedPlaceDto>>(placesCacheFile.readText()) }.getOrDefault(emptyList())
+        loadCompanies()
     }
 
     /** Saves the vehicle and plans the route of the day for it. */
@@ -249,7 +260,9 @@ class AppModel private constructor(app: Context) {
         scope.launch { loadProfile() }
         try {
             if (me == null) { me = backend.me(); openRecords() }
-            val id = route?.id
+            // With a company, the route of today may have been assigned after another one was opened.
+            val keeps = companies.isEmpty() || route?.status == RouteStatus.IN_PROGRESS || route?.id == pickedRoute
+            val id = route?.id?.takeIf { keeps }
             val fresh = id?.let { runCatching { backend.route(it) }.getOrNull() }
             if (fresh != null && fresh.status != RouteStatus.COMPLETED) updateRoute(fresh) else updateRoute(backend.activeRoute())
         } catch (e: ApiError) {
@@ -263,6 +276,10 @@ class AppModel private constructor(app: Context) {
         }
     }
 
+    /** The route on which stops are being added or changed: the driver's, or the one a manager is preparing. */
+    val work: RouteDto? get() = companyDraft ?: route
+    private fun setWork(r: RouteDto) { if (companyDraft != null) companyDraft = r else updateRoute(r) }
+
     fun updateRoute(r: RouteDto?) {
         route = r
         if (r != null) runCatching { routeCacheFile.writeText(json.encodeToString(r)) } else routeCacheFile.delete()
@@ -271,6 +288,7 @@ class AppModel private constructor(app: Context) {
 
     /** Creates today's route if there is none, starting where the driver is (or at the start they chose). */
     private suspend fun ensureRoute(place: GeocodeCandidate? = null): RouteDto {
+        companyDraft?.let { return it }
         route?.takeIf { it.status != RouteStatus.COMPLETED }?.let { return it }
         val start = place?.let { LatLng(it.lat, it.lng) } ?: location.current() ?: LatLng(36.62226, -4.49986)
         val r = backend.createRoute("Ruta del ${Fmt.day(Instant.now().toString())}", start, place?.formattedAddress ?: "Mi ubicación")
@@ -281,10 +299,10 @@ class AppModel private constructor(app: Context) {
     /** Changes where the route starts: an address, or null for the current location. */
     suspend fun setStart(place: GeocodeCandidate?) {
         try {
-            val r = route?.takeIf { it.status != RouteStatus.COMPLETED } ?: run { ensureRoute(place); return }
+            val r = work?.takeIf { it.status != RouteStatus.COMPLETED } ?: run { ensureRoute(place); return }
             val start = place?.let { LatLng(it.lat, it.lng) } ?: location.current()
             if (start == null) { error = "No encontramos tu ubicación. Revisa el permiso de ubicación."; return }
-            updateRoute(backend.updateStart(r.id, start, place?.formattedAddress ?: "Mi ubicación"))
+            setWork(backend.updateStart(r.id, start, place?.formattedAddress ?: "Mi ubicación"))
         } catch (e: Exception) {
             error = e.message
         }
@@ -300,18 +318,18 @@ class AppModel private constructor(app: Context) {
 
     /** Where to look for places first: the driver, or the start of the route. */
     val searchCenter: LatLng?
-        get() = location.last.value?.let { LatLng(it.latitude, it.longitude) }
+        get() = companyDraft?.start?.position ?: location.last.value?.let { LatLng(it.latitude, it.longitude) }
             ?: route?.start?.let { s -> if (s.lat != null && s.lng != null) LatLng(s.lat, s.lng) else null }
 
     /** Adds a stop. Returns false when the free plan is full (the paywall is shown instead). */
     suspend fun addDelivery(d: NewDelivery, isPro: Boolean): Boolean = try {
         val r = ensureRoute()
-        if (!isPro && r.deliveries.size >= PlanLimits.FREE_STOPS) {
+        if (!isPro && r.company == null && r.deliveries.size >= PlanLimits.FREE_STOPS) {
             paywall = PaywallReason.STOPS
             false
         } else {
             val door = records.place(d.placeKey)?.point  // the door the driver saved
-            updateRoute(backend.addDelivery(r.id, if (door == null) d else d.copy(lat = door.lat, lng = door.lng)))
+            setWork(backend.addDelivery(r.id, if (door == null) d else d.copy(lat = door.lat, lng = door.lng)))
             true
         }
     } catch (e: Exception) {
@@ -320,17 +338,17 @@ class AppModel private constructor(app: Context) {
     }
 
     suspend fun updateDetails(d: DeliveryDto, phone: String?, notes: String?, size: PackageSize?, window: TimeWindow): Boolean {
-        val r = route ?: return false
+        val r = work ?: return false
         return try {
-            updateRoute(backend.updateDetails(r.id, d, phone, notes, size, window))
-            if (r.status == RouteStatus.IN_PROGRESS && d.window != window) scope.launch { measureAgain() }
+            setWork(backend.updateDetails(r.id, d, phone, notes, size, window))
+            if (r.id == route?.id && r.status == RouteStatus.IN_PROGRESS && d.window != window) scope.launch { measureAgain() }
             true
         } catch (e: Exception) { error = e.message; false }
     }
 
     suspend fun removeDelivery(d: DeliveryDto) {
-        val r = route ?: return
-        try { updateRoute(backend.removeDelivery(r.id, d.id)) } catch (e: Exception) { error = e.message }
+        val r = work ?: return
+        try { setWork(backend.removeDelivery(r.id, d.id)) } catch (e: Exception) { error = e.message }
     }
 
     private var freeRouteId by mutableStateOf(prefs.getString("freeRoute", null))
@@ -348,8 +366,9 @@ class AppModel private constructor(app: Context) {
 
     /** `keepOrder` only measures the stops in the order they are in. Returns false when there is no new plan. */
     suspend fun optimize(mode: OptimizationMode, isPro: Boolean, fromHere: Boolean = false, keepOrder: Boolean = false): Boolean {
-        val r = route ?: return false
-        if (!isPro) {
+        val r = work ?: return false
+        val own = companyDraft == null
+        if (!isPro && r.company == null) {
             if (r.openCount > PlanLimits.FREE_STOPS) { paywall = PaywallReason.STOPS; return false }
             if (mode !in PlanLimits.freeModes) { paywall = PaywallReason.MODE; return false }
             if (fromHere) { paywall = PaywallReason.RECALC; return false }
@@ -357,11 +376,13 @@ class AppModel private constructor(app: Context) {
         busy = true
         return try {
             val pos = if (fromHere) location.current() else null
-            val res = backend.optimize(r.id, mode, pos, firstStop?.id, keepOrder)
-            lastSavings = res.savings
-            keptRouteId = if (keepOrder) r.id else null
-            prefs.edit().putString("keptRoute", keptRouteId).apply()
-            updateRoute(res.route)
+            val res = backend.optimize(r.id, mode, pos, if (own) firstStop?.id else null, keepOrder)
+            if (own) {
+                lastSavings = res.savings
+                keptRouteId = if (keepOrder) r.id else null
+                prefs.edit().putString("keptRoute", keptRouteId).apply()
+            }
+            setWork(res.route)
             true
         } catch (e: Exception) {
             error = e.message
@@ -471,6 +492,74 @@ class AppModel private constructor(app: Context) {
     }
 
     private fun saveOutbox() = runCatching { outboxFile.writeText(json.encodeToString(pendingEvents.toList())) }
+
+    // endregion
+    // region Companies
+
+    /** Routes of a company this driver still has to do, apart from the one on screen. */
+    val assignedRoutes: List<RouteSummaryDto>
+        get() = openRoutes.filter { it.company != null && it.id != route?.id }.sortedWith(compareBy({ it.scheduledOn.orEmpty() }, { it.departTime.orEmpty() }))
+    val ownOpenRoute: RouteSummaryDto? get() = openRoutes.firstOrNull { it.company == null && it.id != route?.id }
+
+    suspend fun loadCompanies() {
+        companies = runCatching { backend.companies() }.getOrNull() ?: return
+        RoutePresence.update(ctx, this)
+        if (companies.isEmpty() && route?.company == null) { openRoutes = emptyList(); return }
+        val all = runCatching { backend.routes() }.getOrNull() ?: return
+        openRoutes = all.filter { it.status != RouteStatus.COMPLETED && it.status != RouteStatus.CANCELLED }
+    }
+
+    private fun mayLeaveRoute(): Boolean {
+        if (route?.status != RouteStatus.IN_PROGRESS) return true
+        error = "Termina antes la ruta que tienes en curso."
+        return false
+    }
+
+    /** The driver goes to another of their routes; the one on screen waits. */
+    suspend fun switchRoute(id: String) {
+        if (!mayLeaveRoute()) return
+        try {
+            flushOutbox()
+            updateRoute(backend.route(id))
+            pickedRoute = id
+            loadCompanies()
+        } catch (e: Exception) { error = e.message }
+    }
+
+    /** A route only the driver sees, next to the ones of the company. */
+    suspend fun newOwnRoute() {
+        if (!mayLeaveRoute()) return
+        val before = route
+        flushOutbox()
+        updateRoute(null)
+        try { pickedRoute = ensureRoute().id; loadCompanies() } catch (e: Exception) { updateRoute(before); error = e.message }
+    }
+
+    /** After leaving or deleting a company. */
+    suspend fun left(company: String) {
+        if (route?.company?.id == company) updateRoute(null)
+        companies = companies.filter { it.id != company }
+        refresh()
+    }
+
+    /** The route in progress is of a company and the driver agreed to be seen. */
+    val isSharing: Boolean
+        get() = route?.takeIf { it.status == RouteStatus.IN_PROGRESS }?.company?.let { c -> companies.any { it.id == c.id && it.shareLocation } } == true
+
+    suspend fun setShareLocation(company: String, share: Boolean): Boolean = try {
+        val fresh = backend.setShareLocation(company, share)
+        companies = companies.map { if (it.id == fresh.id) fresh else it }
+        RoutePresence.update(ctx, this)
+        true
+    } catch (e: Exception) { error = e.message; false }
+
+    /** Called with every position while a route is being driven. Only the last one matters: a lost one isn't sent again. */
+    fun moved(here: android.location.Location) {
+        val id = route?.id ?: return
+        if (!isSharing || here.accuracy > 200 || Instant.now() < lastShared.plusSeconds(15)) return
+        lastShared = Instant.now()
+        scope.launch { runCatching { backend.sendPosition(id, LatLng(here.latitude, here.longitude)) } }
+    }
 
     // endregion
 

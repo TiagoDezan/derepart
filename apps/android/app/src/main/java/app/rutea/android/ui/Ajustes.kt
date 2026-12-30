@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ fun AjustesScreen(model: AppModel) {
     var vehicle by remember { mutableStateOf(false) }
     var places by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { model.loadCompanies() }
     LifecycleResumeEffect(Unit) { blocked = !model.location.fine || !RoutePresence.canNotify(context); onPauseOrDispose {} }
 
     Column(Modifier.fillMaxSize().background(R.background).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -102,6 +104,8 @@ fun AjustesScreen(model: AppModel) {
             Divider()
             Item("Mis lugares", leading = { Icon(Icons.Filled.Bookmark, null, tint = R.softInk) }, trailing = { Text("${model.places.size}", style = ts(15, color = R.muted)) }) { places = true }
         }
+
+        CompanySection(model)
 
         Section("Navegación") {
             Text("Abrir destinos con", style = ts(13, color = R.muted), modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp))
@@ -146,7 +150,8 @@ fun AjustesScreen(model: AppModel) {
 
         Section("Privacidad") {
             Text(
-                "La foto de la etiqueta se lee en el móvil y no se envía. La ubicación se usa para calcular la ruta, guiarte y avisarte al llegar, también con la pantalla apagada, solo mientras hay una ruta en curso.",
+                "La foto de la etiqueta se lee en el móvil y no se envía. La ubicación se usa para calcular la ruta, guiarte y avisarte al llegar, también con la pantalla apagada, solo mientras hay una ruta en curso." +
+                    if (model.companies.isEmpty()) "" else " Tu empresa solo la ve si aceptas compartirla, mientras haces una ruta suya: se guarda el último punto y se borra al terminar.",
                 style = ts(13, color = R.muted), modifier = Modifier.padding(14.dp),
             )
             Divider()

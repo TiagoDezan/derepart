@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
  * What the app needs from the server. [RemoteBackend] talks to apps/api;
  * [DemoBackend] keeps everything on the device (demo mode, store review, previews).
  */
-interface Backend {
+interface Backend : FleetBackend {
     suspend fun me(): MeDto
     suspend fun activeRoute(): RouteDto?
     suspend fun routes(): List<RouteSummaryDto>
@@ -34,8 +34,8 @@ interface Backend {
     suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion>
     /** Turn-by-turn directions, for the vehicle of the route. */
     suspend fun directions(from: LatLng, to: LatLng, routeId: String?): DirectionsDto
-    /** The vehicles this server can plan for. */
-    suspend fun vehicleTypes(): List<VehicleType>
+    /** The vehicles this server can plan for, and whether it has companies. */
+    suspend fun config(): PublicConfigDto
     /** The driver's own vehicle; null when there is none yet. */
     suspend fun vehicle(): VehicleDto?
     suspend fun saveVehicle(v: VehicleDto): VehicleDto
@@ -51,7 +51,7 @@ interface Backend {
     suspend fun syncPurchase(productId: String, purchaseToken: String)
 }
 
-class RemoteBackend(private val api: ApiClient) : Backend {
+class RemoteBackend(private val api: ApiClient) : Backend, FleetBackend by RemoteFleet(api) {
     @Serializable private class ActiveWrapper(val route: RouteDto? = null)
     @Serializable private class EventsResult(val route: RouteDto)
     @Serializable private class CreateRoute(val name: String?, val start: Start, val optimizationMode: String = "balanced") {
@@ -106,7 +106,7 @@ class RemoteBackend(private val api: ApiClient) : Backend {
     override suspend fun suggest(text: String, near: LatLng?): List<PlaceSuggestion> =
         api.post<Places, Suggest>("/api/geocode/suggest", Suggest(text, near?.lat, near?.lng)).places
     override suspend fun directions(from: LatLng, to: LatLng, routeId: String?): DirectionsDto = api.post("/api/directions", Directions(from, to, routeId))
-    override suspend fun vehicleTypes(): List<VehicleType> = api.get<PublicConfigDto>("/api/config").types
+    override suspend fun config(): PublicConfigDto = api.get("/api/config")
     override suspend fun vehicle(): VehicleDto? = api.get<List<VehicleDto>>("/api/vehicles").let { all -> all.firstOrNull { it.isDefault } ?: all.firstOrNull() }
     override suspend fun saveVehicle(v: VehicleDto): VehicleDto = if (v.id.isEmpty()) api.post("/api/vehicles", v) else api.put("/api/vehicles/${v.id}", v)
     // null means "my own vehicle", so it has to travel.
